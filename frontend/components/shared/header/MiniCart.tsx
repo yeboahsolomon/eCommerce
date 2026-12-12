@@ -97,7 +97,7 @@ export default function MiniCart({ isOpen, onClose }: MiniCartProps) {
                     <div key={item.id} className="flex gap-4 group">
                         <div className="relative h-20 w-20 bg-slate-50 rounded-lg overflow-hidden shrink-0 border border-slate-100">
                             {item.product.image ? (
-                                <Image
+                                <Image sizes="80px"
                                     src={item.product.image}
                                     alt={item.product.name}
                                     fill

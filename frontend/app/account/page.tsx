@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 
+import { useLoginHref } from "@/lib/auth-redirect";
 const ORDER_STATUS_CONFIG: Record<string, { label: string; color: string; icon: typeof Clock }> = {
   PENDING: { label: "Pending", color: "text-amber-600 bg-amber-50", icon: Clock },
   PAYMENT_PENDING: { label: "Awaiting Payment", color: "text-amber-600 bg-amber-50", icon: Clock },
@@ -25,6 +26,7 @@ const ORDER_STATUS_CONFIG: Record<string, { label: string; color: string; icon: 
 
 export default function AccountPage() {
   const { user, isAuthenticated, isLoading: authLoading, logout } = useAuth();
+  const loginLink = useLoginHref();
   const router = useRouter();
   const [recentOrders, setRecentOrders] = useState<Order[]>([]);
   const [addresses, setAddresses] = useState<Address[]>([]);
@@ -78,7 +80,7 @@ export default function AccountPage() {
           Log in to track your orders, manage your delivery addresses, and view your wishlists.
         </p>
         <div className="flex w-full max-w-xs flex-col gap-3">
-          <Link href="/auth/login" className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-8 py-3 font-semibold text-white transition hover:bg-blue-700 active:scale-95">
+          <Link href={loginLink} className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-8 py-3 font-semibold text-white transition hover:bg-blue-700 active:scale-95">
             <LogIn className="h-4 w-4" />
             Sign In
           </Link>

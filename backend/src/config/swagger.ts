@@ -5,9 +5,9 @@ const options: swaggerJsdoc.Options = {
   definition: {
     openapi: '3.0.0',
     info: {
-      title: 'GhanaMarket API',
+      title: `${config.appName} API`,
       version: '2.0.0',
-      description: 'API documentation for GhanaMarket eCommerce Platform',
+      description: `API documentation for the ${config.appName} eCommerce Platform`,
       contact: {
         name: 'API Support',
         email: 'support@ghanamarket.app',

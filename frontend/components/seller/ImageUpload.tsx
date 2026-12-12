@@ -7,7 +7,7 @@ import { Upload, X, Loader2, GripVertical } from 'lucide-react';
 import Image from 'next/image';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
-import { sellerApi } from '@/lib/seller-api';
+import { productImagesApi } from '@/lib/api/search';
 
 interface UploadedImage {
   id?: string;
@@ -68,7 +68,7 @@ export default function ImageUpload({ productId, images, onChange }: ImageUpload
             
             for (const file of validFiles) {
                 // Get Presigned URL
-                const { uploadUrl, storageKey, publicUrl } = await sellerApi.getUploadUrl(productId, file.name, file.type);
+                const { uploadUrl, storageKey, publicUrl } = await productImagesApi.getUploadUrl(productId, file.name, file.type);
                 
                 // Upload to R2
                 await fetch(uploadUrl, {
@@ -80,7 +80,7 @@ export default function ImageUpload({ productId, images, onChange }: ImageUpload
                 });
 
                 // Save Metadata
-                const savedImage = await sellerApi.saveImageMetadata(productId, {
+                const savedImage = await productImagesApi.saveImageMetadata(productId, {
                     storageKey,
                     fileSize: file.size,
                     mimeType: file.type,
@@ -135,7 +135,7 @@ export default function ImageUpload({ productId, images, onChange }: ImageUpload
       // If it has an ID, delete from server
       if (image.id && productId) {
           try {
-              await sellerApi.deleteProductImage(image.id); // Updated API call
+              await productImagesApi.deleteProductImage(image.id);
               // We don't need productId for delete if API uses imageId
               toast.success("Image deleted");
           } catch (error) {
@@ -199,7 +199,7 @@ export default function ImageUpload({ productId, images, onChange }: ImageUpload
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {images.map((img, index) => (
                     <div key={index} className="relative aspect-square border rounded-md overflow-hidden group bg-gray-50">
-                        <Image src={img.url} alt="Preview" fill className="object-cover" />
+                        <Image sizes="(max-width: 768px) 50vw, 25vw" src={img.url} alt="Preview" fill className="object-cover" />
                         
                         <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-2">
                              <div className="flex justify-end">

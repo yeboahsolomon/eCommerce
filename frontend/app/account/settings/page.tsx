@@ -14,6 +14,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 
+import { loginHref } from "@/lib/auth-redirect";
+const AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+
 const profileSchema = z.object({
   firstName: z.string().min(2, "First name must be at least 2 characters"),
   lastName: z.string().min(2, "Last name must be at least 2 characters"),
@@ -51,7 +54,14 @@ export default function SettingsPage() {
   
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    // Reset so choosing the same file again still fires onChange
+    e.target.value = "";
     if (!file) return;
+
+    if (!AVATAR_TYPES.includes(file.type)) {
+      toast.error("Please choose a JPG, PNG, WEBP or GIF image");
+      return;
+    }
 
     if (file.size > 5 * 1024 * 1024) {
       toast.error("Image size should be less than 5MB");
@@ -68,7 +78,7 @@ export default function SettingsPage() {
         if (updateRes.success) {
           toast.success("Profile picture updated!");
         } else {
-          toast.error("Failed to update profile picture");
+          toast.error(updateRes.message || "Failed to update profile picture");
         }
       } else {
         toast.error(res.message || "Failed to upload image");
@@ -76,6 +86,17 @@ export default function SettingsPage() {
     } catch (error) {
       console.error(error);
       toast.error("An error occurred while uploading");
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    setIsUploading(true);
+    try {
+      const res = await updateProfile({ avatarUrl: null });
+      if (res.success) toast.success("Profile picture removed");
+      else toast.error(res.message || "Could not remove profile picture");
     } finally {
       setIsUploading(false);
     }
@@ -167,7 +188,7 @@ export default function SettingsPage() {
   }
 
   if (!user) {
-    router.push("/auth/login");
+    router.push(loginHref("/account/settings"));
     return null;
   }
 
@@ -213,7 +234,7 @@ export default function SettingsPage() {
                 type="file" 
                 ref={fileInputRef} 
                 className="hidden" 
-                accept="image/*"
+                accept={AVATAR_TYPES.join(",")}
                 onChange={handleImageUpload}
               />
               <button 
@@ -223,10 +244,20 @@ export default function SettingsPage() {
                 className="bg-white border border-slate-300 text-slate-700 font-medium py-2 px-4 rounded-lg hover:bg-slate-50 transition flex items-center gap-2"
               >
                 <Camera className="h-4 w-4" />
-                Change Photo
+                {user.avatarUrl ? "Change Photo" : "Upload Photo"}
               </button>
+              {user.avatarUrl && (
+                <button
+                  type="button"
+                  onClick={handleRemoveAvatar}
+                  disabled={isUploading}
+                  className="mt-2 text-sm font-medium text-red-600 hover:text-red-700 disabled:opacity-50"
+                >
+                  Remove photo
+                </button>
+              )}
               <p className="text-xs text-slate-500 mt-2">
-                JPG, GIF or PNG. 5MB max.
+                JPG, PNG, WEBP or GIF. 5MB max.
               </p>
             </div>
           </div>

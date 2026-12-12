@@ -25,6 +25,9 @@ import { cartService } from './cart.service.js';
 import { hashPassword } from '../utils/helpers.js';
 import { config } from '../config/env.js';
 
+/** Stable identifier of the platform's own store (its display name follows APP_NAME). */
+const PLATFORM_SELLER_SLUG = 'ghanamarket-official';
+
 // ━━━━━━━━━━━━━━━━━━━━━━ Types ━━━━━━━━━━━━━━━━━━━━━━
 
 export interface CreateOrderResult {
@@ -32,9 +35,6 @@ export interface CreateOrderResult {
   paymentUrl: string | null;
   reference: string | null;
 }
-
-/** Default weight per item when the product has no weightInGrams set */
-const DEFAULT_ITEM_WEIGHT_GRAMS = 500;
 
 // ━━━━━━━━━━━━━━━━━━━━━━ Helpers ━━━━━━━━━━━━━━━━━━━━━━
 
@@ -115,18 +115,17 @@ class OrderService {
     let totalShippingFeeInPesewas = 0;
 
     for (const [, group] of sellerGroups) {
-      // Calculate total package weight for this seller
-      const totalWeight = group.items.reduce((sum, item) => {
-        const weight = (item.product.weightInGrams || DEFAULT_ITEM_WEIGHT_GRAMS) * item.quantity;
-        return sum + weight;
-      }, 0);
-
-      const result = deliveryService.calculateEnhanced({
+      // Manual per-product fees + zone/weight calculation for the rest
+      const result = deliveryService.calculateSellerGroupFee({
+        items: group.items.map((item) => ({
+          quantity: item.quantity,
+          weightInGrams: item.product.weightInGrams,
+          deliveryFeeInPesewas: item.product.deliveryFeeInPesewas,
+        })),
         sellerRegion: group.seller?.ghanaRegion || null,
         sellerCity: group.seller?.businessAddress || null,
         buyerRegion: orderData.shippingRegion,
         buyerCity: orderData.shippingCity,
-        totalWeightInGrams: totalWeight,
       });
       group.shippingFee = result.feeInPesewas;
       totalShippingFeeInPesewas += result.feeInPesewas;
@@ -321,15 +320,15 @@ class OrderService {
             if (sellerId === 'PLATFORM') {
               if (!platformSellerId) {
                 let platformSeller = await tx.sellerProfile.findFirst({
-                  where: { businessName: 'GhanaMarket Official' },
+                  where: { slug: PLATFORM_SELLER_SLUG },
                 });
                 if (!platformSeller) {
                   platformSeller = await tx.sellerProfile.create({
                     data: {
                       userId: finalUserId!, // This fallback relies on the current user, or an admin
-                      businessName: 'GhanaMarket Official',
-                      slug: 'ghanamarket-official',
-                      description: 'Official GhanaMarket store',
+                      businessName: `${config.appName} Official`,
+                      slug: PLATFORM_SELLER_SLUG,
+                      description: `Official ${config.appName} store`,
                       businessPhone: '0000000000',
                       businessAddress: 'Accra, Ghana',
                       ghanaRegion: 'Greater Accra',
@@ -342,7 +341,7 @@ class OrderService {
               // Add safe defaults for platform if we didn't have group.seller 
               // (usually we don't for platform seeded products)
               actualSellerEmail = actualSellerEmail || config.adminEmail;
-              actualSellerName = actualSellerName || 'GhanaMarket Official';
+              actualSellerName = actualSellerName || `${config.appName} Official`;
             }
 
           // Commission: use per-seller rate if set, else default 5%
@@ -528,7 +527,7 @@ class OrderService {
       quantity: item.quantity,
       price: `₵${(((item.variant?.priceInPesewas || item.product.priceInPesewas) * item.quantity) / 100).toFixed(2)}`,
       image: item.product.images?.[0]?.url || undefined,
-      sellerName: item.product.seller?.businessName || 'GhanaMarket',
+      sellerName: item.product.seller?.businessName || config.appName,
     }));
 
     await emailService.sendOrderConfirmationEmail({

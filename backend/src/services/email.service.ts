@@ -111,9 +111,9 @@ function renderEmail(template: string, context: Record<string, any>): string {
   const fullContext = {
     ...context,
     currentYear: new Date().getFullYear(),
-    platformName: 'GhanaMarket',
+    platformName: config.appName,
     platformUrl: config.frontendUrl,
-    supportEmail: 'support@ghanamarket.com',
+    supportEmail: config.supportEmail,
   };
 
   // Render content template
@@ -282,7 +282,7 @@ class EmailService {
     const verificationUrl = `${config.frontendUrl}/verify-email?token=${token}`;
     await this.sendTemplateEmail({
       to,
-      subject: 'Verify your GhanaMarket account',
+      subject: `Verify your ${config.appName} account`,
       template: 'email-verification',
       context: { name, verificationUrl },
       metadata: { type: 'verification' },
@@ -293,7 +293,7 @@ class EmailService {
     const resetUrl = `${config.frontendUrl}/auth/reset-password/${token}`;
     await this.sendTemplateEmail({
       to,
-      subject: 'Reset your GhanaMarket password',
+      subject: `Reset your ${config.appName} password`,
       template: 'password-reset',
       context: { name, resetUrl },
       metadata: { type: 'password_reset' },
@@ -303,7 +303,7 @@ class EmailService {
   async sendWelcomeEmail(to: string, name: string): Promise<void> {
     await this.sendTemplateEmail({
       to,
-      subject: 'Welcome to GhanaMarket! 🎉',
+      subject: `Welcome to ${config.appName}! 🎉`,
       template: 'welcome',
       context: { name },
       metadata: { type: 'welcome' },
@@ -315,7 +315,7 @@ class EmailService {
   async sendApplicationReceivedEmail(to: string, name: string, storeName: string): Promise<void> {
     await this.sendTemplateEmail({
       to,
-      subject: 'Seller Application Received — GhanaMarket 🏪',
+      subject: `Seller Application Received — ${config.appName} 🏪`,
       template: 'seller-application-received',
       context: { name, storeName },
       metadata: { type: 'seller_application', storeName },
@@ -326,7 +326,7 @@ class EmailService {
     // Admin emails use inline HTML (simple notification)
     await this.sendTemplateEmail({
       to: adminEmail,
-      subject: `New Seller Application: ${storeName} — GhanaMarket Admin`,
+      subject: `New Seller Application: ${storeName} — ${config.appName} Admin`,
       template: 'seller-application-received',
       context: {
         name: 'Admin',
@@ -342,7 +342,7 @@ class EmailService {
   async sendApplicationApprovedEmail(to: string, name: string, storeName: string): Promise<void> {
     await this.sendTemplateEmail({
       to,
-      subject: 'Congratulations! Your Seller Application is Approved 🎉 — GhanaMarket',
+      subject: `Congratulations! Your Seller Application is Approved 🎉 — ${config.appName}`,
       template: 'seller-approved',
       context: { name, storeName },
       metadata: { type: 'seller_approved', storeName },
@@ -352,7 +352,7 @@ class EmailService {
   async sendApplicationRejectedEmail(to: string, name: string, reason: string): Promise<void> {
     await this.sendTemplateEmail({
       to,
-      subject: 'Seller Application Update — GhanaMarket',
+      subject: `Seller Application Update — ${config.appName}`,
       template: 'seller-rejected',
       context: { name, reason },
       metadata: { type: 'seller_rejected' },
@@ -363,7 +363,7 @@ class EmailService {
     // Reuse seller-application-received with different context
     await this.sendTemplateEmail({
       to,
-      subject: 'Additional Information Needed — GhanaMarket Seller Application',
+      subject: `Additional Information Needed — ${config.appName} Seller Application`,
       template: 'seller-application-received',
       context: { name, storeName: 'your application', isInfoRequest: true, notes },
       metadata: { type: 'info_requested' },
@@ -393,7 +393,7 @@ class EmailService {
   async sendAbandonedCartEmail(to: string, name: string, checkoutUrl: string): Promise<void> {
     await this.sendTemplateEmail({
        to,
-       subject: "Your cart misses you! 🛒 — GhanaMarket",
+       subject: `Your cart misses you! 🛒 — ${config.appName}`,
        template: "abandoned-cart",
        context: { name, checkoutUrl },
        metadata: { type: "abandoned_cart" },
@@ -498,7 +498,7 @@ class EmailService {
     const itemName = params.variantName ? `${params.productName} (${params.variantName})` : params.productName;
     await this.sendTemplateEmail({
        to: params.to,
-       subject: `Low Stock Alert: ${itemName} — GhanaMarket`,
+       subject: `Low Stock Alert: ${itemName} — ${config.appName}`,
        template: "low-stock-alert",
        context: { ...params, itemName },
        metadata: { type: "low_stock_alert", productName: params.productName },

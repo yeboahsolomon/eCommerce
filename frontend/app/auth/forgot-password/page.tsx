@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/Input";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 
+import { SITE } from "@/lib/site";
 const forgotPasswordSchema = z.object({
   email: z.string().email("Please enter a valid email address"),
 });
@@ -51,9 +52,6 @@ export default function ForgotPasswordPage() {
     <div className="p-8">
       {/* Header */}
       <div className="flex flex-col space-y-2 text-center mb-8">
-        <div className="h-10 w-10 bg-blue-600 rounded-lg mx-auto flex items-center justify-center mb-2">
-           <span className="text-white font-bold text-xl">G</span>
-        </div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">
           Reset Password
         </h1>

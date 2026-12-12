@@ -177,6 +177,12 @@ export function errorHandler(
       : 'Invalid authentication token.';
     errorCode = 'AUTH_ERROR';
 
+  // ------ CSRF Errors (csrf-csrf throws an http-errors 403) ------
+  } else if ((error as any).code === 'EBADCSRFTOKEN' || /invalid csrf token/i.test(error?.message || '')) {
+    statusCode = 403;
+    message = 'Your security token has expired. Please refresh the page and try again.';
+    errorCode = 'CSRF_ERROR';
+
   // ------ Generic Errors ------
   } else if (error instanceof Error) {
     message = error.message;

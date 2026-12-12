@@ -14,34 +14,10 @@ import {
   stepUpSchema, StepUpInput,
 } from '../utils/validators.js';
 import { loginLimiter, passwordResetLimiter, emailVerifyLimiter } from '../middleware/rate-limit.middleware.js';
+import { setAuthCookies, clearAuthCookies, isPersistentSession } from '../utils/auth-cookies.js';
+import jwt from 'jsonwebtoken';
 
 const router = Router();
-
-// ============================================================
-// Cookie Helpers
-// ============================================================
-
-const setAuthCookies = (res: Response, accessToken: string, refreshToken: string, rememberMe = false) => {
-  res.cookie('accessToken', accessToken, {
-    httpOnly: true,
-    secure: config.nodeEnv === 'production',
-    sameSite: 'lax',
-    maxAge: 15 * 60 * 1000, 
-  });
-
-  const refreshTokenOptions: any = {
-    httpOnly: true,
-    secure: config.nodeEnv === 'production',
-    sameSite: 'strict',
-    path: '/api/auth',
-  };
-
-  if (rememberMe) {
-    refreshTokenOptions.maxAge = 7 * 24 * 60 * 60 * 1000;
-  }
-
-  res.cookie('refreshToken', refreshToken, refreshTokenOptions);
-};
 
 // ============================================================
 // POST /api/auth/register  (alias: /signup)
@@ -262,7 +238,7 @@ router.post(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const data = await authService.changePassword(req.user!.id, req.body as ChangePasswordInput);
-      setAuthCookies(res, data.accessToken, data.refreshToken);
+      setAuthCookies(res, data.accessToken, data.refreshToken, isPersistentSession(req));
       return ApiResponseHandler.success(
         res,
         null,
@@ -310,12 +286,12 @@ const refreshHandler = async (req: Request, res: Response, next: NextFunction) =
     try {
       const refreshToken = req.cookies.refreshToken;
       const data = await authService.refreshToken(refreshToken);
-      
-      setAuthCookies(res, data.accessToken, data.refreshToken);
+
+      // Keep "Remember me" sessions persistent across rotations
+      setAuthCookies(res, data.accessToken, data.refreshToken, isPersistentSession(req));
       return ApiResponseHandler.success(res, null, 'Token refreshed');
     } catch (error) {
-      res.clearCookie('accessToken');
-      res.clearCookie('refreshToken', { path: '/api/auth' });
+      clearAuthCookies(res);
       next(error);
     }
   };
@@ -334,15 +310,59 @@ router.post(
       const refreshToken = req.cookies.refreshToken;
       await authService.logout(refreshToken);
 
-      res.clearCookie('accessToken');
-      res.clearCookie('refreshToken', { path: '/api/auth' });
-      
+      clearAuthCookies(res);
+
       return ApiResponseHandler.success(res, null, 'Logged out successfully');
     } catch (error) {
       next(error);
     }
   }
 );
+
+// ============================================================
+// GET /api/auth/session
+// Non-throwing session check used by the storefront on page load.
+// - Valid access token          → { user }
+// - Expired access, valid refresh → rotates tokens, → { user }
+// - Neither                      → { user: null } (200, not 401)
+// ============================================================
+
+router.get('/session', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const accessToken = req.cookies?.accessToken;
+    if (accessToken) {
+      try {
+        const decoded = jwt.verify(accessToken, config.jwtSecret) as { userId: string };
+        const user = await authService.getMe(decoded.userId);
+        if (user.status === 'ACTIVE') {
+          return ApiResponseHandler.success(res, { user });
+        }
+      } catch {
+        // Expired/invalid access token — fall through to the refresh token
+      }
+    }
+
+    const refreshToken = req.cookies?.refreshToken;
+    if (refreshToken) {
+      try {
+        const data = await authService.refreshToken(refreshToken);
+        const { userId } = jwt.decode(data.accessToken) as { userId: string };
+        const user = await authService.getMe(userId);
+        if (user.status === 'ACTIVE') {
+          setAuthCookies(res, data.accessToken, data.refreshToken, isPersistentSession(req));
+          return ApiResponseHandler.success(res, { user });
+        }
+      } catch {
+        // Refresh token invalid, revoked or expired
+      }
+      clearAuthCookies(res);
+    }
+
+    return ApiResponseHandler.success(res, { user: null });
+  } catch (error) {
+    next(error);
+  }
+});
 
 // ============================================================
 // GET /api/auth/me
@@ -370,8 +390,8 @@ router.put(
   authenticate,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { firstName, lastName, phone } = req.body;
-      const user = await authService.updateMe(req.user!.id, { firstName, lastName, phone });
+      const { firstName, lastName, phone, avatarUrl } = req.body;
+      const user = await authService.updateMe(req.user!.id, { firstName, lastName, phone, avatarUrl });
       return ApiResponseHandler.success(res, { user }, 'Profile updated successfully');
     } catch (error) {
       next(error);

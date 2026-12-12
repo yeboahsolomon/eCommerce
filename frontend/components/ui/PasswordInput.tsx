@@ -1,4 +1,4 @@
-import { forwardRef, useState } from "react";
+import { forwardRef, useId, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -9,13 +9,16 @@ export interface PasswordInputProps
 }
 
 const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
-  ({ className, label, error, ...props }, ref) => {
+  ({ className, label, error, id, ...props }, ref) => {
     const [showPassword, setShowPassword] = useState(false);
+    const generatedId = useId();
+    const inputId = id || generatedId;
+    const errorId = `${inputId}-error`;
 
     return (
       <div className="w-full space-y-2">
         {label && (
-          <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+          <label htmlFor={inputId} className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
             {label}
           </label>
         )}
@@ -27,27 +30,28 @@ const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
               error && "border-red-500 focus:ring-red-500",
               className
             )}
+            id={inputId}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             ref={ref}
             {...props}
           />
           <button
             type="button"
             onClick={() => setShowPassword(!showPassword)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none"
-            tabIndex={-1}
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            aria-controls={inputId}
           >
             {showPassword ? (
               <EyeOff className="h-4 w-4" />
             ) : (
               <Eye className="h-4 w-4" />
             )}
-            <span className="sr-only">
-              {showPassword ? "Hide password" : "Show password"}
-            </span>
           </button>
         </div>
         {error && (
-          <p className="text-xs text-red-500 font-medium animate-in slide-in-from-top-1">
+          <p id={errorId} role="alert" className="text-xs text-red-500 font-medium animate-in slide-in-from-top-1">
             {error}
           </p>
         )}

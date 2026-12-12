@@ -3,12 +3,13 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import StorefrontLayoutWrapper from "@/components/shared/StorefrontLayoutWrapper";
 import Providers from "./providers";
+import { SITE } from "@/lib/site";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
 export const metadata: Metadata = {
-  title: "Ghana Market",
-  description: "Best prices in West Africa",
+  title: SITE.name,
+  description: SITE.description,
 };
 
 export default function RootLayout({

@@ -28,6 +28,13 @@ const productSchema = z.object({
   categoryId: z.string().min(1, "Category is required"),
   isActive: z.boolean(),
   images: z.array(z.string()).min(1, "At least one image is required"),
+  // Optional flat delivery fee in GHS. Empty = calculated automatically at checkout.
+  deliveryFee: z
+    .union([z.string(), z.number()])
+    .optional()
+    .refine((v) => v === undefined || v === "" || (Number(v) >= 0 && Number(v) <= 5000), {
+      message: "Enter an amount between 0 and 5,000, or leave it empty",
+    }),
 });
 
 type ProductFormData = z.infer<typeof productSchema>;
@@ -55,6 +62,10 @@ export default function ProductForm({ initialData, categories: initialCategories
       categoryId: initialData?.categoryId || "",
       isActive: initialData?.isActive ?? true,
       images: initialData?.images?.map((img: any) => typeof img === 'string' ? img : img.url) || [],
+      deliveryFee:
+        initialData?.deliveryFeeInPesewas !== null && initialData?.deliveryFeeInPesewas !== undefined
+          ? String(initialData.deliveryFeeInPesewas / 100)
+          : "",
     }
   });
 
@@ -118,10 +129,13 @@ export default function ProductForm({ initialData, categories: initialCategories
     setIsSubmitting(true);
     try {
       // Transform data for backend
-      const { price, compareAtPrice, ...restData } = data;
+      const { price, compareAtPrice, deliveryFee, ...restData } = data;
+      const hasDeliveryFee = deliveryFee !== undefined && deliveryFee !== "";
       const payload = {
         ...restData,
         priceInPesewas: Math.round(Number(price) * 100),
+        // null tells the backend to calculate delivery automatically
+        deliveryFeeInPesewas: hasDeliveryFee ? Math.round(Number(deliveryFee) * 100) : null,
         ...(compareAtPrice ? { comparePriceInPesewas: Math.round(Number(compareAtPrice) * 100) } : {})
       };
 
@@ -218,7 +232,7 @@ export default function ProductForm({ initialData, categories: initialCategories
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-4">
                      {images.map((url, index) => (
                         <div key={index} className="relative group aspect-square rounded-lg overflow-hidden border border-slate-200">
-                           <Image src={url} alt={`Product ${index + 1}`} fill className="object-cover" unoptimized />
+                           <Image sizes="(max-width: 640px) 50vw, 200px" src={url} alt={`Product ${index + 1}`} fill className="object-cover" unoptimized />
                            <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
                               <button type="button" onClick={() => removeImage(index)} className="p-2 bg-white rounded-full text-red-600 hover:bg-red-50">
                                  <X className="w-4 h-4" />
@@ -250,6 +264,30 @@ export default function ProductForm({ initialData, categories: initialCategories
                   <label className="block text-sm font-medium text-slate-700 mb-1">Compare-at Price (Optional)</label>
                   <input type="number" step="0.01" {...register("compareAtPrice")} className="w-full px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500" placeholder="0.00" />
                   <p className="text-xs text-slate-400 mt-1">To show a discount</p>
+               </div>
+            </div>
+
+            {/* Delivery */}
+            <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm space-y-6">
+               <h3 className="font-bold text-slate-900 border-b border-slate-100 pb-4">Delivery</h3>
+
+               <div>
+                  <label htmlFor="deliveryFee" className="block text-sm font-medium text-slate-700 mb-1">Delivery Fee (GHS, optional)</label>
+                  <input
+                     id="deliveryFee"
+                     type="number"
+                     step="0.01"
+                     min="0"
+                     max="5000"
+                     {...register("deliveryFee")}
+                     className="w-full px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500"
+                     placeholder="Calculated automatically"
+                     aria-describedby="deliveryFee-help"
+                  />
+                  {errors.deliveryFee && <p className="text-red-500 text-xs mt-1">{errors.deliveryFee.message as string}</p>}
+                  <p id="deliveryFee-help" className="text-xs text-slate-400 mt-1">
+                     Flat fee charged once per order of this product. Leave empty to calculate it from distance and weight. Enter 0 for free delivery.
+                  </p>
                </div>
             </div>
 

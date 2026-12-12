@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { ArrowLeft, RotateCcw, Package, Clock, CheckCircle2, XCircle, AlertTriangle, Phone } from 'lucide-react';
 
+import { SITE } from "@/lib/site";
 export default function ReturnsPage() {
   return (
     <main className="min-h-screen bg-gradient-to-b from-slate-50 to-white">
@@ -130,7 +131,7 @@ export default function ReturnsPage() {
               5. Seller Responsibilities
             </h2>
             <p className="text-slate-600 leading-relaxed">
-              Sellers on GhanaMarket are required to honour all valid return requests. GhanaMarket may intervene
+              Sellers on {SITE.name} are required to honour all valid return requests. {SITE.name} may intervene
               if a seller refuses a legitimate return. Repeated violations of the return policy by sellers may
               result in account suspension or termination.
             </p>
@@ -144,7 +145,7 @@ export default function ReturnsPage() {
             <div className="bg-blue-50 border border-blue-200 rounded-xl p-5 not-prose">
               <p className="text-blue-800 font-semibold mb-2">Contact Our Support Team</p>
               <div className="space-y-1 text-sm text-blue-700">
-                <p>📧 Email: <a href="mailto:support@ghanamarket.com" className="underline">support@ghanamarket.com</a></p>
+                <p>📧 Email: <a href={`mailto:${SITE.contact.email}`} className="underline">{SITE.contact.email}</a></p>
                 <p>📱 WhatsApp: <a href="https://wa.me/233200000000" className="underline">+233 20 000 0000</a></p>
                 <p>📞 Call: <a href="tel:+233200000000" className="underline">+233 20 000 0000</a></p>
                 <p>🕒 Mon–Sat: 7:00 AM – 8:00 PM | Sun: 9:00 AM – 5:00 PM</p>

@@ -28,7 +28,7 @@ export default function OrderStatusPieChart({ data }: { data?: any[] }) {
     : mockData;
 
   return (
-    <ResponsiveContainer width="100%" height="100%">
+    <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 1, height: 1 }}>
       <PieChart>
         <Pie
           data={chartData}

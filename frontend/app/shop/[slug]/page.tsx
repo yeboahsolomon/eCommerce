@@ -2,6 +2,7 @@ import type { Metadata, ResolvingMetadata } from 'next';
 import { api } from "@/lib/api";
 import ShopClient from "./ShopClient";
 
+import { SITE } from "@/lib/site";
 type Props = {
   params: Promise<{ slug: string }>
 }
@@ -17,11 +18,11 @@ export async function generateMetadata(
     if (res.success && res.data?.profile) {
        const profile = res.data.profile;
        return {
-         title: `${profile.businessName} Shop | GhanaMarket`,
-         description: profile.description?.substring(0, 160) || `Shop from ${profile.businessName} on GhanaMarket.`,
+         title: `${profile.businessName} Shop | ${SITE.name}`,
+         description: profile.description?.substring(0, 160) || `Shop from ${profile.businessName} on ${SITE.name}.`,
          openGraph: {
-           title: `${profile.businessName} Shop | GhanaMarket`,
-           description: profile.description?.substring(0, 160) || `Shop from ${profile.businessName} on GhanaMarket.`,
+           title: `${profile.businessName} Shop | ${SITE.name}`,
+           description: profile.description?.substring(0, 160) || `Shop from ${profile.businessName} on ${SITE.name}.`,
            images: profile.logoUrl ? [profile.logoUrl] : [],
          },
        };
@@ -31,8 +32,8 @@ export async function generateMetadata(
   }
 
   return {
-    title: 'Seller Shop | GhanaMarket',
-    description: 'Shop verified sellers on GhanaMarket.',
+    title: `Seller Shop | ${SITE.name}`,
+    description: `Shop verified sellers on ${SITE.name}.`,
   };
 }
 

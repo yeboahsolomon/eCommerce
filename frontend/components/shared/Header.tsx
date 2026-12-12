@@ -22,6 +22,7 @@ import MegaMenu from "@/components/shared/header/MegaMenu";
 import MiniCart from "@/components/shared/header/MiniCart";
 import MobileMenu from "@/components/shared/header/MobileMenu";
 
+import { SITE } from "@/lib/site";
 export default function Header() {
   const { itemCount, subtotal } = useCart();
   const { items: wishlistItems } = useWishlist();
@@ -125,10 +126,10 @@ export default function Header() {
              {/* LOGO */}
              <Link href="/" className="flex items-center gap-2 group shrink-0">
                 <div className="h-9 w-9 lg:h-10 lg:w-10 rounded-xl bg-blue-600 flex items-center justify-center transform group-hover:scale-110 transition-transform duration-200 shadow-lg shadow-blue-600/20">
-                    <span className="text-white font-bold text-xl lg:text-2xl">G</span>
+                    <span className="text-white font-bold text-xl lg:text-2xl">{SITE.logoLetter}</span>
                 </div>
                 <div className="flex flex-col leading-none">
-                    <span className="font-bold text-lg lg:text-xl tracking-tight text-slate-900">GhanaMarket</span>
+                    <span className="font-bold text-lg lg:text-xl tracking-tight text-slate-900">{SITE.name}</span>
                     {!isScrolled && <span className="text-[10px] text-slate-500 font-medium tracking-wider uppercase hidden sm:block">Online Mall</span>}
                 </div>
              </Link>
@@ -243,7 +244,7 @@ export default function Header() {
                <nav className="flex items-center gap-6 text-sm font-medium text-slate-600">
                  <Link href="/search?sort=rating" className="hover:text-blue-600 transition-colors">Best Sellers</Link>
                  <Link href="/search?sort=newest" className="hover:text-blue-600 transition-colors">New Arrivals</Link>
-                 <Link href="/search?sort=price_asc" className="text-red-500 font-bold hover:text-red-600 transition-colors flex items-center gap-1">
+                 <Link href="/flash-sales" className="text-red-500 font-bold hover:text-red-600 transition-colors flex items-center gap-1">
                     Today&apos;s Deals
                  </Link>
                  

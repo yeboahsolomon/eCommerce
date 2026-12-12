@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useAdminAuthStore } from "@/store/useAdminAuthStore";
 
+import { SITE } from "@/lib/site";
 const sidebarLinks = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/applications", label: "Applications", icon: FileText, badge: true },
@@ -75,7 +76,7 @@ export default function Sidebar({
             </div>
             <div className="overflow-hidden">
               <h1 className="font-bold text-white text-base tracking-tight whitespace-nowrap">
-                GhanaMarket
+                {SITE.name}
               </h1>
               <p className="text-[10px] text-green-400 uppercase tracking-widest font-semibold mt-0.5 whitespace-nowrap">
                 Admin Portal

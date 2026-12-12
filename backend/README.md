@@ -1,90 +1,89 @@
-# eCommerce Backend API
+# GhanaMarket API
 
-Modern, secure backend API for the GhanaMarket eCommerce platform.
+REST API for the GhanaMarket multi-vendor marketplace.
 
-## Tech Stack
+## Tech stack
 
-- **Runtime**: Node.js with Express.js
-- **Language**: TypeScript
-- **Database**: PostgreSQL with Prisma ORM
-- **Authentication**: JWT with bcrypt password hashing
-- **Validation**: Zod
-- **Security**: Helmet, CORS
+- **Runtime:** Node.js + Express 4, TypeScript (ESM)
+- **Database:** PostgreSQL with Prisma ORM
+- **Cache / jobs:** Redis, node-cron (abandoned-cart recovery)
+- **Auth:** JWT in httpOnly cookies (access + refresh tokens), bcrypt, Google OAuth; separate superadmin auth
+- **Payments:** Paystack, MTN Mobile Money
+- **Storage:** Cloudflare R2 (S3 API), plus local `uploads/` for dev
+- **Email:** Nodemailer + Handlebars templates (`src/templates/`)
+- **Security:** Helmet, CORS, CSRF (double-submit cookie), rate limiting, input sanitization
+- **Validation:** Zod · **Tests:** Vitest + Supertest
 
-## Quick Start
+## Quick start
 
-### 1. Install Dependencies
 ```bash
 npm install
-```
-
-### 2. Configure Environment
-Add `.env` and update the values:
-
-Update `DATABASE_URL` with your PostgreSQL connection string.
-
-### 3. Run Database Migrations
-```bash
-npx prisma migrate dev --name init
-```
-
-### 4. Seed Database (Optional)
-```bash
-npm run db:seed
-```
-
-### 5. Start Development Server
-```bash
+cp .env.example .env     # fill in the values
+npx prisma migrate dev
+npm run db:seed          # optional
 npm run dev
 ```
 
-The API will be available at `http://localhost:3001`
+The API runs at `http://localhost:3001`. Interactive docs are at **`/api-docs`** (Swagger).
 
-## API Endpoints
+See [`.env.example`](.env.example) for every variable. The minimum to boot is `DATABASE_URL`, `JWT_SECRET` and `ADMIN_JWT_SECRET`; payments, email, R2, Redis and Firebase need their own keys for those features to work. `APP_NAME` sets the platform name used in emails and payment notes, and `GOOGLE_CLIENT_ID` enables Sign in with Google.
 
-### Authentication
-| Endpoint | Method | Auth | Description |
-|----------|--------|------|-------------|
-| `/api/auth/register` | POST | No | Create account |
-| `/api/auth/login` | POST | No | Login |
-| `/api/auth/me` | GET | Yes | Get profile |
+> The local database schema is applied with `npm run db:push`. Use that for schema changes on an existing local database; `db:migrate` would try to reset it, because its migrations were never applied.
 
-### Products
-| Endpoint | Method | Auth | Description |
-|----------|--------|------|-------------|
-| `/api/products` | GET | No | List products |
-| `/api/products/:id` | GET | No | Get product |
-| `/api/products` | POST | Admin | Create product |
-| `/api/products/:id` | PUT | Admin | Update product |
-| `/api/products/:id` | DELETE | Admin | Delete product |
+## Project structure
 
-### Cart
-| Endpoint | Method | Auth | Description |
-|----------|--------|------|-------------|
-| `/api/cart` | GET | Yes | Get cart |
-| `/api/cart/items` | POST | Yes | Add item |
-| `/api/cart/items/:id` | PUT | Yes | Update quantity |
-| `/api/cart/items/:id` | DELETE | Yes | Remove item |
-| `/api/cart` | DELETE | Yes | Clear cart |
+```
+src/
+  index.ts          App setup: middleware, route mounting, server start
+  config/           env, Prisma client, Firebase, Swagger
+  middleware/       auth, admin auth, input sanitizing, rate limits, uploads, errors
+  routes/           One router per area (see below); admin/ holds the admin router
+  services/         Business logic (orders, payments, delivery, sellers, email, ...)
+  jobs/             Scheduled jobs
+  templates/        Email templates
+  __tests__/        Route and service tests
+prisma/             schema.prisma, migrations, seed
+scripts/            Maintenance scripts (seed admin, health check, image fixes, ...)
+```
 
-### Orders
-| Endpoint | Method | Auth | Description |
-|----------|--------|------|-------------|
-| `/api/orders` | POST | Yes | Create order |
-| `/api/orders` | GET | Yes | List orders |
-| `/api/orders/:id` | GET | Yes | Get order |
+Money is stored as integers in **pesewas** (₵10.99 = `1099`).
 
-### Categories
-| Endpoint | Method | Auth | Description |
-|----------|--------|------|-------------|
-| `/api/categories` | GET | No | List categories |
-| `/api/categories/:id` | GET | No | Get category |
+## API areas
+
+| Prefix | Purpose |
+|--------|---------|
+| `/api/auth` | Register, login, logout, refresh, email verification, password reset, Google sign-in |
+| `/api/user` | Profile and phone verification |
+| `/api/addresses` | Saved delivery addresses (address book) |
+| `/api/products`, `/api/categories` | Catalogue |
+| `/api/search` | Full-text search and suggestions |
+| `/api/cart`, `/api/wishlist` | Cart (guest via `x-session-id` or signed-in) and wishlist |
+| `/api/checkout` | Totals preview with per-seller delivery fees |
+| `/api/orders` | Create and track orders |
+| `/api/payments` | Paystack / MoMo initialize, verify, refunds |
+| `/api/payouts` | Seller payout requests |
+| `/api/reviews` | Product reviews |
+| `/api/notifications` | User notifications |
+| `/api/upload` | Image uploads (local and R2 presigned) |
+| `/api/seller`, `/api/seller/analytics` | Seller application, dashboard, orders, wallet, public shop |
+| `/api/admin` | Superadmin panel (separate login and token) |
+| `/webhook/paystack` | Paystack webhook (exempt from CSRF) |
+| `/api/csrf-token` | Fetch a CSRF token; send it as `X-CSRF-Token` on writes |
+| `/api/health` | Health check |
+
+Full request/response details are in Swagger at `/api-docs`.
 
 ## Scripts
 
-- `npm run dev` - Start development server
-- `npm run build` - Build for production
-- `npm start` - Start production server
-- `npm run db:migrate` - Run migrations
-- `npm run db:studio` - Open Prisma Studio
-- `npm run db:seed` - Seed database
+| Command | Does |
+|---------|------|
+| `npm run dev` | Start with hot reload (tsx watch) |
+| `npm run build` / `npm start` | Compile to `dist/` / run the build |
+| `npm test` / `npm run test:watch` | Run tests |
+| `npm run db:migrate` | Create/apply migrations |
+| `npm run db:push` | Push schema without a migration |
+| `npm run db:studio` | Open Prisma Studio |
+| `npm run db:seed` | Seed the database |
+| `npm run db:seed:more` | Add 48 more sample products across categories (safe to re-run) |
+| `npx tsx scripts/seedAdmin.ts` | Create a superadmin |
+| `npx tsx scripts/list-users.ts` | Print all users |

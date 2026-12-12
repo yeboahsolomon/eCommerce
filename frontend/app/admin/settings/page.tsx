@@ -7,6 +7,7 @@ import {
   LogOut, LogIn, Lock, EyeOff, Eye, Check, AlertTriangle, Database, Monitor, Download, X, Edit2, Settings as SettingsIcon
 } from "lucide-react";
 
+import { SITE } from "@/lib/site";
 export interface AdminProfile {
   name: string;
   email: string;
@@ -26,9 +27,9 @@ export interface PlatformConfig {
 }
 
 const defaultConfig: PlatformConfig = {
-  platformName: "GhanaMarket",
+  platformName: `${SITE.name}`,
   currency: "GHS (₵)",
-  supportEmail: "support@ghanamarket.com",
+  supportEmail: SITE.contact.email,
   supportPhone: "+233 24 111 2222",
   feePercentage: 5.0,
   maintenanceMode: false,

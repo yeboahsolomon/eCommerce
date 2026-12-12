@@ -9,6 +9,7 @@ import {
   BarChart3, Package, Users, ChevronRight, CheckCircle, Loader2
 } from "lucide-react";
 
+import { SITE } from "@/lib/site";
 const SELLER_BENEFITS = [
   {
     icon: Users,
@@ -69,7 +70,7 @@ export default function SellerRegisterPage() {
         <div className="relative z-10 max-w-4xl mx-auto text-center">
           <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-sm text-emerald-300 text-xs font-bold px-4 py-2 rounded-full mb-6 border border-white/10">
             <Store className="h-3.5 w-3.5" />
-            <span>JOIN 5,000+ SELLERS ON GHANAMARKET</span>
+            <span>JOIN 5,000+ SELLERS ON {SITE.name.toUpperCase()}</span>
           </div>
 
           <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-white leading-[1.1] mb-6 tracking-tight">
@@ -80,7 +81,7 @@ export default function SellerRegisterPage() {
             </span>
           </h1>
           <p className="text-lg text-slate-300 mb-8 max-w-2xl mx-auto leading-relaxed">
-            Whether you sell electronics, fashion, food, or crafts — GhanaMarket connects you 
+            Whether you sell electronics, fashion, food, or crafts — {SITE.name} connects you 
             with buyers across all 16 regions. No setup fees, instant payouts.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-6 text-sm">
@@ -117,7 +118,7 @@ export default function SellerRegisterPage() {
 
         {/* Benefits */}
         <section className="mb-12">
-          <h2 className="text-center text-2xl font-bold text-slate-900 mb-3">Why Sell on GhanaMarket?</h2>
+          <h2 className="text-center text-2xl font-bold text-slate-900 mb-3">Why Sell on {SITE.name}?</h2>
           <p className="text-center text-slate-500 mb-8 max-w-xl mx-auto">Everything you need to grow your business online.</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {SELLER_BENEFITS.map((benefit) => (
@@ -143,7 +144,7 @@ export default function SellerRegisterPage() {
           
           <h2 className="text-3xl font-bold text-slate-900 mb-4">Ready to Grow Your Business?</h2>
           <p className="text-lg text-slate-600 mb-8 max-w-xl mx-auto">
-            Join thousands of successful sellers on GhanaMarket today. Setup takes less than 5 minutes.
+            Join thousands of successful sellers on {SITE.name} today. Setup takes less than 5 minutes.
           </p>
           
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">

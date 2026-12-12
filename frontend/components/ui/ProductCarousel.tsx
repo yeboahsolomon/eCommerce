@@ -210,7 +210,7 @@ function ProductCarousel({
                     pointerEvents: isDragging ? "none" : "auto",
                   }}
                 >
-                  <ProductCard product={product} />
+                  <ProductCard product={product} eager={index < 4} />
                 </div>
               ))}
         </div>

@@ -6,7 +6,7 @@ import {
 
 export default function DualAxisLineChart({ data }: { data: any[] }) {
   return (
-    <ResponsiveContainer width="100%" height="100%">
+    <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 1, height: 1 }}>
       <LineChart data={data}>
         <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
         <XAxis

@@ -8,6 +8,14 @@ import { hashToken } from '../utils/token.helpers.js';
 import jwt from 'jsonwebtoken';
 import admin from '../config/firebase.js';
 
+/** True when the URL points at our own file storage (Cloudflare R2 or local /uploads). */
+function isOwnStorageUrl(url: string): boolean {
+  const allowedPrefixes = [config.r2.publicUrl, `${config.uploadsBaseUrl}/uploads/`]
+    .filter(Boolean)
+    .map((p) => p.replace(/\/+$/, '') + '/');
+  return typeof url === 'string' && allowedPrefixes.some((prefix) => url.startsWith(prefix));
+}
+
 export class AuthService {
   async register(input: RegisterInput) {
     const { email, password, firstName, lastName, phone } = input;
@@ -351,13 +359,31 @@ export class AuthService {
     return user;
   }
 
-  async updateMe(userId: string, data: { firstName?: string; lastName?: string; phone?: string }) {
-    const user = await prisma.user.update({
-      where: { id: userId },
-      data,
-      select: { id: true, email: true, firstName: true, lastName: true, phone: true, role: true, status: true, avatarUrl: true },
-    });
-    return user;
+  async updateMe(
+    userId: string,
+    data: { firstName?: string; lastName?: string; phone?: string; avatarUrl?: string | null },
+  ) {
+    const { avatarUrl, ...rest } = data;
+    const update: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(rest)) {
+      if (value !== undefined) update[key] = value;
+    }
+
+    if (avatarUrl !== undefined) {
+      // Only accept images hosted by our own storage (set via /api/upload/image),
+      // so a profile can't point at arbitrary third-party URLs. null removes it.
+      if (avatarUrl !== null && !isOwnStorageUrl(avatarUrl)) {
+        throw new ApiError(400, 'Profile picture must be uploaded through the app.');
+      }
+      update.avatarUrl = avatarUrl;
+    }
+
+    return this.getMeAfterUpdate(userId, update);
+  }
+
+  private async getMeAfterUpdate(userId: string, update: Record<string, unknown>) {
+    await prisma.user.update({ where: { id: userId }, data: update });
+    return this.getMe(userId);
   }
 }
 

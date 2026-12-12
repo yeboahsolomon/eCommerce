@@ -232,7 +232,7 @@ export default function FlashSalesPage() {
                     pointerEvents: isDragging ? "none" : "auto",
                   }}
                 >
-                  <ProductCard product={product} />
+                  <ProductCard product={product} eager={index < 5} />
                 </div>
               ))}
             </div>
@@ -277,7 +277,7 @@ export default function FlashSalesPage() {
                     animationFillMode: "backwards",
                   }}
                 >
-                  <ProductCard product={product} />
+                  <ProductCard product={product} eager={index < 5} />
                 </div>
               ))}
             </div>

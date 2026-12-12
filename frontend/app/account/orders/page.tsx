@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, Package, Loader2, ShoppingBag } from "lucide-react";
 
+import { useLoginHref } from "@/lib/auth-redirect";
 interface Order {
   id: string;
   orderNumber: string;
@@ -26,6 +27,7 @@ const statusColors: Record<string, string> = {
 
 export default function OrdersPage() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const loginLink = useLoginHref();
   const [orders, setOrders] = useState<Order[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'ALL' | 'PENDING' | 'COMPLETED'>('ALL');
@@ -76,7 +78,7 @@ export default function OrdersPage() {
     return (
       <div className="text-center py-20">
         <p className="text-slate-500 mb-4">Please login to view your orders</p>
-        <Link href="/auth/login" className="text-blue-600 font-medium hover:underline">
+        <Link href={loginLink} className="text-blue-600 font-medium hover:underline">
           Sign In
         </Link>
       </div>

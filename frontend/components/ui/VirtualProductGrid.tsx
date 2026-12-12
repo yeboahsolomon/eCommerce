@@ -69,7 +69,7 @@ export default function VirtualProductGrid({ products }: VirtualProductGridProps
             className="grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 pb-4 sm:pb-6"
           >
             {rowProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
+              <ProductCard key={product.id} product={product} eager={virtualRow.index === 0} />
             ))}
           </div>
         );

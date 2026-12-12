@@ -13,6 +13,7 @@ import { useDropzone } from "react-dropzone";
 import Image from "next/image";
 import { GHANA_REGIONS } from "@/lib/constants";
 
+import { SITE } from "@/lib/site";
 // ==================== SCHEMAS ====================
 
 const step1Schema = z.object({
@@ -166,7 +167,7 @@ export default function SellerApplyPage() {
       <div className="max-w-3xl mx-auto">
         <div className="mb-10 text-center">
           <h1 className="text-3xl font-bold text-slate-900">Become a Seller</h1>
-          <p className="mt-2 text-slate-600">Start your selling journey on GhanaMarket in 5 easy steps.</p>
+          <p className="mt-2 text-slate-600">Start your selling journey on {SITE.name} in 5 easy steps.</p>
         </div>
 
         {/* Progress Steps */}
@@ -464,7 +465,7 @@ function Step3Form({ defaultValues, onBack, onNext }: { defaultValues: any, onBa
              <input {...getInputGhana()} />
              {ghanaCardPreview ? (
                <div className="relative h-40 w-full max-w-sm mx-auto">
-                 <Image src={ghanaCardPreview} alt="Ghana Card Front" fill className="object-contain rounded-lg" unoptimized />
+                 <Image sizes="384px" src={ghanaCardPreview} alt="Ghana Card Front" fill className="object-contain rounded-lg" unoptimized />
                  <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity rounded-lg">
                    <p className="text-white font-medium">Click to change</p>
                  </div>
@@ -487,7 +488,7 @@ function Step3Form({ defaultValues, onBack, onNext }: { defaultValues: any, onBa
              <input {...getInputGhanaBack()} />
              {ghanaCardBackPreview ? (
                <div className="relative h-40 w-full max-w-sm mx-auto">
-                 <Image src={ghanaCardBackPreview} alt="Ghana Card Back" fill className="object-contain rounded-lg" unoptimized />
+                 <Image sizes="384px" src={ghanaCardBackPreview} alt="Ghana Card Back" fill className="object-contain rounded-lg" unoptimized />
                  <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity rounded-lg">
                    <p className="text-white font-medium">Click to change</p>
                  </div>
@@ -513,7 +514,7 @@ function Step3Form({ defaultValues, onBack, onNext }: { defaultValues: any, onBa
                  <div className="relative h-40 w-full max-w-sm mx-auto flex items-center justify-center bg-slate-100 rounded-lg border border-slate-200">
                    {/* If it's an image, show it. If PDF, show icon */}
                    {typeof certFile === 'string' || (certFile as File).type.startsWith('image/') ? (
-                      <Image src={certPreview} alt="Certificate" fill className="object-contain rounded-lg" unoptimized />
+                      <Image sizes="384px" src={certPreview} alt="Certificate" fill className="object-contain rounded-lg" unoptimized />
                    ) : (
                       <div className="flex flex-col items-center p-4">
                         <FileText className="w-12 h-12 text-red-500 mb-2" />

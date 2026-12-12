@@ -22,6 +22,11 @@ export const authApi = {
     return request<null>('POST', '/auth/resend-verification');
   },
 
+  /** Session check that never 401s: returns { user: null } for guests and silently renews expired sessions. */
+  async getSession() {
+    return request<{ user: User | null }>('GET', '/auth/session');
+  },
+
   async getProfile() {
     return request<{ user: User }>('GET', '/auth/me');
   },

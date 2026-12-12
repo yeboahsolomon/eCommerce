@@ -6,6 +6,12 @@ import { ApiError } from '../middleware/error.middleware.js';
 import { createCategorySchema, CreateCategoryInput } from '../utils/validators.js';
 import { generateSlug } from '../utils/helpers.js';
 import { redisService } from '../services/redis.service.js';
+import { Prisma } from '@prisma/client';
+import {
+  COLLECTION_RULES,
+  isCollectionKey,
+  getCategoryMenu,
+} from '../services/category-collections.service.js';
 
 const router = Router();
 const CACHE_TTL = 3600; // 1 hour
@@ -97,8 +103,11 @@ router.get(
       const {
         page = '1',
         limit = '20',
-        sortBy = 'createdAt',
+        sortBy,
         order = 'desc',
+        collection,
+        minPrice,
+        maxPrice,
       } = req.query;
 
       const pageNum = parseInt(page as string, 10) || 1;
@@ -108,6 +117,10 @@ router.get(
       // Validate sortBy to prevent injection
       const allowedSorts = ['createdAt', 'priceInPesewas', 'averageRating', 'salesCount', 'name'];
       const safeSortBy = allowedSorts.includes(sortBy as string) ? (sortBy as string) : 'createdAt';
+      const activeCollection = isCollectionKey(collection) ? collection : null;
+      const parsePesewas = (v: unknown) => (typeof v === 'string' && /^\d+$/.test(v) ? parseInt(v, 10) : undefined);
+      const min = parsePesewas(minPrice);
+      const max = parsePesewas(maxPrice);
       const safeOrder = (order as string) === 'asc' ? 'asc' : 'desc';
 
       const category = await prisma.category.findFirst({
@@ -137,15 +150,24 @@ router.get(
       // Include products from this category AND its children (subcategories)
       const categoryIds = [category.id, ...category.children.map(c => c.id)];
 
-      const orderByClause: any = {};
-      orderByClause[safeSortBy] = safeOrder;
+      // A collection brings its own ordering unless the shopper picked a sort
+      const orderByClause: any =
+        activeCollection && !sortBy
+          ? COLLECTION_RULES[activeCollection].orderBy
+          : { [safeSortBy]: safeOrder };
+
+      const productWhere: Prisma.ProductWhereInput = {
+        categoryId: { in: categoryIds },
+        isActive: true,
+        ...(min !== undefined || max !== undefined
+          ? { priceInPesewas: { ...(min !== undefined && { gte: min }), ...(max !== undefined && { lt: max }) } }
+          : {}),
+        ...(activeCollection ? { AND: [COLLECTION_RULES[activeCollection].where()] } : {}),
+      };
 
       const [products, totalProducts] = await Promise.all([
         prisma.product.findMany({
-          where: {
-            categoryId: { in: categoryIds },
-            isActive: true,
-          },
+          where: productWhere,
           include: {
             category: { select: { id: true, name: true, slug: true } },
             images: { orderBy: { sortOrder: 'asc' }, take: 5 },
@@ -165,12 +187,7 @@ router.get(
           skip,
           take: limitNum,
         }),
-        prisma.product.count({
-          where: {
-            categoryId: { in: categoryIds },
-            isActive: true,
-          },
-        }),
+        prisma.product.count({ where: productWhere }),
       ]);
 
       // Transform products to match the standard product response shape
@@ -203,14 +220,80 @@ router.get(
             productCount: (category as any)._count?.products ?? totalProducts,
           },
           products: transformedProducts,
+          activeCollection: activeCollection
+            ? { key: activeCollection, label: COLLECTION_RULES[activeCollection].label }
+            : null,
           pagination: {
             page: pageNum,
             limit: limitNum,
             total: totalProducts,
+            pages: Math.ceil(totalProducts / limitNum), // matches the shared Pagination type
             totalPages: Math.ceil(totalProducts / limitNum),
           },
         },
       });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * GET /api/categories/:id/menu
+ * Mega-menu data for one category: its subcategories, the featured collections
+ * that currently have products, and price bands derived from its prices.
+ */
+router.get(
+  '/:id/menu',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { id } = req.params;
+      const cacheKey = `categories:menu:${id}`;
+      const cached = await redisService.get(cacheKey);
+      if (cached) return res.json(cached);
+
+      const category = await prisma.category.findFirst({
+        where: { OR: [{ id }, { slug: id }], isActive: true },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          children: {
+            where: { isActive: true },
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              _count: { select: { products: { where: { isActive: true } } } },
+            },
+            orderBy: { sortOrder: 'asc' },
+          },
+        },
+      });
+      if (!category) throw new ApiError(404, 'Category not found.');
+
+      const { collections, priceBands } = await getCategoryMenu([
+        category.id,
+        ...category.children.map((c) => c.id),
+      ]);
+
+      const body = {
+        success: true,
+        data: {
+          category: { id: category.id, name: category.name, slug: category.slug },
+          subcategories: category.children.map((c) => ({
+            id: c.id,
+            name: c.name,
+            slug: c.slug,
+            productCount: c._count.products,
+          })),
+          collections,
+          priceBands,
+        },
+      };
+
+      await redisService.set(cacheKey, body, 600); // 10 min
+      res.json(body);
     } catch (error) {
       next(error);
     }

@@ -3,12 +3,13 @@ import Link from "next/link";
 import { 
   MapPin, Phone, Mail, Facebook, Twitter, Instagram, 
   Youtube, ShieldCheck, Truck, CreditCard, Smartphone,
-  CheckCircle2, ArrowRight
+  ArrowRight, Zap, Clock
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
+import { SITE, telHref } from "@/lib/site";
 const FOOTER_LINKS = {
   shop: [
     { label: "Shop All Products", href: "/products" },
@@ -24,13 +25,21 @@ const FOOTER_LINKS = {
   ],
   categories: [
     { label: "Groceries & Foodstuff", href: "/category/groceries" },
-    { label: "Farm Produce", href: "/category/farm-produce" },
     { label: "Electronics & Phones", href: "/category/electronics" },
     { label: "Fashion & Clothing", href: "/category/fashion" },
     { label: "Home & Kitchen", href: "/category/home-kitchen" },
-    { label: "Beauty & Health", href: "/category/beauty" },
+    { label: "Beauty & Personal Care", href: "/category/beauty-personal-care" },
+    { label: "All Categories", href: "/categories" },
   ]
 };
+
+// Only profiles configured in .env.local (NEXT_PUBLIC_SOCIAL_*) are shown.
+const SOCIAL_LINKS = [
+  { label: "Facebook", icon: Facebook, href: SITE.social.facebook, bg: "bg-[#1877F2]" },
+  { label: "X (Twitter)", icon: Twitter, href: SITE.social.twitter, bg: "bg-[#1DA1F2]" },
+  { label: "Instagram", icon: Instagram, href: SITE.social.instagram, bg: "bg-[#E4405F]" },
+  { label: "YouTube", icon: Youtube, href: SITE.social.youtube, bg: "bg-[#FF0000]" },
+].filter((social) => social.href);
 
 const PAYMENT_METHODS = [
   { name: "MTN MoMo", color: "bg-yellow-400 text-yellow-900" },
@@ -75,10 +84,10 @@ export default function Footer() {
             <div className="flex flex-col gap-4">
               <div className="flex items-center gap-3">
                 <div className="h-12 w-12 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-600/20 text-white font-bold text-2xl">
-                  G
+                  {SITE.logoLetter}
                 </div>
                 <div>
-                  <h3 className="text-xl font-bold leading-none tracking-tight text-white">GhanaMarket</h3>
+                  <h3 className="text-xl font-bold leading-none tracking-tight text-white">{SITE.name}</h3>
                   <span className="text-xs text-blue-200 uppercase tracking-widest font-medium">Online Mall</span>
                 </div>
               </div>
@@ -92,22 +101,22 @@ export default function Footer() {
               </p>
 
               {/* Social Links */}
-              <div className="flex items-center gap-3 pt-2">
-                {[
-                  { icon: Facebook, href: "#", bg: "bg-[#1877F2]" },
-                  { icon: Twitter, href: "#", bg: "bg-[#1DA1F2]" },
-                  { icon: Instagram, href: "#", bg: "bg-[#E4405F]" },
-                  { icon: Youtube, href: "#", bg: "bg-[#FF0000]" },
-                ].map((social, idx) => (
-                  <a
-                    key={idx}
-                    href={social.href}
-                    className={`${social.bg} h-8 w-8 rounded-full flex items-center justify-center text-white hover:scale-110 transition-transform shadow-md`}
-                  >
-                    <social.icon className="h-4 w-4" />
-                  </a>
-                ))}
-              </div>
+              {SOCIAL_LINKS.length > 0 && (
+                <div className="flex items-center gap-3 pt-2">
+                  {SOCIAL_LINKS.map((social) => (
+                    <a
+                      key={social.label}
+                      href={social.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`${SITE.name} on ${social.label}`}
+                      className={`${social.bg} h-8 w-8 rounded-full flex items-center justify-center text-white hover:scale-110 transition-transform shadow-md`}
+                    >
+                      <social.icon className="h-4 w-4" />
+                    </a>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
@@ -162,46 +171,45 @@ export default function Footer() {
                 <li className="flex items-start gap-3">
                   <MapPin className="h-5 w-5 text-yellow-400 shrink-0 mt-0.5" />
                   <div>
-                    <span className="text-white font-semibold block text-sm">Drobo Main Head Office</span>
-                    <span className="text-slate-400 text-sm">Drobo Main Market Road, Jaman South, Bono Region</span>
+                    <span className="text-white font-semibold block text-sm">{SITE.contact.officeName}</span>
+                    <span className="text-slate-400 text-sm">{SITE.contact.address}</span>
                   </div>
                 </li>
                 <li className="flex items-center gap-3">
                   <Phone className="h-5 w-5 text-yellow-400 shrink-0" />
                   <div className="flex flex-col sm:flex-row sm:gap-4">
-                    <a href="tel:+233200000000" className="text-slate-300 hover:text-white text-sm">+233 20 000 0000</a>
-                    <a href="tel:+233200000000" className="text-slate-300 hover:text-white text-sm">+233 24 000 0000</a>
+                    {SITE.contact.phones.map((phone) => (
+                      <a key={phone} href={telHref(phone)} className="text-slate-300 hover:text-white text-sm">{phone}</a>
+                    ))}
                   </div>
                 </li>
+                <li className="flex items-center gap-3">
+                  <Mail className="h-5 w-5 text-yellow-400 shrink-0" />
+                  <a href={`mailto:${SITE.contact.email}`} className="text-slate-300 hover:text-white text-sm">{SITE.contact.email}</a>
+                </li>
                 <li className="flex items-start gap-3">
-                  <div className="h-5 w-5 flex items-center justify-center shrink-0">
-                    <span className="text-yellow-400 text-lg">🕒</span>
-                  </div>
+                  <Clock className="h-5 w-5 text-yellow-400 shrink-0 mt-0.5" />
                   <div className="text-sm text-slate-400">
-                    <p>Mon - Sat: 7:00 AM - 8:00 PM</p>
-                    <p>Sunday: 9:00 AM - 5:00 PM</p>
+                    {SITE.contact.hours.map((line) => <p key={line}>{line}</p>)}
                   </div>
                 </li>
               </ul>
             </div>
 
-            {/* Newsletter */}
-            <div className="bg-white/5 rounded-xl p-5 border border-white/10">
-              <h5 className="text-white font-semibold text-sm mb-2">Get Deals via SMS/WhatsApp</h5>
-              <div className="flex gap-2">
-                <div className="relative flex-1">
-                  <Smartphone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                  <input 
-                    type="tel" 
-                    placeholder="0XX XXX XXXX" 
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg py-2.5 pl-9 pr-4 text-sm text-white focus:outline-none focus:border-yellow-400 focus:ring-1 focus:ring-yellow-400 placeholder:text-slate-500"
-                  />
-                </div>
-                <button className="bg-green-600 hover:bg-green-700 text-white font-semibold text-sm px-4 rounded-lg transition-colors">
-                  Join
-                </button>
-              </div>
-            </div>
+            {/* Deals call-to-action (replaces a sign-up box that had no backend) */}
+            <Link
+              href="/flash-sales"
+              className="group flex items-center gap-4 bg-white/5 rounded-xl p-5 border border-white/10 hover:bg-white/10 hover:border-yellow-400/40 transition-colors"
+            >
+              <span className="h-10 w-10 rounded-full bg-yellow-400 text-slate-900 flex items-center justify-center shrink-0">
+                <Zap className="h-5 w-5" />
+              </span>
+              <span className="flex-1">
+                <span className="block text-white font-semibold text-sm">Today&apos;s Flash Sales</span>
+                <span className="block text-slate-400 text-xs">Limited-time prices from sellers near you</span>
+              </span>
+              <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-yellow-400 group-hover:translate-x-1 transition-all" />
+            </Link>
 
           </div>
         </div>
@@ -240,12 +248,13 @@ export default function Footer() {
         {/* Bottom Bar */}
         <div className="mt-8 pt-8 border-t border-slate-800/50 flex flex-col sm:flex-row justify-between items-center gap-4">
           <p className="text-xs text-slate-500">
-            &copy; {new Date().getFullYear()} GhanaMarket. Serving Jaman South with pride.
+            &copy; {new Date().getFullYear()} {SITE.name}. Serving Jaman South with pride.
           </p>
           <div className="flex items-center gap-6 text-xs text-slate-500 font-medium">
             <Link href="/privacy" className="hover:text-yellow-400 transition-colors">Privacy</Link>
             <Link href="/terms" className="hover:text-yellow-400 transition-colors">Terms</Link>
             <Link href="/returns" className="hover:text-yellow-400 transition-colors">Returns</Link>
+            <Link href="/help" className="hover:text-yellow-400 transition-colors">Help</Link>
           </div>
         </div>
 

@@ -8,17 +8,18 @@ import { toast } from 'sonner';
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const { login, checkAuth, isAuthenticated, isLoading } = useAdminAuthStore();
+  const { login, isAuthenticated, isLoading } = useAdminAuthStore();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Check if already authenticated
+  // An already signed-in admin never reaches this page: proxy.ts redirects
+  // them to /admin. So skip the /admin/auth/me probe (it only produced a 401).
   useEffect(() => {
-    checkAuth();
-  }, [checkAuth]);
+    useAdminAuthStore.setState({ isLoading: false });
+  }, []);
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) {

@@ -11,7 +11,7 @@ export interface User {
   phone?: string;
   role: 'BUYER' | 'SELLER' | 'ADMIN' | 'SUPERADMIN';
   status: 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED';
-  avatarUrl?: string;
+  avatarUrl?: string | null;
   emailVerified: boolean;
   phoneVerified?: boolean;
   createdAt: string;
@@ -39,6 +39,8 @@ export interface Product {
   description?: string;
   priceInPesewas: number;
   comparePriceInPesewas?: number;
+  /** Seller-set flat delivery fee; null/undefined = calculated at checkout */
+  deliveryFeeInPesewas?: number | null;
   discountPercentage?: number;
   image: string | null;
   images?: ProductImage[];

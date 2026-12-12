@@ -1,4 +1,5 @@
 import { prisma } from "../config/database.js";
+import { config } from '../config/env.js';
 import { momoService } from "./momo.service.js";
 import { paystackService } from "./paystack.service.js";
 import { emailService } from "./email.service.js";
@@ -101,7 +102,7 @@ export class PaymentService {
       externalId: order.orderNumber,
       payer: { partyIdType: "MSISDN", partyId: formattedPhone },
       payerMessage: `Payment for order ${order.orderNumber}`,
-      payeeNote: "GhanaMarket order",
+      payeeNote: `${config.appName} order`,
     });
 
     const payment = await prisma.payment.upsert({

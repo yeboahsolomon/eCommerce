@@ -4,6 +4,10 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 const envSchema = z.object({
+  // Branding — the platform's public name, used in emails, API docs and payment notes
+  APP_NAME: z.string().default('GhanaMarket'),
+  SUPPORT_EMAIL: z.string().email().default('support@ghanamarket.com'),
+
   // Server
   PORT: z.string().default('3001'),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
@@ -33,7 +37,7 @@ const envSchema = z.object({
   SMTP_PORT: z.string().default('587'),
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
-  EMAIL_FROM: z.string().default('GhanaMarket <noreply@ghanamarket.com>'),
+  EMAIL_FROM: z.string().optional(), // defaults to "<APP_NAME> <noreply@ghanamarket.com>"
 
   // Admin
   ADMIN_EMAIL: z.string().email().default('admin@ghanamarket.com'),
@@ -65,6 +69,8 @@ if (!_env.success) {
 const env = _env.data;
 
 export const config = {
+  appName: env.APP_NAME,
+  supportEmail: env.SUPPORT_EMAIL,
   port: parseInt(env.PORT, 10),
   nodeEnv: env.NODE_ENV,
   databaseUrl: env.DATABASE_URL,
@@ -78,7 +84,7 @@ export const config = {
   smtpPort: parseInt(env.SMTP_PORT, 10),
   smtpUser: env.SMTP_USER,
   smtpPass: env.SMTP_PASS,
-  emailFrom: env.EMAIL_FROM,
+  emailFrom: env.EMAIL_FROM || `${env.APP_NAME} <noreply@ghanamarket.com>`,
   
   emailVerificationExpiresIn: 24 * 60 * 60 * 1000,
   passwordResetExpiresIn: 60 * 60 * 1000,

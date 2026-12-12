@@ -452,6 +452,10 @@ model Product {
   // Physical properties (for shipping)
   weightInGrams Int?
 
+  // Seller-set flat delivery fee for this product (pesewas, per order line).
+  // null = calculate automatically from distance zone + weight.
+  deliveryFeeInPesewas Int?
+
   // Variants
   hasVariants Boolean          @default(false)
   variants    ProductVariant[]

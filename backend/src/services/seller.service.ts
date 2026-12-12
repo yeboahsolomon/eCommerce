@@ -1,4 +1,5 @@
 import prisma from '../config/database.js';
+import { config } from '../config/env.js';
 import { CreateSellerProfileInput, UpdateSellerProfileInput } from '../utils/validators.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { paystackService } from './paystack.service.js';
@@ -453,7 +454,7 @@ export class SellerService {
     const transfer = await paystackService.initiateTransfer({
       amountInPesewas,
       recipientCode: recipient.recipientCode,
-      reason: `GhanaMarket seller payout for ${profile.businessName}`,
+      reason: `${config.appName} seller payout for ${profile.businessName}`,
     });
 
     // Step 3: Execute DB transaction to record the payout and debit

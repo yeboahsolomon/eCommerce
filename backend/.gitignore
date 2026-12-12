@@ -24,3 +24,9 @@ Thumbs.db
 
 # firebase-service-account
 firebase-service-account.json
+
+# User-uploaded files (served from /uploads at runtime)
+uploads/
+
+# Stray tool output
+tsc_out.txt

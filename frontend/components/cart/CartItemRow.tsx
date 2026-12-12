@@ -27,6 +27,7 @@ export default function CartItemRow({ item }: Props) {
             fill
             className="object-contain p-1"
             sizes="96px"
+            loading="eager"
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center bg-slate-100 text-xs text-slate-400">No Img</div>

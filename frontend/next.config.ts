@@ -1,5 +1,20 @@
+import path from 'node:path';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Pin the workspace root: a stray package-lock.json in the user folder
+  // otherwise makes Turbopack guess the wrong root (and warn on every start).
+  turbopack: {
+    root: path.join(__dirname),
+  },
+  // Legacy seller product routes → canonical dashboard routes
+  async redirects() {
+    return [
+      { source: '/seller/products', destination: '/seller/dashboard/products', permanent: true },
+      { source: '/seller/products/add', destination: '/seller/dashboard/products/new', permanent: true },
+      { source: '/seller/products/:id/edit', destination: '/seller/dashboard/products/:id/edit', permanent: true },
+    ];
+  },
   images: {
     remotePatterns: [
       {

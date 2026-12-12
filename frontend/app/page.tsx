@@ -21,6 +21,7 @@ import Greeting from "@/components/shared/hero/Greeting";
 import DealOfTheDay from "@/components/shared/hero/DealOfTheDay";
 import { useQuery } from "@tanstack/react-query";
 
+import { SITE } from "@/lib/site";
 export default function Home() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
 
@@ -135,7 +136,7 @@ export default function Home() {
                 key={cat.id}
                 name={cat.name}
                 slug={cat.slug}
-                productCount={(cat as any).productCount}
+                productCount={(cat as any).productCount ?? (cat as any)._count?.products}
                 index={i}
               />
             ))}
@@ -167,7 +168,7 @@ export default function Home() {
       {/* ═══════════════════════════════════════════════════════════ */}
       <ProductCarousel
         title="Best Sellers"
-        subtitle="Most purchased products on GhanaMarket"
+        subtitle={`Most purchased products on ${SITE.name}`}
         icon={Trophy}
         iconColor="text-amber-600"
         iconBg="bg-amber-50"
@@ -222,12 +223,12 @@ export default function Home() {
       )}
 
       {/* ═══════════════════════════════════════════════════════════ */}
-      {/* WHY GHANAMARKET — TRUST SECTION                            */}
+      {/* WHY SHOP WITH US — TRUST SECTION                                 */}
       {/* ═══════════════════════════════════════════════════════════ */}
       <section className="bg-slate-50 rounded-3xl p-8 sm:p-12">
         <div className="text-center mb-10">
           <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-3">
-            Why Shop on GhanaMarket?
+            Why Shop on {SITE.name}?
           </h2>
           <p className="text-slate-500 max-w-xl mx-auto">
             Trusted by thousands of Ghanaians for safe, fast, and affordable
@@ -277,7 +278,7 @@ export default function Home() {
             }`}
           >
             <h2 className="text-3xl sm:text-4xl font-extrabold text-white mb-4 leading-tight">
-              Start Selling on GhanaMarket Today
+              Start Selling on {SITE.name} Today
             </h2>
             <p className="text-slate-300 text-lg mb-6 leading-relaxed">
               Join thousands of sellers reaching customers across Ghana. From

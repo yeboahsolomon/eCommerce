@@ -1,7 +1,8 @@
 import { Metadata } from 'next';
 
+import { SITE } from "@/lib/site";
 export const metadata: Metadata = {
-  title: 'Admin Portal Login | GhanaMarket',
+  title: `Admin Portal Login | ${SITE.name}`,
   description: 'Restricted area. Authorized personnel only.',
 };
 

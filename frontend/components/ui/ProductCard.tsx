@@ -11,9 +11,11 @@ import { useWishlist } from "@/context/WishlistContext";
 
 interface ProductCardProps {
   product: Product;
+  /** Load the image immediately — set for cards in the first visible row (LCP). */
+  eager?: boolean;
 }
 
-function ProductCard({ product }: ProductCardProps) {
+function ProductCard({ product, eager = false }: ProductCardProps) {
   const { addItem, cart } = useCart();
   const { isInWishlist, toggleWishlist } = useWishlist();
   const isWishlisted = isInWishlist(product.id);
@@ -97,7 +99,8 @@ function ProductCard({ product }: ProductCardProps) {
             fill
             className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-            loading="lazy"
+            loading={eager ? "eager" : "lazy"}
+            fetchPriority={eager ? "high" : undefined}
             onError={() => setImgError(true)}
           />
         ) : (

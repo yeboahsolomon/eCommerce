@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../config/database.js';
+import { config } from '../config/env.js';
 import { authMiddleware, requireSellerOrAdmin } from '../middleware/auth.middleware.js';
 import { requireSuperAdmin } from '../middleware/admin-auth.middleware.js';
 import { paystackService } from '../services/paystack.service.js';
@@ -249,7 +250,7 @@ router.post('/:id/approve', requireSuperAdmin, async (req: Request, res: Respons
     const transfer = await paystackService.initiateTransfer({
       amountInPesewas: payout.amount,
       recipientCode: recipient.recipientCode,
-      reason: `GhanaMarket seller payout for ${payout.seller.businessName}`,
+      reason: `${config.appName} seller payout for ${payout.seller.businessName}`,
     });
 
     // Step 3: Debit wallet and update payout

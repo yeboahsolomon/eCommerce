@@ -24,6 +24,7 @@ import orderRoutes from './routes/orders.routes.js';
 import paymentRoutes from './routes/payments.routes.js';
 import uploadRoutes from './routes/upload.routes.js';
 import wishlistRoutes from './routes/wishlist.routes.js';
+import addressRoutes from './routes/addresses.routes.js';
 import reviewRoutes from './routes/reviews.routes.js';
 import adminRouter from './routes/admin/index.js';
 import searchRoutes from './routes/search.routes.js';
@@ -140,8 +141,10 @@ app.get('/api/health', (req, res) => {
 });
 
 // Auth routes (stricter rate limit)
-app.use('/api/auth', authLimiter, authRoutes);
-app.use('/api/auth', authLimiter, googleAuthRoutes);
+// One limiter for the whole /api/auth prefix (mounting it per router counted requests twice)
+app.use('/api/auth', authLimiter);
+app.use('/api/auth', authRoutes);
+app.use('/api/auth', googleAuthRoutes);
 app.use('/api/user', authLimiter, userRoutes);
 
 // Core API routes
@@ -156,6 +159,7 @@ app.use('/api/payments', paymentRoutes);
 app.use('/api/payouts', payoutRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/wishlist', wishlistRoutes);
+app.use('/api/addresses', addressRoutes);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/api/notifications', notificationRoutes);
@@ -173,7 +177,7 @@ app.use('/api/seller', sellerRoutes);
 // API Documentation
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
   customCss: '.swagger-ui .topbar { display: none }',
-  customSiteTitle: 'GhanaMarket API Documentation',
+  customSiteTitle: `${config.appName} API Documentation`,
 }));
 
 // ==================== ERROR HANDLING ====================
@@ -190,7 +194,7 @@ app.listen(config.port, () => {
   console.log(`
 ╔═══════════════════════════════════════════════════════════╗
 ║                                                           ║
-║   🛒 GhanaMarket eCommerce API Server v2.0                ║
+║   🛒 ${config.appName.padEnd(16)} eCommerce API Server v2.0      ║
 ║                                                           ║
 ║   📍 Local:    http://localhost:${config.port}                    ║
 ║   🔐 Mode:     ${config.nodeEnv.padEnd(15)}                      ║

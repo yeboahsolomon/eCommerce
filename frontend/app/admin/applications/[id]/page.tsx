@@ -496,7 +496,7 @@ export default function ApplicationReviewPage() {
               <X className="h-6 w-6" />
             </button>
             <div className="relative w-[80vw] h-[80vh] max-w-4xl max-h-[80vh]">
-              <Image src={viewingImage} alt="Document" fill className="object-contain rounded-lg" unoptimized />
+              <Image sizes="80vw" src={viewingImage} alt="Document" fill className="object-contain rounded-lg" unoptimized />
             </div>
             <div className="mt-3 flex justify-center">
               <a href={viewingImage} target="_blank" rel="noopener noreferrer"

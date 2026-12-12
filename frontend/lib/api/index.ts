@@ -5,6 +5,6 @@ export { authApi } from './auth';
 export { productsApi, categoriesApi } from './products';
 export { cartApi, wishlistApi } from './cart';
 export { ordersApi, paymentsApi, addressesApi } from './orders';
-export { reviewsApi, searchApi, uploadsApi } from './search';
+export { reviewsApi, searchApi, uploadsApi, productImagesApi } from './search';
 export { adminApi } from './admin';
 export { sellerApi } from './seller';

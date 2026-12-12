@@ -1,4 +1,4 @@
-import { forwardRef } from "react";
+import { forwardRef, useId } from "react";
 import { cn } from "@/lib/utils";
 
 export interface InputProps
@@ -8,11 +8,14 @@ export interface InputProps
 }
 
 const Input = forwardRef<HTMLInputElement, InputProps>(
-  ({ className, type, label, error, ...props }, ref) => {
+  ({ className, type, label, error, id, ...props }, ref) => {
+    const generatedId = useId();
+    const inputId = id || generatedId;
+    const errorId = `${inputId}-error`;
     return (
       <div className="w-full space-y-2">
         {label && (
-          <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+          <label htmlFor={inputId} className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
             {label}
           </label>
         )}
@@ -23,11 +26,14 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
             error && "border-red-500 focus:ring-red-500",
             className
           )}
+          id={inputId}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
           ref={ref}
           {...props}
         />
         {error && (
-          <p className="text-xs text-red-500 font-medium animate-in slide-in-from-top-1">
+          <p id={errorId} role="alert" className="text-xs text-red-500 font-medium animate-in slide-in-from-top-1">
             {error}
           </p>
         )}

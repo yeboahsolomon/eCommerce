@@ -1,6 +1,8 @@
 import type { Metadata, ResolvingMetadata } from 'next';
+import { Suspense } from 'react';
 import CategoryClient from "./CategoryClient";
 
+import { SITE } from "@/lib/site";
 type Props = {
   params: Promise<{ slug: string }>
 }
@@ -18,15 +20,20 @@ export async function generateMetadata(
     .join(' ');
 
   return {
-    title: `${categoryName} | GhanaMarket`,
-    description: `Browse ${categoryName} products on GhanaMarket. Find the best deals and quality items from verified Ghanaian sellers.`,
+    title: `${categoryName} | ${SITE.name}`,
+    description: `Browse ${categoryName} products on ${SITE.name}. Find the best deals and quality items from verified Ghanaian sellers.`,
     openGraph: {
-      title: `${categoryName} | GhanaMarket`,
-      description: `Browse ${categoryName} products on GhanaMarket. Find the best deals and quality items from verified Ghanaian sellers.`,
+      title: `${categoryName} | ${SITE.name}`,
+      description: `Browse ${categoryName} products on ${SITE.name}. Find the best deals and quality items from verified Ghanaian sellers.`,
     },
   };
 }
 
 export default function CategoryPage() {
-  return <CategoryClient />;
+  // CategoryClient reads ?collection= / price filters via useSearchParams
+  return (
+    <Suspense fallback={null}>
+      <CategoryClient />
+    </Suspense>
+  );
 }

@@ -19,6 +19,7 @@ import {
 import { cn } from "@/lib/utils";
 import { NotificationBell } from "@/components/dashboard/NotificationBell";
 
+import { loginHref } from "@/lib/auth-redirect";
 export default function SellerDashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, isAuthenticated, isLoading, logout } = useAuth();
   const router = useRouter();
@@ -28,7 +29,7 @@ export default function SellerDashboardLayout({ children }: { children: React.Re
   useEffect(() => {
     if (!isLoading) {
       if (!isAuthenticated) {
-        router.push("/auth/login?redirect=/seller/dashboard");
+        router.push(loginHref(pathname));
       } else if (user?.role !== "SELLER" && user?.role !== "SUPERADMIN" && user?.role !== "ADMIN") {
         router.push("/seller/apply");
       }

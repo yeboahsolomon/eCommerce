@@ -32,12 +32,14 @@ export async function request<T>(
 
     return response.data;
   } catch (error: any) {
-    // Suppress expected auth checks (401), not-found (404), and network errors from the overlay
+    // Only log unexpected failures. 4xx answers (validation, auth, not found,
+    // conflicts) are returned to the caller, which shows them to the user, so
+    // logging them would only add console noise and the Next dev overlay.
+    const status: number | undefined = error.response?.status;
     const isNetworkError = !error.response && (error.code === 'ERR_NETWORK' || error.message === 'Network Error');
-    const isAuthCheck = error.response?.status === 401;
-    const isNotFound = error.response?.status === 404;
+    const isClientError = status !== undefined && status >= 400 && status < 500;
 
-    if (!isNetworkError && !isAuthCheck && !isNotFound) {
+    if (!isNetworkError && !isClientError) {
       console.error('API Error:', error);
     }
     

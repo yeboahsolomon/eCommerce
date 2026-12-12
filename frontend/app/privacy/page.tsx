@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { ArrowLeft, Shield, Eye, Database, Lock, UserCheck, Bell } from 'lucide-react';
 
+import { SITE } from "@/lib/site";
 export default function PrivacyPage() {
   return (
     <main className="min-h-screen bg-gradient-to-b from-slate-50 to-white">
@@ -138,10 +139,10 @@ export default function PrivacyPage() {
             <h2 className="text-xl font-bold text-slate-900">7. Contact Us</h2>
             <p className="text-slate-600 leading-relaxed">
               For privacy-related inquiries, email us at{' '}
-              <a href="mailto:privacy@ghanamarket.com" className="text-blue-600 hover:underline">
-                privacy@ghanamarket.com
+              <a href={`mailto:${SITE.contact.privacyEmail}`} className="text-blue-600 hover:underline">
+                {SITE.contact.privacyEmail}
               </a>{' '}
-              or write to: GhanaMarket, Drobo Main Market Road, Jaman South, Bono Region, Ghana.
+              or write to: {SITE.name}, Drobo Main Market Road, Jaman South, Bono Region, Ghana.
             </p>
           </section>
 

@@ -20,7 +20,71 @@ import PhoneVerificationModal from "@/components/auth/PhoneVerificationModal";
 
 import { GHANA_REGIONS } from "@/lib/constants";
 
+import { SITE } from "@/lib/site";
+import { loginHref } from "@/lib/auth-redirect";
+/** Delivery details typed so far, kept for this tab so a detour through login doesn't lose them. */
+const CHECKOUT_DRAFT_KEY = "checkout-draft";
+
+interface SavedAddress {
+  id: string;
+  label: string;
+  fullName: string;
+  phone: string;
+  region: string;
+  city: string;
+  area?: string | null;
+  streetAddress: string;
+  gpsAddress?: string | null;
+  isDefault: boolean;
+}
+
+/** Map a saved address onto the checkout form's fields and formats. */
+function addressToForm(a: SavedAddress): Partial<CheckoutFormValues> {
+  const phone = a.phone.replace(/^\+233/, "0");
+  const gps = (a.gpsAddress || "").toUpperCase().replace(/^([A-Z]{2})-?(\d{3,4})-?(\d{4})$/, "$1-$2-$3");
+  return {
+    fullName: a.fullName,
+    phone,
+    region: a.region,
+    city: a.city,
+    address: [a.streetAddress, a.area].filter(Boolean).join(", "),
+    gpsAddress: gps,
+  };
+}
+
+function loadCheckoutDraft(): Partial<CheckoutFormValues> {
+  if (typeof window === "undefined") return {};
+  try {
+    return JSON.parse(sessionStorage.getItem(CHECKOUT_DRAFT_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
 export default function CheckoutPage() {
+  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
+  const router = useRouter();
+
+  // Auth guard: send guests to sign in, then straight back here
+  useEffect(() => {
+    if (!isAuthLoading && !isAuthenticated) {
+      router.push(loginHref("/checkout"));
+    }
+  }, [isAuthLoading, isAuthenticated, router]);
+
+  if (isAuthLoading || !isAuthenticated) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <div className="animate-spin h-8 w-8 border-4 border-blue-600 border-t-transparent rounded-full"></div>
+      </div>
+    );
+  }
+
+  // All form hooks live in CheckoutContent so they're never skipped by the guard above
+  return <CheckoutContent />;
+}
+
+function CheckoutContent() {
   const { cart, subtotal, clearCart, isLoading: isCartLoading } = useCart();
   const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const items = cart?.items || [];
@@ -34,28 +98,12 @@ export default function CheckoutPage() {
   const [pendingOrderData, setPendingOrderData] = useState<CheckoutFormValues | null>(null);
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
 
-  // Auth guard: redirect unauthenticated users to login
-  useEffect(() => {
-    if (!isAuthLoading && !isAuthenticated) {
-      router.push("/auth/login?redirect=/checkout");
-    }
-  }, [isAuthLoading, isAuthenticated, router]);
-
   // Redirect if empty cart
   useEffect(() => {
     if (!isCartLoading && !isAuthLoading && isAuthenticated && items.length === 0) {
       router.push("/cart");
     }
   }, [items, router, isCartLoading, isAuthLoading, isAuthenticated]);
-
-  // Show loading while auth is being checked
-  if (isAuthLoading || !isAuthenticated) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="animate-spin h-8 w-8 border-4 border-blue-600 border-t-transparent rounded-full"></div>
-      </div>
-    );
-  }
 
   const {
     register,
@@ -70,8 +118,49 @@ export default function CheckoutPage() {
       fullName: user ? `${user.firstName} ${user.lastName}` : "",
       email: user?.email || "",
       phone: user?.phone || "",
+      ...loadCheckoutDraft(),
     },
   });
+
+  // Keep a draft of the delivery details for this tab
+  useEffect(() => {
+    const subscription = watch((values) => {
+      try {
+        sessionStorage.setItem(CHECKOUT_DRAFT_KEY, JSON.stringify(values));
+      } catch {
+        /* storage full or disabled — drafts are best-effort */
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, [watch]);
+
+  // Saved addresses: offer them as one-tap choices, and prefill the default
+  // one when this tab has no draft of its own yet.
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
+
+  const applyAddress = (a: SavedAddress) => {
+    Object.entries(addressToForm(a)).forEach(([key, value]) =>
+      setValue(key as keyof CheckoutFormValues, value as never, { shouldValidate: true, shouldDirty: true }),
+    );
+    setSelectedAddressId(a.id);
+  };
+
+  useEffect(() => {
+    let active = true;
+    api.getAddresses().then((res) => {
+      if (!active || !res.success || !res.data?.addresses?.length) return;
+      const list = res.data.addresses as unknown as SavedAddress[];
+      setSavedAddresses(list);
+      const hasDraft = !!loadCheckoutDraft().region;
+      const preferred = list.find((a) => a.isDefault) || list[0];
+      if (!hasDraft && preferred) applyAddress(preferred);
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const selectedPayment = watch("paymentMethod");
   const watchRegion = watch("region");
@@ -124,7 +213,7 @@ export default function CheckoutPage() {
   const groupedItemsMap = useMemo(() => {
     return items.reduce((acc, item) => {
       const sellerId = item.product.seller?.id || 'GHANA_MARKET';
-      const sellerName = item.product.seller?.businessName || 'GhanaMarket Official';
+      const sellerName = item.product.seller?.businessName || SITE.officialStoreName;
       if (!acc.has(sellerId)) {
         acc.set(sellerId, { name: sellerName, items: [] });
       }
@@ -173,8 +262,9 @@ export default function CheckoutPage() {
       if (res.success && res.data?.order) {
         const order = res.data.order;
         
-        // Clear cart after successful order
+        // Clear cart and the saved delivery draft after a successful order
         await clearCart();
+        sessionStorage.removeItem(CHECKOUT_DRAFT_KEY);
 
         // If Paystack returned a payment URL, redirect to Paystack
         if (res.data.paymentUrl) {
@@ -254,6 +344,39 @@ export default function CheckoutPage() {
 
           <form id="checkout-form" onSubmit={handleSubmit(onSubmit)}>
             
+            {savedAddresses.length > 0 && (
+              <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 mb-4">
+                <div className="flex items-center justify-between mb-3">
+                  <p className="text-sm font-semibold text-slate-900">Deliver to a saved address</p>
+                  <Link href="/account/addresses" className="text-xs font-medium text-blue-600 hover:underline">
+                    Manage
+                  </Link>
+                </div>
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Saved addresses">
+                  {savedAddresses.map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selectedAddressId === a.id}
+                      onClick={() => applyAddress(a)}
+                      className={`text-left px-3 py-2 rounded-lg border text-sm transition ${
+                        selectedAddressId === a.id
+                          ? "border-blue-500 bg-blue-50 text-blue-800"
+                          : "border-slate-200 text-slate-700 hover:border-slate-300"
+                      }`}
+                    >
+                      <span className="block font-medium">
+                        {a.label}
+                        {a.isDefault && <span className="ml-1 text-xs text-slate-500">(default)</span>}
+                      </span>
+                      <span className="block text-xs text-slate-500">{a.city}, {a.region}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <CheckoutDeliveryForm register={register} errors={errors} />
 
             {/* Payment */}

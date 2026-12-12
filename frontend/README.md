@@ -1,36 +1,56 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# GhanaMarket Web App
 
-## Getting Started
+Next.js storefront, seller dashboard and superadmin panel for GhanaMarket. Talks to the API in [`../backend`](../backend).
 
-First, run the development server:
+## Tech stack
+
+Next.js (App Router) · React · TypeScript · Tailwind CSS · TanStack Query · Zustand · React Hook Form + Zod · Recharts · Axios
+
+## Quick start
+
+Start the backend first, then:
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Environment
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Create `.env.local`:
 
-## Learn More
+| Variable | Purpose |
+|----------|---------|
+| `NEXT_PUBLIC_API_URL` | API base URL (default `http://localhost:3001/api`) |
+| `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Google sign-in (optional; button hidden if unset) |
+| `NEXT_PUBLIC_FIREBASE_*` | Firebase config for phone verification (`API_KEY`, `AUTH_DOMAIN`, `PROJECT_ID`, `STORAGE_BUCKET`, `MESSAGING_SENDER_ID`, `APP_ID`) |
+| `NEXT_PUBLIC_SITE_NAME` | Platform name shown across the site (default `GhanaMarket`). Other branding, contact and social settings are in `.env.example` and `lib/site.ts` |
+| `NEXT_PUBLIC_SOCIAL_*` | Footer social links (`FACEBOOK`, `TWITTER`, `INSTAGRAM`, `YOUTUBE`); unset ones are hidden |
+| `ADMIN_JWT_SECRET` | Used by `proxy.ts` (Next 16's middleware) to verify the admin cookie; must match the backend's `ADMIN_JWT_SECRET` |
 
-To learn more about Next.js, take a look at the following resources:
+## Structure
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```
+app/            Routes: storefront, account/, seller/dashboard/, admin/, auth/
+components/     ui/ (primitives), shared/ (header, footer, hero), admin/, seller/, checkout/, ...
+context/        Auth, Cart, Wishlist providers
+store/          Zustand stores (storefront auth, admin auth)
+lib/api/        API client, one module per domain; lib/api.ts is a legacy facade (`api.*`)
+types/          Shared TypeScript types
+proxy.ts        Protects /admin/* and redirects /products?category=x → /category/x
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### Auth
 
-## Deploy on Vercel
+- **Storefront:** the backend sets httpOnly JWT cookies; `useAuthStore` checks the session on load. Requests send cookies (`withCredentials`) and a CSRF token on writes.
+- **Admin:** separate login at `/admin/login`, `admin_token` cookie, checked by `proxy.ts`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Scripts
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Command | Does |
+|---------|------|
+| `npm run dev` | Dev server |
+| `npm run build` / `npm start` | Production build / serve |
+| `npm run lint` | ESLint |

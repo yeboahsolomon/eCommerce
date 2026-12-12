@@ -39,12 +39,36 @@ export const productsApi = {
   },
 };
 
+/** Featured-collection keys understood by GET /categories/:slug?collection= */
+export type CollectionKey = 'new-arrivals' | 'best-sellers' | 'top-rated' | 'trending' | 'deals';
+
+/** Mega-menu data for one category (GET /categories/:slug/menu). */
+export interface CategoryMenu {
+  category: { id: string; name: string; slug: string };
+  subcategories: { id: string; name: string; slug: string; productCount: number }[];
+  collections: { key: CollectionKey; label: string; description: string; count: number }[];
+  priceBands: { label: string; minPrice?: number; maxPrice?: number; count: number }[];
+}
+
+export interface CategoryProductsParams extends ProductQueryParams {
+  collection?: CollectionKey;
+}
+
 export const categoriesApi = {
   async getCategories() {
     return request<{ categories: Category[] }>('GET', '/categories');
   },
 
-  async getCategoryProducts(slug: string, params?: ProductQueryParams) {
-    return request<{ category: Category; products: Product[]; pagination: Pagination }>('GET', `/categories/${slug}`, undefined, { params });
+  async getCategoryProducts(slug: string, params?: CategoryProductsParams) {
+    return request<{
+      category: Category;
+      products: Product[];
+      pagination: Pagination;
+      activeCollection: { key: CollectionKey; label: string } | null;
+    }>('GET', `/categories/${slug}`, undefined, { params });
+  },
+
+  async getCategoryMenu(slug: string) {
+    return request<CategoryMenu>('GET', `/categories/${encodeURIComponent(slug)}/menu`);
   },
 };

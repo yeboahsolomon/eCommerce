@@ -55,3 +55,27 @@ export const uploadsApi = {
     }
   },
 };
+
+/**
+ * Product image management via R2 presigned uploads.
+ * These throw on failure (callers wrap them in try/catch).
+ */
+export const productImagesApi = {
+  async getUploadUrl(productId: string, fileName: string, fileType: string) {
+    const res = await axiosInstance.post('/upload/url', { productId, fileName, fileType });
+    return res.data.data as { uploadUrl: string; storageKey: string; publicUrl: string };
+  },
+
+  async saveImageMetadata(
+    productId: string,
+    data: { storageKey: string; fileSize: number; mimeType: string; isPrimary: boolean },
+  ) {
+    const res = await axiosInstance.post('/upload/persist', { productId, ...data });
+    return res.data.data.image;
+  },
+
+  async deleteProductImage(imageId: string) {
+    const res = await axiosInstance.delete(`/upload/${imageId}`);
+    return res.data;
+  },
+};

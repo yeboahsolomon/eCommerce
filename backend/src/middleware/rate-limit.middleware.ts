@@ -15,6 +15,13 @@ export const generalLimiter = rateLimit({
 });
 
 // Authentication rate limit - 30 requests per 15 minutes (general auth operations)
+/**
+ * Paths under /api/auth that run on every page load or token rotation.
+ * They are not credential guesses, so they must not count towards the
+ * auth limit (otherwise normal browsing logs users out with 429s).
+ */
+const SESSION_PATHS = new Set(['/session', '/refresh', '/refresh-token', '/logout']);
+
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 30,
@@ -24,6 +31,9 @@ export const authLimiter = rateLimit({
   },
   standardHeaders: true,
   legacyHeaders: false,
+  // Reads (GET /me, profile, addresses) and session upkeep are covered by the
+  // general limiter; brute-forceable endpoints also have their own stricter limiters.
+  skip: (req) => req.method === 'GET' || SESSION_PATHS.has(req.path),
 });
 
 // Login-specific rate limit - 5 attempts per 15 minutes (brute force protection)

@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useParams, useRouter } from "next/navigation";
 
+import { SITE } from "@/lib/site";
 const resetPasswordSchema = z.object({
   newPassword: z.string().min(6, "Password must be at least 6 characters"),
   confirmPassword: z.string()
@@ -64,9 +65,6 @@ export default function ResetPasswordPage() {
     <div className="p-8">
       {/* Header */}
       <div className="flex flex-col space-y-2 text-center mb-8">
-        <div className="h-10 w-10 bg-blue-600 rounded-lg mx-auto flex items-center justify-center mb-2">
-           <span className="text-white font-bold text-xl">G</span>
-        </div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">
           Set New Password
         </h1>

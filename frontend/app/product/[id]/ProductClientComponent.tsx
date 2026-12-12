@@ -14,6 +14,7 @@ import { use, useState, useEffect, useCallback } from "react";
 import ImageZoom from "@/components/product/ImageZoom";
 import { cn } from "@/lib/utils";
 
+import { SITE } from "@/lib/site";
 export default function ProductClient({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { addItem, cart, updateQuantity } = useCart();
@@ -110,7 +111,7 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
       try {
         await navigator.share({
           title: product.name,
-          text: `Check out ${product.name} on GhanaMarket!`,
+          text: `Check out ${product.name} on ${SITE.name}!`,
           url: window.location.href,
         });
       } catch {
@@ -497,7 +498,11 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
                     <div>
                        <p className="font-bold text-slate-900 text-sm">Door Delivery</p>
                        <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                         Delivery Fees ₵15.00 - ₵25.00
+                         {product.deliveryFeeInPesewas === 0
+                           ? "Free delivery from this seller"
+                           : typeof product.deliveryFeeInPesewas === "number"
+                             ? `Delivery fee: ₵${(product.deliveryFeeInPesewas / 100).toFixed(2)} per order`
+                             : "Delivery fee calculated at checkout from your location"}
                          <br />
                          Estimated 2-5 business days
                        </p>
@@ -538,7 +543,7 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
                     {product.seller?.businessName?.[0] || 'G'}
                  </div>
                  <div>
-                    <p className="font-bold text-sm text-slate-900">{product.seller?.businessName || "GhanaMarket Official"}</p>
+                    <p className="font-bold text-sm text-slate-900">{product.seller?.businessName || SITE.officialStoreName}</p>
                     <p className="text-xs text-slate-500">100% Satisfaction Rate</p>
                  </div>
               </div>
@@ -574,7 +579,7 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
                    )}
                 </div>
                 <div className="flex-1">
-                   <h4 className="font-bold text-xl text-slate-900">{product.seller?.businessName || "GhanaMarket Official"}</h4>
+                   <h4 className="font-bold text-xl text-slate-900">{product.seller?.businessName || SITE.officialStoreName}</h4>
                    <div className="flex items-center gap-1.5 mt-1 text-sm text-green-600 font-medium">
                      <BadgeCheck className="h-4 w-4" /> Verified Seller
                    </div>

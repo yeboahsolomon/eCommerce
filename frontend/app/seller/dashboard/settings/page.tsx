@@ -152,7 +152,7 @@ export default function SellerSettingsPage() {
                  <div {...getLogoProps()} className="border-2 border-dashed border-slate-300 rounded-xl p-4 flex flex-col items-center justify-center cursor-pointer hover:bg-slate-50 transition aspect-square w-40 relative overflow-hidden bg-slate-50">
                     <input {...getLogoInput()} />
                     {logoUrl ? (
-                       <Image src={logoUrl} alt="Logo" fill className="object-cover" unoptimized />
+                       <Image sizes="160px" src={logoUrl} alt="Logo" fill className="object-cover" unoptimized />
                     ) : (
                        <div className="text-center">
                           {logoUploading ? <Loader2 className="w-6 h-6 animate-spin text-blue-600 mb-2" /> : <Store className="w-8 h-8 text-slate-300 mb-2 mx-auto" />}
@@ -167,7 +167,7 @@ export default function SellerSettingsPage() {
                  <div {...getBannerProps()} className="border-2 border-dashed border-slate-300 rounded-xl p-4 flex flex-col items-center justify-center cursor-pointer hover:bg-slate-50 transition h-40 w-full relative overflow-hidden bg-slate-50">
                     <input {...getBannerInput()} />
                     {bannerUrl ? (
-                       <Image src={bannerUrl} alt="Banner" fill className="object-cover" unoptimized />
+                       <Image sizes="(max-width: 768px) 100vw, 768px" src={bannerUrl} alt="Banner" fill className="object-cover" unoptimized />
                     ) : (
                        <div className="text-center">
                           {bannerUploading ? <Loader2 className="w-6 h-6 animate-spin text-blue-600 mb-2" /> : <Upload className="w-8 h-8 text-slate-300 mb-2 mx-auto" />}

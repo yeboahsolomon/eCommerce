@@ -76,15 +76,16 @@ export default function WishlistPage() {
         </div>
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {items.map((item) => (
+          {items.map((item, index) => (
             <div key={item.id} className="bg-white rounded-xl border border-slate-200 overflow-hidden group">
               {/* Image */}
               <Link href={`/product/${item.product.id}`} className="relative aspect-square block bg-slate-100">
                 {item.product.image ? (
-                  <Image
+                  <Image sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
                     src={item.product.image}
                     alt={item.product.name}
                     fill
+                    loading={index < 4 ? "eager" : "lazy"}
                     className="object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                 ) : (

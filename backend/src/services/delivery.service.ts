@@ -161,6 +161,54 @@ export class DeliveryService {
   }
 
   /**
+   * Delivery fee for one seller's package within an order.
+   *
+   * Products with a seller-set `deliveryFeeInPesewas` contribute that flat fee
+   * once per order line (quantity doesn't multiply it). The remaining products
+   * ship together and are priced by the zone + weight calculation. If every
+   * product has a manual fee, no calculated fee is added.
+   */
+  calculateSellerGroupFee(input: {
+    items: { quantity: number; weightInGrams: number | null; deliveryFeeInPesewas: number | null }[];
+    sellerRegion: string | null;
+    sellerCity: string | null;
+    buyerRegion: string;
+    buyerCity: string;
+  }): DeliveryFeeResult & { manualFeeInPesewas: number; calculatedFeeInPesewas: number } {
+    let manualFee = 0;
+    let autoWeight = 0;
+    let hasAutoItems = false;
+
+    for (const item of input.items) {
+      if (item.deliveryFeeInPesewas !== null && item.deliveryFeeInPesewas !== undefined) {
+        manualFee += item.deliveryFeeInPesewas;
+      } else {
+        hasAutoItems = true;
+        autoWeight += (item.weightInGrams || DEFAULT_ITEM_WEIGHT_GRAMS) * item.quantity;
+      }
+    }
+
+    // Always resolve the zone so the buyer still sees an ETA
+    const zoneResult = this.calculateEnhanced({
+      sellerRegion: input.sellerRegion,
+      sellerCity: input.sellerCity,
+      buyerRegion: input.buyerRegion,
+      buyerCity: input.buyerCity,
+      totalWeightInGrams: autoWeight,
+    });
+    const calculatedFee = hasAutoItems ? zoneResult.feeInPesewas : 0;
+    const total = manualFee + calculatedFee;
+
+    return {
+      ...zoneResult,
+      feeInPesewas: total,
+      feeInCedis: total / 100,
+      manualFeeInPesewas: manualFee,
+      calculatedFeeInPesewas: calculatedFee,
+    };
+  }
+
+  /**
    * Resolve the delivery zone based on seller and buyer locations.
    *
    *  1. If either region is unknown → zone 5 (safest default)

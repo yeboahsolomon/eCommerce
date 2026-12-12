@@ -52,6 +52,45 @@ axiosInstance.interceptors.request.use(async (config) => {
   return config;
 });
 
+// ─────────────────────────────────────────────────────────────
+// Session renewal
+//
+// The access-token cookie lives 15 minutes. When a request comes back 401,
+// ask the backend to rotate tokens using the refresh cookie and replay the
+// request once. Concurrent 401s share a single refresh call. If renewal fails
+// the session really is over: notify the app (AuthProvider registers a
+// handler that signs the user out and sends them to login with a way back).
+// ─────────────────────────────────────────────────────────────
+
+/** Auth endpoints whose 401 means "bad credentials", not "session expired". */
+const NO_REFRESH_PATHS = ['/auth/login', '/auth/register', '/auth/signup', '/auth/refresh', '/auth/refresh-token', '/auth/session', '/auth/logout', '/auth/google', '/auth/step-up', '/auth/verify-admin-otp'];
+
+let refreshPromise: Promise<boolean> | null = null;
+let onSessionExpired: (() => void) | null = null;
+
+/** Called by AuthProvider; runs when a session cannot be renewed. */
+export function setSessionExpiredHandler(handler: (() => void) | null) {
+  onSessionExpired = handler;
+}
+
+function refreshSession(): Promise<boolean> {
+  if (!refreshPromise) {
+    refreshPromise = fetchCsrfToken()
+      .then((token) =>
+        axios.post(`${API_URL}/auth/refresh`, null, {
+          withCredentials: true,
+          headers: token ? { 'X-CSRF-Token': token } : {},
+        }),
+      )
+      .then(() => true)
+      .catch(() => false)
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
+}
+
 // Response interceptor for global error handling
 axiosInstance.interceptors.response.use(
   (response) => response,
@@ -64,14 +103,32 @@ axiosInstance.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    // Handle 401 Unauthorized (keep silent refresh logic placeholder if needed)
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      // In a cookie-based flow, the browser handles cookies. 
-      // If we get 401 here, it usually means the cookie is expired or invalid.
-      // We can trigger a logout or redirect here.
-      
-      // For now, just reject to let React Query or components handle it
-      return Promise.reject(error);
+    // Stale CSRF token (e.g. the CSRF cookie expired): fetch a new one and replay once
+    if (
+      error.response?.status === 403 &&
+      error.response?.data?.error?.errorCode === 'CSRF_ERROR' &&
+      originalRequest &&
+      !originalRequest._csrfRetry
+    ) {
+      originalRequest._csrfRetry = true;
+      csrfToken = null;
+      const token = await fetchCsrfToken();
+      if (token) originalRequest.headers['X-CSRF-Token'] = token;
+      return axiosInstance(originalRequest);
+    }
+
+    const url: string = originalRequest?.url || '';
+    // Admin requests use their own admin_token cookie; the storefront refresh
+    // cannot renew them, so never run the storefront session flow for them.
+    const isAuthEndpoint = url.startsWith('/admin') || NO_REFRESH_PATHS.some((p) => url.startsWith(p));
+
+    if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !isAuthEndpoint) {
+      originalRequest._retry = true;
+      const renewed = await refreshSession();
+      if (renewed) {
+        return axiosInstance(originalRequest);
+      }
+      onSessionExpired?.();
     }
 
     return Promise.reject(error);

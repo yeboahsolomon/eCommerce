@@ -7,10 +7,13 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 
+import { SITE } from "@/lib/site";
+import { useLoginHref } from "@/lib/auth-redirect";
 interface Category {
   id: string;
   name: string;
   slug: string;
+  parentId?: string | null;
 }
 
 interface MobileMenuProps {
@@ -22,6 +25,7 @@ interface MobileMenuProps {
 
 export default function MobileMenu({ isOpen, onClose, categories, sellerApplication }: MobileMenuProps) {
   const { user, isAuthenticated, logout } = useAuth();
+  const loginLink = useLoginHref();
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -67,9 +71,9 @@ export default function MobileMenu({ isOpen, onClose, categories, sellerApplicat
         <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
           <Link href="/" onClick={onClose} className="flex items-center gap-2">
              <div className="h-8 w-8 rounded-lg bg-blue-600 flex items-center justify-center">
-               <span className="text-white font-bold text-lg">G</span>
+               <span className="text-white font-bold text-lg">{SITE.logoLetter}</span>
              </div>
-             <span className="font-bold text-lg text-slate-900">GhanaMarket</span>
+             <span className="font-bold text-lg text-slate-900">{SITE.name}</span>
           </Link>
           <button onClick={onClose} className="p-2 text-slate-500 hover:bg-slate-200 rounded-full">
             <X className="h-5 w-5" />
@@ -106,7 +110,7 @@ export default function MobileMenu({ isOpen, onClose, categories, sellerApplicat
                 </div>
              ) : (
                 <>
-                   <Link href="/auth/login" onClick={onClose} className="flex items-center gap-3 p-3 bg-blue-50 text-blue-700 rounded-xl mb-2 font-bold justify-center">
+                   <Link href={loginLink} onClick={onClose} className="flex items-center gap-3 p-3 bg-blue-50 text-blue-700 rounded-xl mb-2 font-bold justify-center">
                       <User className="h-5 w-5" /> Sign In / Register
                    </Link>
                 </>
@@ -146,16 +150,32 @@ export default function MobileMenu({ isOpen, onClose, categories, sellerApplicat
            <div className="p-4">
              <h3 className="font-bold text-slate-900 mb-2 uppercase text-xs tracking-wider">Shop by Category</h3>
              <ul className="space-y-1">
-               {categories.map((cat) => (
+               {categories.filter((cat) => !cat.parentId).map((cat) => (
                  <li key={cat.id}>
-                   <Link 
-                     href={`/categories/${cat.slug}`} 
+                   <Link
+                     href={`/category/${cat.slug}`}
                      onClick={onClose}
                      className="flex items-center justify-between py-2 text-slate-600 hover:text-blue-600 transition-colors text-sm"
                    >
                      {cat.name}
                      <ChevronRight className="h-4 w-4 text-slate-300" />
                    </Link>
+                   {/* Subcategories, indented under their parent */}
+                   {categories.some((child) => child.parentId === cat.id) && (
+                     <ul className="mb-1 ml-3 border-l border-slate-100 pl-3">
+                       {categories.filter((child) => child.parentId === cat.id).map((child) => (
+                         <li key={child.id}>
+                           <Link
+                             href={`/category/${child.slug}`}
+                             onClick={onClose}
+                             className="block py-1.5 text-xs text-slate-500 hover:text-blue-600"
+                           >
+                             {child.name}
+                           </Link>
+                         </li>
+                       ))}
+                     </ul>
+                   )}
                  </li>
                ))}
                <li>
@@ -167,7 +187,7 @@ export default function MobileMenu({ isOpen, onClose, categories, sellerApplicat
            </div>
 
            <div className="border-t border-slate-100 p-4">
-             <Link href="/deals" onClick={onClose} className="flex items-center justify-between py-2 text-slate-600 hover:text-red-500 transition-colors font-medium">
+             <Link href="/flash-sales" onClick={onClose} className="flex items-center justify-between py-2 text-slate-600 hover:text-red-500 transition-colors font-medium">
                 Deals & Offers <span className="px-2 py-0.5 bg-red-100 text-red-600 text-[10px] font-bold rounded-full">HOT</span>
              </Link>
 

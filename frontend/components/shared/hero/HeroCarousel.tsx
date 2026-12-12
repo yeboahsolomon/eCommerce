@@ -17,7 +17,7 @@ const slides = [
     title: "Look Good, Feel Good",
     desc: "Authentic Ghanaian wear and modern styles delivered to you.",
     cta: "Shop Fashion",
-    link: "/products?category=fashion",
+    link: "/category/fashion",
   },
   {
     id: 2,
@@ -28,18 +28,18 @@ const slides = [
     title: "Everything You Need",
     desc: "Quality cookware, appliances, and decor for your family.",
     cta: "Shop Home",
-    link: "/products?category=home-kitchen",
+    link: "/category/home-kitchen",
   },
   {
     id: 3,
-    /* Slide 3 — Agriculture & Farm */
+    /* Slide 3 — Groceries & Farm Produce */
     unsplashId: "photo-1625246333195-78d9c38ad449",
     fallbackColor: "#2e7d32",
     subhead: "Grow Your Harvest",
-    title: "Farmers' Choice",
-    desc: "Seeds, tools, and fertilizers at the best market prices.",
-    cta: "Shop Farm Tools",
-    link: "/products?category=agriculture",
+    title: "Farm Fresh Groceries",
+    desc: "Fresh produce, grains, and pantry staples at the best market prices.",
+    cta: "Shop Groceries",
+    link: "/category/groceries",
   },
   {
     id: 4,
@@ -50,7 +50,7 @@ const slides = [
     title: "Smart Tech Deals",
     desc: "Phones, laptops, and accessories for work and study.",
     cta: "Shop Gadgets",
-    link: "/products?category=electronics",
+    link: "/category/electronics",
   }
 ];
 

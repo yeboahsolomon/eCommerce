@@ -39,3 +39,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Stray tool output (tsc/lint/build logs)
+*.log
+tsc_output.txt
+ts_errors*.txt
+compile-errors*.txt
+lint_output*.txt
+build-output.txt

@@ -6,8 +6,10 @@ import { useAuth } from "@/context/AuthContext";
 import { useRef, useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
 
+import { useLoginHref } from "@/lib/auth-redirect";
 export default function AccountDropdown({ sellerApplication }: { sellerApplication?: any }) {
   const { user, isAuthenticated, logout } = useAuth();
+  const loginLink = useLoginHref();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -24,7 +26,7 @@ export default function AccountDropdown({ sellerApplication }: { sellerApplicati
 
   if (!isAuthenticated) {
     return (
-      <Link href="/auth/login" className="flex items-center gap-2 hover:bg-slate-100 p-2 rounded-lg transition-colors group">
+      <Link href={loginLink} className="flex items-center gap-2 hover:bg-slate-100 p-2 rounded-lg transition-colors group">
         <div className="h-10 w-10 rounded-full bg-slate-50 group-hover:bg-slate-200 flex items-center justify-center transition-colors">
             <User className="h-5 w-5 text-slate-600" />
         </div>

@@ -1,4 +1,4 @@
-import prisma from './src/config/database.js';
+import prisma from '../src/config/database.js';
 
 async function main() {
   const users = await prisma.user.findMany({

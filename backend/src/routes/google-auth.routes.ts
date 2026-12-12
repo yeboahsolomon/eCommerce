@@ -6,27 +6,10 @@ import { ApiError } from '../middleware/error.middleware.js';
 import { ApiResponseHandler } from '../utils/response.js';
 import { generateToken, generateRefreshToken, generateSecureToken } from '../utils/helpers.js';
 import { hashToken } from '../utils/token.helpers.js';
+import { setAuthCookies } from '../utils/auth-cookies.js';
 
 const router = Router();
 const googleClient = new OAuth2Client(config.googleClientId);
-
-// Helper to set cookies
-const setAuthCookies = (res: Response, accessToken: string, refreshToken: string) => {
-  res.cookie('accessToken', accessToken, {
-    httpOnly: true,
-    secure: config.nodeEnv === 'production',
-    sameSite: 'lax',
-    maxAge: 15 * 60 * 1000, 
-  });
-
-  res.cookie('refreshToken', refreshToken, {
-    httpOnly: true,
-    secure: config.nodeEnv === 'production',
-    sameSite: 'strict',
-    path: '/api/auth',
-    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days (default remember me for social login)
-  });
-};
 
 router.post(
   '/google',
@@ -39,7 +22,9 @@ router.post(
       }
 
       if (!config.googleClientId) {
-       console.warn("GOOGLE_CLIENT_ID is not set in environment variables.");
+        // Without a client ID, verifyIdToken would skip the audience check and
+        // accept a Google token minted for any app — refuse instead.
+        throw new ApiError(503, 'Google sign-in is not configured on the server (GOOGLE_CLIENT_ID).');
       }
 
       // Verify token
@@ -120,7 +105,8 @@ router.post(
         },
       });
 
-      setAuthCookies(res, accessToken, refreshToken);
+      // Social sign-in keeps the user signed in (7-day persistent session)
+      setAuthCookies(res, accessToken, refreshToken, true);
 
       return ApiResponseHandler.success(res, {
         user: {
@@ -133,12 +119,13 @@ router.post(
           emailVerified: user.emailVerified,
           avatarUrl: user.avatarUrl,
         },
-        accessToken,
       }, 'Google login successful!');
 
     } catch (error) {
-      console.error('Google Auth Error:', error);
-      next(error);
+      if (error instanceof ApiError) return next(error);
+      // Token verification failures from google-auth-library
+      console.warn('Google sign-in rejected:', (error as Error).message);
+      next(new ApiError(401, 'Google sign-in failed. Please try again.'));
     }
   }
 );

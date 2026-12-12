@@ -2,11 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { jwtVerify } from 'jose';
 
 // ─────────────────────────────────────────────────────────────
-// ADMIN MIDDLEWARE — Completely independent from storefront
+// PROXY (Next 16's name for middleware)
 //
-// This middleware ONLY handles /admin/* routes.
+// 1. /products?category=<slug> → /category/<slug> (old category links)
+// 2. Admin route protection, completely independent from storefront.
+//    It ONLY guards /admin/* routes.
 // It does NOT read, write, or validate storefront tokens.
-// Storefront auth is handled entirely by client-side Firebase.
+// Storefront auth uses the backend's httpOnly JWT cookies
+// (accessToken + refresh), checked client-side via useAuthStore.
+// Firebase is used only for phone verification.
 // ─────────────────────────────────────────────────────────────
 
 // ─────────────────────────────────────────────────────────────
@@ -42,7 +46,7 @@ function getSecret(): Uint8Array {
 
   const raw = process.env.ADMIN_JWT_SECRET || process.env.JWT_SECRET;
   if (!raw) {
-    throw new Error('[middleware] ADMIN_JWT_SECRET environment variable is not set.');
+    throw new Error('[proxy] ADMIN_JWT_SECRET environment variable is not set.');
   }
   _secret = new TextEncoder().encode(raw);
   return _secret;
@@ -74,7 +78,7 @@ async function verifyToken(token: string): Promise<AdminJwtPayload | null> {
  *
  * **Behaviour:**
  * - For `/admin/login` (and `/admin/register`):
- *   - If a valid `admin_token` cookie exists → redirect to `/admin/dashboard`
+ *   - If a valid `admin_token` cookie exists → redirect to `/admin` (the dashboard)
  *   - Otherwise → allow access (public page)
  *
  * - For all other `/admin/*` routes:
@@ -87,8 +91,20 @@ async function verifyToken(token: string): Promise<AdminJwtPayload | null> {
  * - This middleware completely ignores storefront tokens.
  * - Storefront routes completely ignore `admin_token`.
  */
-export async function middleware(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+export async function proxy(request: NextRequest) {
+  const { pathname, searchParams } = request.nextUrl;
+
+  // ── Legacy category links: /products?category=fashion → /category/fashion
+  if (pathname === '/products') {
+    const category = searchParams.get('category');
+    if (category && /^[a-z0-9-]+$/i.test(category)) {
+      const url = request.nextUrl.clone();
+      url.pathname = `/category/${category.toLowerCase()}`;
+      url.searchParams.delete('category');
+      return NextResponse.redirect(url, 308);
+    }
+    return NextResponse.next();
+  }
 
   // ── Skip public admin pages (login / register) ────────────
   if (ADMIN_PUBLIC_PATHS.has(pathname)) {
@@ -98,7 +114,7 @@ export async function middleware(request: NextRequest) {
     if (token) {
       const payload = await verifyToken(token);
       if (payload?.role === 'superadmin') {
-        return NextResponse.redirect(new URL('/admin/dashboard', request.url));
+        return NextResponse.redirect(new URL('/admin', request.url));
       }
     }
     return NextResponse.next();
@@ -151,5 +167,5 @@ function redirectToLogin(request: NextRequest, message: string): NextResponse {
 // ─────────────────────────────────────────────────────────────
 
 export const config = {
-  matcher: ['/admin/:path*'],
+  matcher: ['/admin/:path*', '/products'],
 };

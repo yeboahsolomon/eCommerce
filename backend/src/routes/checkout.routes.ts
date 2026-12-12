@@ -7,9 +7,6 @@ import { cartService } from '../services/cart.service.js';
 
 const router = Router();
 
-/** Default weight per item when the product has no weightInGrams set */
-const DEFAULT_ITEM_WEIGHT_GRAMS = 500;
-
 /**
  * POST /api/checkout/calculate
  * Calculate totals including delivery fees per seller.
@@ -39,12 +36,11 @@ router.post(
 
       let subtotal = 0;
       let totalShipping = 0;
-      const sellerGroups: Record<string, { 
-        items: any[]; 
-        region: string; 
-        city: string; 
+      const sellerGroups: Record<string, {
+        items: { quantity: number; weightInGrams: number | null; deliveryFeeInPesewas: number | null }[];
+        region: string;
+        city: string;
         subtotal: number;
-        totalWeightInGrams: number;
       }> = {};
 
       for (const item of cart.items) {
@@ -58,27 +54,26 @@ router.post(
                   region: product.seller?.ghanaRegion || '',
                   city: product.seller?.businessAddress || '',
                   subtotal: 0,
-                  totalWeightInGrams: 0,
               };
           }
-          sellerGroups[sellerId].items.push(item);
+          sellerGroups[sellerId].items.push({
+              quantity: item.quantity,
+              weightInGrams: product.weightInGrams,
+              deliveryFeeInPesewas: product.deliveryFeeInPesewas,
+          });
           const itemTotal = product.priceInPesewas * item.quantity;
           sellerGroups[sellerId].subtotal += itemTotal;
           subtotal += itemTotal;
-
-          // Accumulate package weight
-          const itemWeight = (product.weightInGrams || DEFAULT_ITEM_WEIGHT_GRAMS) * item.quantity;
-          sellerGroups[sellerId].totalWeightInGrams += itemWeight;
       }
 
       const sellerBreakdown = [];
       for (const [sellerId, group] of Object.entries(sellerGroups)) {
-          const result = deliveryService.calculateEnhanced({
+          const result = deliveryService.calculateSellerGroupFee({
+              items: group.items,
               sellerRegion: group.region,
               sellerCity: group.city,
               buyerRegion: shippingRegion || '',
               buyerCity: shippingCity || '',
-              totalWeightInGrams: group.totalWeightInGrams,
           });
           
           totalShipping += result.feeInPesewas;

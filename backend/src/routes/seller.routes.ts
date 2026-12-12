@@ -48,23 +48,27 @@ router.post(
         throw new ApiError(400, 'Only buyers can apply to become sellers. You are already a seller or admin.');
       }
 
-      // Check for existing pending/info-requested application
+      // Check for an open application. One awaiting review blocks a new one;
+      // one where the admin asked for more information is updated and resubmitted.
       const existingApp = await prisma.sellerApplication.findFirst({
         where: {
           userId,
-          status: { in: ['PENDING', 'INFO_REQUESTED'] },
+          status: { in: ['PENDING', 'REVIEWING', 'INFO_REQUESTED'] },
         },
+        orderBy: { createdAt: 'desc' },
       });
 
-      if (existingApp) {
+      if (existingApp && existingApp.status !== 'INFO_REQUESTED') {
         throw new ApiError(400, 'You already have an active application. Please wait for it to be reviewed.');
       }
+      const resubmission = existingApp?.status === 'INFO_REQUESTED' ? existingApp : null;
 
-      // Check store name uniqueness
+      // Check store name uniqueness (ignoring the application being resubmitted)
       const storeTaken = await prisma.sellerApplication.findFirst({
         where: {
           storeName: req.body.storeName,
-          status: { in: ['PENDING', 'APPROVED', 'INFO_REQUESTED'] },
+          status: { in: ['PENDING', 'REVIEWING', 'APPROVED', 'INFO_REQUESTED'] },
+          ...(resubmission && { id: { not: resubmission.id } }),
         },
       });
 
@@ -106,6 +110,13 @@ router.post(
         businessRegImageUrl = getSellerDocUrl(files.businessRegImage[0].filename, config.uploadsBaseUrl);
       }
 
+      // On resubmission, keep documents that were not uploaded again
+      if (resubmission) {
+        ghanaCardImageUrl ||= resubmission.ghanaCardImageUrl ?? undefined;
+        ghanaCardBackImageUrl ||= resubmission.ghanaCardBackImageUrl ?? undefined;
+        businessRegImageUrl ||= resubmission.businessRegImageUrl ?? undefined;
+      }
+
       // Business type validation: require business registration for BUSINESS type
       if (req.body.businessType === 'BUSINESS' && !businessRegImageUrl) {
         throw new ApiError(400, 'Business registration document is required for business accounts.');
@@ -113,10 +124,7 @@ router.post(
 
       const data: SellerApplicationInput = req.body;
 
-      // Create application
-      const application = await prisma.sellerApplication.create({
-        data: {
-          userId,
+      const applicationData = {
           storeName: data.storeName,
           businessType: data.businessType as any,
           businessEmail: data.businessEmail,
@@ -129,8 +137,17 @@ router.post(
           ghanaCardImageUrl,
           ghanaCardBackImageUrl,
           businessRegImageUrl,
-        },
-      });
+      };
+
+      // Create the application, or send the updated one back for review
+      const application = resubmission
+        ? await prisma.sellerApplication.update({
+            where: { id: resubmission.id },
+            data: { ...applicationData, status: 'PENDING' },
+          })
+        : await prisma.sellerApplication.create({
+            data: { userId, ...applicationData },
+          });
 
       // Fetch user for email
       const user = await prisma.user.findUnique({
@@ -154,9 +171,11 @@ router.post(
         ).catch(console.error);
       }
 
-      res.status(201).json({
+      res.status(resubmission ? 200 : 201).json({
         success: true,
-        message: 'Seller application submitted successfully! We will review it within 1-3 business days.',
+        message: resubmission
+          ? 'Your updated application has been sent back for review.'
+          : 'Seller application submitted successfully! We will review it within 1-3 business days.',
         data: { application },
       });
     } catch (error) {

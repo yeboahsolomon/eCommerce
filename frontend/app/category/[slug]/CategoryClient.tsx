@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useMemo, useCallback } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useState, useMemo, useCallback, useEffect } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import type { CollectionKey } from "@/lib/api/products";
+import { categoryHref } from "@/lib/category-links";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { api } from "@/lib/api";
@@ -30,6 +32,7 @@ import {
   BookOpen,
   Car,
   Wrench,
+  X,
 } from "lucide-react";
 
 // ────────────────────────────────────────────────────────
@@ -87,23 +90,43 @@ export default function CategoryClient() {
   const params = useParams();
   const slug = params.slug as string;
   const router = useRouter();
+  const searchParams = useSearchParams();
+
+  // ── Filters from the URL (set by the mega menu: ?collection=, ?minPrice=&maxPrice=) ──
+  const collection = (searchParams.get("collection") || undefined) as CollectionKey | undefined;
+  const toPesewas = (v: string | null) => (v && /^\d+$/.test(v) ? Number(v) : undefined);
+  const minPrice = toPesewas(searchParams.get("minPrice"));
+  const maxPrice = toPesewas(searchParams.get("maxPrice"));
+  const filterKey = `${collection ?? ""}|${minPrice ?? ""}|${maxPrice ?? ""}`;
 
   // ── Sort & pagination state ──
-  const [sortIndex, setSortIndex] = useState(0);
+  // null = default order (a collection's own ranking, else newest first)
+  const [sortIndex, setSortIndex] = useState<number | null>(null);
   const [page, setPage] = useState(1);
   const [showSortDropdown, setShowSortDropdown] = useState(false);
 
-  const currentSort = SORT_OPTIONS[sortIndex];
+  // New filter → back to page 1 with the filter's default order
+  useEffect(() => {
+    setPage(1);
+    setSortIndex(null);
+  }, [filterKey, slug]);
+
+  const currentSort = SORT_OPTIONS[sortIndex ?? 0];
+  const useDefaultOrder = sortIndex === null && Boolean(collection);
 
   // ── Fetch category data using React Query ──
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["category", slug, currentSort.sortBy, currentSort.order, page],
+    queryKey: ["category", slug, filterKey, useDefaultOrder ? "default" : `${currentSort.sortBy}:${currentSort.order}`, page],
     queryFn: async () => {
       const res = await api.getCategoryProducts(slug, {
         page,
         limit: PAGE_SIZE,
-        sortBy: currentSort.sortBy as any,
-        order: currentSort.order as "asc" | "desc",
+        ...(useDefaultOrder
+          ? {}
+          : { sortBy: currentSort.sortBy as any, order: currentSort.order as "asc" | "desc" }),
+        collection,
+        minPrice,
+        maxPrice,
       });
       if (res.success && res.data) return res.data;
       throw new Error(res.message || "Failed to load category");
@@ -115,6 +138,18 @@ export default function CategoryClient() {
   const products = data?.products || [];
   const pagination = data?.pagination;
   const subcategories = (category as any)?.children || [];
+  const activeCollection = data?.activeCollection || null;
+
+  const formatCedis = (pesewas: number) => `₵${(pesewas / 100).toLocaleString("en-GH", { maximumFractionDigits: 0 })}`;
+  const priceLabel =
+    minPrice !== undefined && maxPrice !== undefined
+      ? `${formatCedis(minPrice)} – ${formatCedis(maxPrice)}`
+      : minPrice !== undefined
+        ? `${formatCedis(minPrice)} & above`
+        : maxPrice !== undefined
+          ? `Under ${formatCedis(maxPrice)}`
+          : null;
+  const hasFilters = Boolean(activeCollection || priceLabel);
 
   // ── Resolve visual elements ──
   const Icon = CATEGORY_ICONS[slug] || ShoppingBag;
@@ -246,6 +281,36 @@ export default function CategoryClient() {
       )}
 
       {/* ═══════════════════════════════════════════════════════════ */}
+      {/* ACTIVE FILTERS (collection / price band from the mega menu) */}
+      {/* ═══════════════════════════════════════════════════════════ */}
+      {hasFilters && (
+        <div className="max-w-7xl mx-auto px-4 mb-4 flex flex-wrap items-center gap-2">
+          <span className="text-sm text-slate-500">Filtered by:</span>
+          {activeCollection && (
+            <Link
+              href={categoryHref(slug, { minPrice, maxPrice })}
+              className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-100"
+              aria-label={`Remove ${activeCollection.label} filter`}
+            >
+              {activeCollection.label} <X className="h-3.5 w-3.5" />
+            </Link>
+          )}
+          {priceLabel && (
+            <Link
+              href={categoryHref(slug, { collection })}
+              className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-100"
+              aria-label={`Remove price filter ${priceLabel}`}
+            >
+              {priceLabel} <X className="h-3.5 w-3.5" />
+            </Link>
+          )}
+          <Link href={categoryHref(slug)} className="text-sm font-medium text-slate-500 hover:text-slate-800 hover:underline">
+            Clear all
+          </Link>
+        </div>
+      )}
+
+      {/* ═══════════════════════════════════════════════════════════ */}
       {/* SORT BAR                                                   */}
       {/* ═══════════════════════════════════════════════════════════ */}
       <div className="max-w-7xl mx-auto px-4 mb-6">
@@ -283,7 +348,7 @@ export default function CategoryClient() {
               id="category-sort-button"
             >
               <ArrowUpDown className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{currentSort.label}</span>
+              <span className="hidden sm:inline">{useDefaultOrder && activeCollection ? `${activeCollection.label} order` : currentSort.label}</span>
               <span className="sm:hidden">Sort</span>
             </button>
 
@@ -301,7 +366,7 @@ export default function CategoryClient() {
                       key={option.label}
                       onClick={() => handleSortChange(index)}
                       className={`w-full text-left px-4 py-2.5 text-sm transition-colors ${
-                        index === sortIndex
+                        index === sortIndex || (sortIndex === null && !useDefaultOrder && index === 0)
                           ? "bg-blue-50 text-blue-700 font-semibold"
                           : "text-slate-700 hover:bg-slate-50"
                       }`}
@@ -338,18 +403,21 @@ export default function CategoryClient() {
               No Products Found
             </h2>
             <p className="text-slate-500 mb-6 max-w-sm mx-auto">
-              There are currently no products in{" "}
-              <span className="font-medium text-slate-700">
-                {category?.name}
-              </span>
-              . Check back later as sellers add new items!
+              {hasFilters ? (
+                <>No products in <span className="font-medium text-slate-700">{category?.name}</span> match these filters.</>
+              ) : (
+                <>
+                  There are currently no products in{" "}
+                  <span className="font-medium text-slate-700">{category?.name}</span>. Check back later as sellers add new items!
+                </>
+              )}
             </p>
             <Link
-              href="/"
+              href={hasFilters ? categoryHref(slug) : "/products"}
               className="inline-flex items-center gap-2 bg-slate-900 text-white px-6 py-3 rounded-xl font-semibold hover:bg-slate-800 transition-colors"
             >
               <Home className="h-4 w-4" />
-              Browse All Products
+              {hasFilters ? `See all ${category?.name ?? "products"}` : "Browse All Products"}
             </Link>
           </div>
         )}
