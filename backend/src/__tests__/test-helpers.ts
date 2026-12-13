@@ -8,6 +8,7 @@ import cookieParser from 'cookie-parser';
 import jwt from 'jsonwebtoken';
 import { vi } from 'vitest';
 import { config } from '../config/env.js';
+import { signAdminToken } from '../utils/adminJwt.js';
 
 // ==================== MOCK PRISMA ====================
 
@@ -26,6 +27,8 @@ function createMockModel() {
     delete: vi.fn(),
     deleteMany: vi.fn(),
     count: vi.fn(),
+    aggregate: vi.fn(),
+    groupBy: vi.fn(),
   };
 }
 
@@ -50,10 +53,23 @@ export const mockPrisma = {
   refund: createMockModel(),
   notification: createMockModel(),
   inventoryLog: createMockModel(),
+  emailLog: createMockModel(),
   coupon: createMockModel(),
   refreshToken: createMockModel(),
   emailVerificationToken: createMockModel(),
   passwordResetToken: createMockModel(),
+  securityLog: createMockModel(),
+  sellerApplication: createMockModel(),
+  productVariant: createMockModel(),
+  sellerReview: createMockModel(),
+  payout: createMockModel(),
+  dispute: createMockModel(),
+  announcement: createMockModel(),
+  platformSettings: createMockModel(),
+  flaggedProduct: createMockModel(),
+  adminLog: createMockModel(),
+  adminSession: createMockModel(),
+  superAdmin: createMockModel(),
   $transaction: vi.fn(),
 };
 
@@ -237,6 +253,26 @@ export function generateTestToken(user: { id: string; email: string; role: strin
 
 export function getAuthCookie(user: { id: string; email: string; role: string }): string {
   return `accessToken=${generateTestToken(user)}`;
+}
+
+// ==================== ADMIN PANEL AUTH ====================
+// The admin panel has its own login: a SuperAdmin record and an admin_token
+// cookie, separate from storefront users.
+
+export const testSuperAdmin = {
+  id: 'cltest00000000superadmin',
+  name: 'Test Super Admin',
+  email: 'superadmin@test.com',
+  phone: null,
+  avatarUrl: null,
+  isActive: true,
+  lastLoginAt: null,
+  lastLoginIP: null,
+  createdAt: new Date('2026-01-01'),
+};
+
+export function getAdminCookie(admin: { id: string; email: string } = testSuperAdmin): string {
+  return `admin_token=${signAdminToken({ adminId: admin.id, email: admin.email, role: 'superadmin' })}`;
 }
 
 // ==================== RESET HELPERS ====================

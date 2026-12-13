@@ -1,4 +1,4 @@
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from './rate-limiter-factory.js';
 
 // ─────────────────────────────────────────────────────────────
 // Admin-Specific Rate Limiters

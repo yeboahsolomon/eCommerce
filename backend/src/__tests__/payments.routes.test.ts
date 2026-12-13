@@ -136,14 +136,24 @@ describe('Payment Routes', () => {
       financialTransactionId: '1234567890',
     };
 
-    it('should update payment and order on MoMo SUCCESSFUL webhook', async () => {
-      mockPrisma.payment.findFirst.mockResolvedValue({
-        ...testPayment,
-        status: 'PROCESSING',
-        gatewayProvider: 'mtn_momo',
-        gatewayReference: 'momo-ref-001',
-      });
-      mockPrisma.$transaction.mockResolvedValue([{}, {}]);
+    const processingMomoPayment = {
+      ...testPayment,
+      status: 'PROCESSING',
+      gatewayProvider: 'mtn_momo',
+      gatewayReference: 'momo-ref-001',
+      order: { id: testOrder.id, orderNumber: testOrder.orderNumber, userId: testUser.id },
+    };
+
+    beforeEach(() => {
+      // Interactive transactions run against the same mock client
+      mockPrisma.$transaction.mockImplementation(async (cb: any) => cb(mockPrisma));
+    });
+
+    it('confirms the order when MTN reports SUCCESSFUL on re-query', async () => {
+      mockPrisma.payment.findFirst.mockResolvedValue(processingMomoPayment);
+      mockMomoService.getPaymentStatus.mockResolvedValue({ status: 'SUCCESSFUL' });
+      mockPrisma.payment.updateMany.mockResolvedValue({ count: 1 });
+      mockPrisma.order.update.mockResolvedValue({});
 
       const res = await request(app)
         .post('/api/payments/momo/webhook')
@@ -151,39 +161,99 @@ describe('Payment Routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.received).toBe(true);
-      expect(mockPrisma.$transaction).toHaveBeenCalled();
+      expect(mockMomoService.getPaymentStatus).toHaveBeenCalledWith('momo-ref-001');
+      expect(mockPrisma.order.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ status: 'CONFIRMED' }) }),
+      );
     });
 
-    it('should handle FAILED MoMo webhook and cancel order (restoring stock)', async () => {
-      mockPrisma.payment.findFirst.mockResolvedValue({
-        ...testPayment,
-        status: 'PROCESSING',
-        gatewayProvider: 'mtn_momo',
-        gatewayReference: 'momo-ref-001',
-        order: {
-          id: testOrder.id,
-          orderNumber: testOrder.orderNumber,
-          userId: testUser.id,
-          items: [
-            { productId: 'prod1', quantity: 2 }
-          ]
-        }
-      });
-      
-      mockPrisma.$transaction.mockImplementation(async (callback: Function) => callback(mockPrisma));
-      
-      // Stock restoration should be called
-      mockPrisma.product.update.mockResolvedValue({});
+    it('trusts MTN, not the callback body: a forged SUCCESSFUL changes nothing', async () => {
+      mockPrisma.payment.findFirst.mockResolvedValue(processingMomoPayment);
+      mockMomoService.getPaymentStatus.mockResolvedValue({ status: 'PENDING' });
 
       const res = await request(app)
         .post('/api/payments/momo/webhook')
-        .send({
-          ...momoWebhookPayload,
-          status: 'FAILED',
-        });
+        .send(momoWebhookPayload);
 
       expect(res.status).toBe(200);
-      expect(res.body.received).toBe(true);
+      expect(mockPrisma.payment.updateMany).not.toHaveBeenCalled();
+      expect(mockPrisma.order.update).not.toHaveBeenCalled();
+    });
+
+    it('fails the order and restores stock (product and variant) when MTN reports FAILED', async () => {
+      mockPrisma.payment.findFirst.mockResolvedValue(processingMomoPayment);
+      mockMomoService.getPaymentStatus.mockResolvedValue({
+        status: 'FAILED',
+        reason: { code: 'APPROVAL_REJECTED', message: 'Customer rejected' },
+      });
+      mockPrisma.payment.updateMany.mockResolvedValue({ count: 1 });
+      mockPrisma.order.updateMany.mockResolvedValue({ count: 1 });
+      mockPrisma.sellerOrder.updateMany.mockResolvedValue({ count: 1 });
+      mockPrisma.orderItem.findMany.mockResolvedValue([
+        { productId: 'prod1', variantId: null, quantity: 2, product: { trackInventory: true }, variant: null },
+        { productId: 'prod2', variantId: 'var1', variantName: 'Large', quantity: 1, product: { trackInventory: true }, variant: { id: 'var1' } },
+        { productId: 'prod3', variantId: null, quantity: 5, product: { trackInventory: false }, variant: null },
+      ]);
+      mockPrisma.product.update.mockResolvedValue({ stockQuantity: 7 });
+      mockPrisma.productVariant.update.mockResolvedValue({ stockQuantity: 3 });
+
+      const res = await request(app)
+        .post('/api/payments/momo/webhook')
+        .send({ ...momoWebhookPayload, status: 'FAILED' });
+
+      expect(res.status).toBe(200);
+      expect(mockPrisma.order.updateMany).toHaveBeenCalledWith({
+        where: { id: testOrder.id, status: { in: ['PENDING', 'PAYMENT_PENDING'] } },
+        data: { status: 'FAILED' },
+      });
+      expect(mockPrisma.product.update).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.product.update).toHaveBeenCalledWith({
+        where: { id: 'prod1' },
+        data: { stockQuantity: { increment: 2 } },
+      });
+      expect(mockPrisma.productVariant.update).toHaveBeenCalledWith({
+        where: { id: 'var1' },
+        data: { stockQuantity: { increment: 1 } },
+      });
+      expect(mockPrisma.inventoryLog.create).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not release stock twice when the order was already closed', async () => {
+      mockPrisma.payment.findFirst.mockResolvedValue(processingMomoPayment);
+      mockMomoService.getPaymentStatus.mockResolvedValue({ status: 'FAILED' });
+      mockPrisma.payment.updateMany.mockResolvedValue({ count: 0 });
+      mockPrisma.order.updateMany.mockResolvedValue({ count: 0 });
+
+      await request(app).post('/api/payments/momo/webhook').send(momoWebhookPayload);
+
+      expect(mockPrisma.orderItem.findMany).not.toHaveBeenCalled();
+      expect(mockPrisma.product.update).not.toHaveBeenCalled();
+    });
+
+    it('ignores callbacks for unknown payments', async () => {
+      mockPrisma.payment.findFirst.mockResolvedValue(null);
+
+      const res = await request(app)
+        .post('/api/payments/momo/webhook')
+        .send(momoWebhookPayload);
+
+      expect(res.status).toBe(200);
+      expect(mockMomoService.getPaymentStatus).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('POST /api/payments/paystack/webhook (charge.failed)', () => {
+    it('restores stock for a failed charge but never touches a successful payment', async () => {
+      mockPaystackService.verifyWebhookSignature.mockReturnValue(true);
+      mockPrisma.payment.findFirst.mockResolvedValue({ ...testPayment, status: 'SUCCESS' });
+
+      await request(app)
+        .post('/api/payments/paystack/webhook')
+        .set('x-paystack-signature', 'valid')
+        .send({ event: 'charge.failed', data: { reference: 'GHM-TEST-REF123' } });
+
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+      expect(mockPrisma.order.updateMany).not.toHaveBeenCalled();
     });
   });
 

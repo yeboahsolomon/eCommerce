@@ -38,6 +38,29 @@ function createApp() {
   return app;
 }
 
+// Cart whose product belongs to a seller in Greater Accra
+const sellerCart = {
+  ...testCart,
+  items: testCart.items.map((item) => ({
+    ...item,
+    variant: null,
+    product: {
+      ...item.product,
+      sellerId: 'cltest0000000000seller01',
+      weightInGrams: 500,
+      deliveryFeeInPesewas: null,
+      seller: {
+        id: 'cltest0000000000seller01',
+        businessName: 'Test Shop',
+        businessEmail: 'shop@test.com',
+        ghanaRegion: 'Greater Accra',
+        businessAddress: 'Accra',
+        commissionRate: 5,
+      },
+    },
+  })),
+};
+
 const validOrderPayload = {
   shippingFullName: 'Kwame Asante',
   shippingPhone: '0241234567',
@@ -63,14 +86,20 @@ describe('Order Routes', () => {
 
     // Default: user lookup succeeds for auth middleware
     mockPrisma.user.findUnique.mockResolvedValue(testUser);
+
+    // Order-creation plumbing inside the transaction
+    mockPrisma.sellerOrder.create.mockResolvedValue({ id: 'so1' });
+    mockPrisma.orderItem.createMany.mockResolvedValue({ count: 1 });
+    mockPrisma.product.updateMany.mockResolvedValue({ count: 1 });
+    mockPrisma.product.findUnique.mockResolvedValue({ stockQuantity: 8 });
+    mockPrisma.cart.findUnique.mockResolvedValue(sellerCart);
   });
 
   // ===== CREATE ORDER =====
 
   describe('POST /api/orders', () => {
     it('should create an order from cart with snapshot data', async () => {
-      // Cart with items
-      mockPrisma.cart.findUnique.mockResolvedValue(testCart);
+      // Cart with items (default sellerCart from beforeEach)
 
       // No coupon
       const createdOrder = {
@@ -117,6 +146,16 @@ describe('Order Routes', () => {
           where: { userId: testUser.id },
         })
       );
+
+      // Delivery fee uses the seller's real location (Accra -> Accra, same city),
+      // not the "unknown seller" farthest-zone fallback
+      const orderData = mockPrisma.order.create.mock.calls[0][0].data;
+      expect(orderData.shippingFeeInPesewas).toBe(800);
+      expect(mockPrisma.sellerOrder.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ sellerId: 'cltest0000000000seller01', shippingFeeInPesewas: 800 }),
+        }),
+      );
     });
 
     it('should return 400 if cart is empty', async () => {
@@ -146,7 +185,6 @@ describe('Order Routes', () => {
     });
 
     it('should apply a valid coupon discount', async () => {
-      mockPrisma.cart.findUnique.mockResolvedValue(testCart);
       mockPrisma.coupon.findUnique.mockResolvedValue({
         id: 'coupon1',
         code: 'SAVE10',
@@ -175,9 +213,8 @@ describe('Order Routes', () => {
       };
 
       mockPrisma.order.create.mockResolvedValue(createdOrder);
-      mockPrisma.product.update.mockResolvedValue({});
       mockPrisma.cartItem.deleteMany.mockResolvedValue({ count: 1 });
-      mockPrisma.coupon.update.mockResolvedValue({});
+      mockPrisma.coupon.updateMany.mockResolvedValue({ count: 1 });
       mockPrisma.inventoryLog.create.mockResolvedValue({});
 
       const res = await request(app)
@@ -186,6 +223,13 @@ describe('Order Routes', () => {
         .send({ ...validOrderPayload, couponCode: 'SAVE10' });
 
       expect(res.status).toBe(201);
+      // 10% of 3,000,000, capped at maxDiscount 500,000
+      expect(mockPrisma.order.create.mock.calls[0][0].data.discountInPesewas).toBe(300000);
+      // Usage is incremented only while under the limit
+      expect(mockPrisma.coupon.updateMany).toHaveBeenCalledWith({
+        where: { code: 'SAVE10', usageCount: { lt: 100 } },
+        data: { usageCount: { increment: 1 } },
+      });
       // Coupon was looked up
       expect(mockPrisma.coupon.findUnique).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -194,67 +238,70 @@ describe('Order Routes', () => {
       );
     });
 
-    it('should require authentication', async () => {
+    it('guest checkout reads the session cart, never a user cart', async () => {
+      // Guest checkout is supported (optionalAuth). Without a session cart it is empty.
       const res = await request(app)
         .post('/api/orders')
         .send(validOrderPayload);
 
-      expect(res.status).toBe(401);
+      expect(res.status).toBe(400);
+      expect(res.body.message).toMatch(/cart is empty/i);
+      expect(mockPrisma.cart.findUnique).not.toHaveBeenCalled();
+      expect(mockPrisma.order.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects an order when a coupon is not active yet', async () => {
+      mockPrisma.coupon.findUnique.mockResolvedValue({
+        id: 'c2', code: 'SOON', discountType: 'fixed', discountValue: 1000,
+        minOrderInPesewas: null, maxDiscountInPesewas: null, usageLimit: null, usageCount: 0,
+        isActive: true, startsAt: new Date(Date.now() + 86400000), expiresAt: null,
+      });
+
+      const res = await request(app)
+        .post('/api/orders')
+        .set('Cookie', getAuthCookie(testUser))
+        .send({ ...validOrderPayload, couponCode: 'SOON' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.message).toMatch(/not active yet/i);
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
     });
 
     it('should correctly handle concurrent orders and decrement stock atomically', async () => {
-      mockPrisma.cart.findUnique.mockResolvedValue(testCart);
-      
       let currentStock = 10;
-      
-      // We simulate atomic decrement using Prisma's update
-      mockPrisma.product.update.mockImplementation(async (args: any) => {
-        const decrementBy = args.data.stockQuantity.decrement;
-        if (currentStock < decrementBy) {
-          throw new Error('Insufficient stock');
-        }
-        currentStock -= decrementBy;
-        return { stockQuantity: currentStock };
+
+      // Emulate Postgres: UPDATE ... WHERE stockQuantity >= qty is atomic
+      mockPrisma.product.updateMany.mockImplementation(async (args: any) => {
+        const need = args.where.stockQuantity?.gte ?? 0;
+        if (currentStock < need) return { count: 0 };
+        currentStock -= args.data.stockQuantity.decrement;
+        return { count: 1 };
       });
-      
-      mockPrisma.$transaction.mockImplementation(async (callback: Function) => {
-        return callback(mockPrisma);
-      });
-      
-      const createdOrder = { ...testOrder, status: 'CONFIRMED', items: [], payment: { status: 'PENDING' } };
-      mockPrisma.order.create.mockResolvedValue(createdOrder);
+      mockPrisma.product.findUnique.mockImplementation(async () => ({ stockQuantity: currentStock }));
+      mockPrisma.$transaction.mockImplementation(async (callback: Function) => callback(mockPrisma));
+      mockPrisma.order.create.mockResolvedValue({ ...testOrder, status: 'CONFIRMED' });
       mockPrisma.cartItem.deleteMany.mockResolvedValue({ count: 1 });
       mockPrisma.inventoryLog.create.mockResolvedValue({});
 
-      // Fire two concurrent order requests for 8 items each when stock is 10.
-      // One should succeed, one should fail.
-      const modifiedCart = {
-        ...testCart,
-        items: [
-          { ...testCart.items[0], quantity: 8 }
-        ]
-      };
-      
-      // Override cart lookup for this specific test
-      mockPrisma.cart.findUnique.mockResolvedValue(modifiedCart);
+      // Two buyers each want 8 of the 10 units. Both pass the pre-check
+      // (stock was 10 when their carts were read); only one may win.
+      mockPrisma.cart.findUnique.mockResolvedValue({
+        ...sellerCart,
+        items: [{ ...sellerCart.items[0], quantity: 8 }],
+      });
 
-      const req1 = request(app)
-        .post('/api/orders')
-        .set('Cookie', getAuthCookie(testUser))
-        .send(validOrderPayload);
-        
-      const req2 = request(app)
-        .post('/api/orders')
-        .set('Cookie', getAuthCookie(testUser))
-        .send(validOrderPayload);
+      const send = () =>
+        request(app)
+          .post('/api/orders')
+          .set('Cookie', getAuthCookie(testUser))
+          .send(validOrderPayload);
 
-      const results = await Promise.all([req1, req2]);
-      
-      const successes = results.filter(r => r.status === 201).length;
-      const failures = results.filter(r => r.status === 400 || r.status === 500).length;
-      
-      expect(successes).toBe(1);
-      expect(failures).toBe(1);
+      const results = await Promise.all([send(), send()]);
+
+      expect(results.filter((r) => r.status === 201)).toHaveLength(1);
+      const loser = results.find((r) => r.status !== 201)!;
+      expect(loser.status).toBe(409);
+      expect(loser.body.message).toMatch(/sold out/i);
       expect(currentStock).toBe(2);
     });
   });

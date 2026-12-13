@@ -1,0 +1,19 @@
+<h2>Running low on stock</h2>
+
+<p>Hi {{sellerName}},</p>
+
+<p>A recent order brought one of your items down to its low-stock level. Restock it soon so buyers can keep ordering.</p>
+
+<div class="warning-box">
+  <div class="summary-row"><strong>Item:</strong> {{itemName}}</div>
+  <div class="summary-row"><strong>Units left:</strong> {{currentStock}}</div>
+  <div class="summary-row"><strong>Your alert level:</strong> {{threshold}}</div>
+</div>
+
+<p>When stock reaches zero, buyers can no longer add this item to their cart.</p>
+
+<div style="text-align: center;">
+  <a href="{{platformUrl}}/seller/dashboard/products" class="btn">Update stock</a>
+</div>
+
+<p>Medaase for selling on {{platformName}}!</p>

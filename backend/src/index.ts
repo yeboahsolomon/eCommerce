@@ -98,7 +98,13 @@ const { doubleCsrfProtection, generateCsrfToken } = doubleCsrf({
 });
 
 app.use((req, res, next) => {
-  if (req.path.startsWith('/webhook')) {
+  // Server-to-server callbacks: no browser, no CSRF cookie. Each one is
+  // authenticated on its own (Paystack signature, or MoMo status re-query).
+  if (
+    req.path.startsWith('/webhook') ||
+    req.path === '/api/payments/paystack/webhook' ||
+    req.path === '/api/payments/momo/webhook'
+  ) {
     return next();
   }
   doubleCsrfProtection(req, res, next);

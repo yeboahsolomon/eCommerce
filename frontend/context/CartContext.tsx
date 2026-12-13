@@ -68,9 +68,18 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
               const guestItems = (parsed.items || []).map((item: any) => ({
                 productId: item.productId,
                 quantity: item.quantity || 1,
+                ...(item.variantId ? { variantId: item.variantId } : {}),
               }));
               if (guestItems.length > 0) {
-                await api.mergeCart({ items: guestItems });
+                const mergeRes = await api.mergeCart({ items: guestItems });
+                const notAdded = mergeRes.success ? mergeRes.data?.notAdded ?? [] : [];
+                if (notAdded.length > 0) {
+                  toast.warning(
+                    notAdded.length === 1
+                      ? "1 item from your cart is no longer available and was removed."
+                      : `${notAdded.length} items from your cart are no longer available and were removed.`
+                  );
+                }
               }
             } catch (e) {
               console.error("Failed to merge guest cart:", e);
@@ -135,6 +144,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         if (res.success && res.data?.cart) {
            setCart(normalizeCart(res.data.cart));
            toast.success("Added to cart");
+        } else {
+           // e.g. "Insufficient stock. Only 3 available."
+           toast.error(res.message || "Failed to add to cart");
         }
       } catch (error) {
         console.error("Add to cart error:", error);
@@ -151,6 +163,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
              if (res.success && (res.data as any).product) {
                  productToAdd = (res.data as any).product;
              }
+        }
+
+        if (productToAdd && productToAdd.inStock === false) {
+           toast.error("This item is out of stock.");
+           return;
         }
 
         if (productToAdd) {
@@ -280,6 +297,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
              const res = await api.updateCartItem(itemId, quantity);
              if (res.success && res.data?.cart) {
                  setCart(normalizeCart(res.data.cart));
+             } else {
+                 toast.error(res.message || "Failed to update quantity");
              }
             } catch {
                 toast.error("Failed to update quantity");

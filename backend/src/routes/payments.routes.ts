@@ -95,6 +95,31 @@ router.get(
   },
 );
 
+/**
+ * MTN MoMo callback. MTN does not sign callbacks, so the body is only a hint:
+ * we take the reference from it and re-query MTN for the real status before
+ * changing anything. Always answers 200 so MTN does not retry forever.
+ */
+router.post("/momo/webhook", async (req: Request, res: Response) => {
+  try {
+    const body = req.body || {};
+    const reference: unknown =
+      body.referenceId ||
+      body.externalId ||
+      req.headers["x-reference-id"];
+
+    if (typeof reference !== "string" || reference.length > 100) {
+      return res.status(200).json({ received: true });
+    }
+
+    const result = await paymentService.handleMomoCallback(reference);
+    console.log(`📬 MoMo callback for ${reference}: ${result?.status ?? "unknown payment"}`);
+  } catch (error) {
+    console.error("MoMo callback processing error:", error);
+  }
+  res.status(200).json({ received: true });
+});
+
 // ==================== PAYSTACK (Card + Mobile Money) ====================
 
 router.post(

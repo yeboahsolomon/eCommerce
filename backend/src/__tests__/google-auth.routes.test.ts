@@ -20,18 +20,21 @@ vi.mock('../config/database.js', () => ({
   prisma: mockPrisma,
 }));
 
-// Mock Google Auth Library
-vi.mock('google-auth-library', () => {
-  return {
-    OAuth2Client: vi.fn().mockImplementation(() => {
-      return {
-        verifyIdToken: vi.fn(),
-      };
-    }),
-  };
+// The route refuses Google sign-in without a client ID (503), so give it one.
+// vi.hoisted runs before the imports below, i.e. before config/env.ts loads.
+const { mockVerifyIdToken } = vi.hoisted(() => {
+  process.env.GOOGLE_CLIENT_ID = 'test-google-client-id.apps.googleusercontent.com';
+  return { mockVerifyIdToken: vi.fn() };
 });
 
-import { OAuth2Client } from 'google-auth-library';
+// Mock Google Auth Library. The route creates one OAuth2Client when it loads,
+// so every test drives the same shared verifyIdToken mock.
+vi.mock('google-auth-library', () => ({
+  OAuth2Client: class {
+    verifyIdToken = mockVerifyIdToken;
+  },
+}));
+
 import googleAuthRoutes from '../routes/google-auth.routes.js';
 import { errorHandler, notFoundHandler } from '../middleware/error.middleware.js';
 
@@ -54,6 +57,7 @@ describe('Google Auth Routes', () => {
 
   beforeEach(() => {
     resetAllMocks();
+    mockVerifyIdToken.mockReset();
     app = createApp();
   });
 
@@ -69,9 +73,7 @@ describe('Google Auth Routes', () => {
         }),
       };
 
-      const { OAuth2Client } = await import('google-auth-library');
-      const mockVerifyIdToken = vi.fn().mockResolvedValue(mockTicket);
-      (OAuth2Client as any).mockImplementation(() => ({ verifyIdToken: mockVerifyIdToken }));
+      mockVerifyIdToken.mockResolvedValue(mockTicket);
 
       mockPrisma.user.findUnique.mockResolvedValue(null);
       mockPrisma.user.create.mockResolvedValue({
@@ -86,9 +88,6 @@ describe('Google Auth Routes', () => {
       });
       mockPrisma.refreshToken.create.mockResolvedValue({});
 
-      // Need to override the instantiated client inside the route file
-      // Vitest hoists vi.mock so the route already gets the mocked OAuth2Client class.
-
       const res = await request(app)
         .post('/api/auth/google')
         .send({ credential: 'valid_google_id_token' });
@@ -96,7 +95,8 @@ describe('Google Auth Routes', () => {
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.data.user.email).toBe('newgoogleuser@test.com');
-      expect(res.body.data.accessToken).toBeDefined();
+      // Tokens travel only in httpOnly cookies, never in the JSON body
+      expect(res.body.data.accessToken).toBeUndefined();
 
       const cookiesStr = Array.isArray(res.headers['set-cookie']) 
         ? res.headers['set-cookie'].join('; ') 
@@ -119,9 +119,7 @@ describe('Google Auth Routes', () => {
         }),
       };
 
-      const { OAuth2Client } = await import('google-auth-library');
-      const mockVerifyIdToken = vi.fn().mockResolvedValue(mockTicket);
-      (OAuth2Client as any).mockImplementation(() => ({ verifyIdToken: mockVerifyIdToken }));
+      mockVerifyIdToken.mockResolvedValue(mockTicket);
 
       // User exists, but doesn't have an avatarUrl
       mockPrisma.user.findUnique.mockResolvedValue({
@@ -149,9 +147,7 @@ describe('Google Auth Routes', () => {
         getPayload: () => null, // Invalid payload
       };
 
-      const { OAuth2Client } = await import('google-auth-library');
-      const mockVerifyIdToken = vi.fn().mockResolvedValue(mockTicket);
-      (OAuth2Client as any).mockImplementation(() => ({ verifyIdToken: mockVerifyIdToken }));
+      mockVerifyIdToken.mockResolvedValue(mockTicket);
 
       const res = await request(app)
         .post('/api/auth/google')
@@ -159,6 +155,20 @@ describe('Google Auth Routes', () => {
 
       expect(res.status).toBe(401);
       expect(res.body.message).toContain('Invalid Google token payload');
+    });
+
+    it('should verify the token against our client ID and reject a bad one with 401', async () => {
+      mockVerifyIdToken.mockRejectedValue(new Error('Wrong recipient, payload audience != requiredAudience'));
+
+      const res = await request(app)
+        .post('/api/auth/google')
+        .send({ credential: 'token_for_another_app' });
+
+      expect(res.status).toBe(401);
+      expect(mockVerifyIdToken).toHaveBeenCalledWith({
+        idToken: 'token_for_another_app',
+        audience: 'test-google-client-id.apps.googleusercontent.com',
+      });
     });
 
     it('should return 400 if ID token is missing', async () => {
@@ -178,9 +188,7 @@ describe('Google Auth Routes', () => {
         }),
       };
 
-      const { OAuth2Client } = await import('google-auth-library');
-      const mockVerifyIdToken = vi.fn().mockResolvedValue(mockTicket);
-      (OAuth2Client as any).mockImplementation(() => ({ verifyIdToken: mockVerifyIdToken }));
+      mockVerifyIdToken.mockResolvedValue(mockTicket);
 
       mockPrisma.user.findUnique.mockResolvedValue({
         ...testUser,
@@ -193,6 +201,9 @@ describe('Google Auth Routes', () => {
 
       expect(res.status).toBe(403);
       expect(res.body.message).toContain('suspended');
+      // A suspended account must not be updated or issued a session
+      expect(mockPrisma.user.update).not.toHaveBeenCalled();
+      expect(mockPrisma.refreshToken.create).not.toHaveBeenCalled();
     });
   });
 });

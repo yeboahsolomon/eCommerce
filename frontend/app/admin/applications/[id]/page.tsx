@@ -514,11 +514,24 @@ export default function ApplicationReviewPage() {
 // ===== Sub-components =====
 
 function DocumentCard({ label, url, onView }: { label: string; url: string; onView: () => void }) {
+  // Documents are private: the browser loads them with the admin's session
+  // cookie, so they must bypass the Next.js image optimizer (unoptimized).
+  if (/\.pdf($|\?)/i.test(url)) {
+    return (
+      <div className="bg-slate-700/30 border border-slate-600/50 rounded-lg p-3">
+        <p className="text-xs text-slate-400 mb-2">{label}</p>
+        <a href={url} target="_blank" rel="noopener noreferrer"
+          className="aspect-[4/3] bg-slate-900 rounded flex flex-col items-center justify-center gap-2 text-blue-400 hover:text-blue-300 text-sm">
+          <Download className="h-6 w-6" /> Open PDF
+        </a>
+      </div>
+    );
+  }
   return (
     <div className="bg-slate-700/30 border border-slate-600/50 rounded-lg p-3">
       <p className="text-xs text-slate-400 mb-2">{label}</p>
       <div className="aspect-[4/3] bg-slate-900 rounded overflow-hidden cursor-pointer relative group" onClick={onView}>
-        <Image src={url} alt={label} fill sizes="300px" className="object-cover" />
+        <Image src={url} alt={label} fill sizes="300px" className="object-cover" unoptimized />
         <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
           <ZoomIn className="h-6 w-6 text-white" />
         </div>

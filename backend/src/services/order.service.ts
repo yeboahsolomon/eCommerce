@@ -148,6 +148,9 @@ class OrderService {
 
       if (coupon && coupon.isActive) {
         const now = new Date();
+        if (coupon.startsAt && coupon.startsAt > now) {
+          throw new ApiError(400, 'This coupon is not active yet.');
+        }
         if (coupon.expiresAt && coupon.expiresAt < now) {
           throw new ApiError(400, 'This coupon has expired.');
         }
@@ -171,6 +174,8 @@ class OrderService {
         } else {
           discountInPesewas = coupon.discountValue;
         }
+        // A discount can make the goods free, never negative
+        discountInPesewas = Math.min(discountInPesewas, subtotalInPesewas);
       }
     }
 
@@ -391,21 +396,30 @@ class OrderService {
               const isVariant = !!item.variant;
               const prevStock = isVariant ? item.variant.stockQuantity : item.product.stockQuantity;
               const lowStockThreshold = item.product.lowStockThreshold || 5;
-              let newQuantity = 0;
-
-              if (isVariant) {
-                const updated = await tx.productVariant.update({
-                  where: { id: item.variant.id },
-                  data: { stockQuantity: { decrement: item.quantity } },
-                });
-                newQuantity = updated.stockQuantity;
-              } else {
-                const updated = await tx.product.update({
-                  where: { id: item.productId },
-                  data: { stockQuantity: { decrement: item.quantity } },
-                });
-                newQuantity = updated.stockQuantity;
+              // Conditional decrement: the stock check and the write are one
+              // statement, so two buyers racing for the last units can't both win.
+              const stockGuard = item.product.allowBackorder
+                ? {}
+                : { stockQuantity: { gte: item.quantity } };
+              const { count } = isVariant
+                ? await tx.productVariant.updateMany({
+                    where: { id: item.variant.id, ...stockGuard },
+                    data: { stockQuantity: { decrement: item.quantity } },
+                  })
+                : await tx.product.updateMany({
+                    where: { id: item.productId, ...stockGuard },
+                    data: { stockQuantity: { decrement: item.quantity } },
+                  });
+              if (count === 0) {
+                const nameDisplay = isVariant
+                  ? `${item.product.name} (${item.variant.name})`
+                  : `"${item.product.name}"`;
+                throw new ApiError(409, `${nameDisplay} just sold out. Please update your cart.`);
               }
+              const fresh = isVariant
+                ? await tx.productVariant.findUnique({ where: { id: item.variant.id }, select: { stockQuantity: true } })
+                : await tx.product.findUnique({ where: { id: item.productId }, select: { stockQuantity: true } });
+              const newQuantity = fresh?.stockQuantity ?? prevStock - item.quantity;
 
               // Queue low stock email if threshold crossed
               if (prevStock > lowStockThreshold && newQuantity <= lowStockThreshold && actualSellerEmail) {
@@ -437,10 +451,22 @@ class OrderService {
 
         // 7e. Increment coupon usage
         if (orderData.couponCode && discountInPesewas > 0) {
-          await tx.coupon.update({
-            where: { code: orderData.couponCode.toUpperCase() },
+          // Re-check the limit at write time so concurrent orders can't overrun it
+          const code = orderData.couponCode.toUpperCase();
+          const current = await tx.coupon.findUnique({
+            where: { code },
+            select: { usageLimit: true },
+          });
+          const { count } = await tx.coupon.updateMany({
+            where: {
+              code,
+              ...(current?.usageLimit ? { usageCount: { lt: current.usageLimit } } : {}),
+            },
             data: { usageCount: { increment: 1 } },
           });
+          if (count === 0) {
+            throw new ApiError(400, 'This coupon has reached its usage limit.');
+          }
         }
 
         // 7f. Clear cart

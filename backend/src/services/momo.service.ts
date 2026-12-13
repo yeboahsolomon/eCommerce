@@ -137,6 +137,7 @@ class MoMoService {
           'Content-Type': 'application/json',
           'X-Reference-Id': referenceId,
           'X-Target-Environment': 'sandbox',
+          ...(config.momo.callbackUrl ? { 'X-Callback-Url': config.momo.callbackUrl } : {}),
           'Ocp-Apim-Subscription-Key': this.subscriptionKey,
           'Authorization': `Basic ${Buffer.from(`${this.apiUser}:${this.apiKey}`).toString('base64')}`,
         },

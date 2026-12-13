@@ -68,6 +68,11 @@ router.post(
           },
         });
       } else {
+        // Refuse suspended/deactivated accounts before touching their record
+        if (user.status !== 'ACTIVE') {
+          throw new ApiError(403, 'Your account has been suspended or deactivated.');
+        }
+
         // Update user if they haven't verified email or don't have avatar
         const updates: any = {};
         if (!user.emailVerified) updates.emailVerified = true;

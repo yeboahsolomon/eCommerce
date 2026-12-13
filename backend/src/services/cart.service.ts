@@ -2,6 +2,7 @@
 import prisma from '../config/database.js';
 import { redisService } from './redis.service.js';
 import crypto from 'crypto';
+import { ApiError } from '../middleware/error.middleware.js';
 
 const GUEST_CART_TTL = 60 * 60 * 24 * 7; // 7 days
 
@@ -10,6 +11,35 @@ export interface CartItemInput {
   variantId?: string;
   quantity: number;
 }
+
+/**
+ * Make sure `desiredQuantity` units of a product (or variant) can be in a cart.
+ * Inactive or missing products are 404; stock is enforced only when the
+ * product tracks inventory and doesn't allow backorders. Returns the product.
+ */
+async function assertCanHold(productId: string, variantId: string | null | undefined, desiredQuantity: number) {
+  const product = await prisma.product.findUnique({
+    where: { id: productId },
+    include: { variants: true },
+  });
+  if (!product || !product.isActive) throw new ApiError(404, 'Product not found');
+
+  const variant = variantId ? product.variants?.find((v: any) => v.id === variantId) : null;
+  if (variantId && !variant) throw new ApiError(404, 'Product option not found');
+
+  const enforceStock = product.trackInventory !== false && !product.allowBackorder;
+  if (enforceStock) {
+    const available = variant ? variant.stockQuantity : product.stockQuantity;
+    if (available <= 0) throw new ApiError(400, 'This item is out of stock.');
+    if (desiredQuantity > available) {
+      throw new ApiError(400, `Insufficient stock. Only ${available} available.`);
+    }
+  }
+  return { product, variant };
+}
+
+/** Current unit price: the variant's own price when it has one. */
+const unitPrice = (item: any) => item.variant?.priceInPesewas ?? item.product?.priceInPesewas ?? 0;
 
 export class CartService {
   
@@ -66,6 +96,47 @@ export class CartService {
     } else {
         return this.clearRedisCart(sessionId);
     }
+  }
+
+  /**
+   * Merge guest cart items (kept in the browser) into the signed-in user's cart.
+   * When stock is short, adds as many as are left instead of dropping the item.
+   * Returns the product IDs that could not be added at all.
+   */
+  async mergeGuestItems(
+    userId: string,
+    items: { productId: string; variantId?: string | null; quantity: number }[],
+  ): Promise<string[]> {
+    const notAdded: string[] = [];
+    for (const raw of items) {
+      const item = { productId: raw.productId, variantId: raw.variantId || undefined, quantity: raw.quantity };
+      try {
+        await this.addItemToDb(userId, item);
+      } catch (error) {
+        const room = error instanceof ApiError && error.statusCode === 400
+          ? await this.roomInCart(userId, item.productId, item.variantId)
+          : 0;
+        if (room > 0) {
+          await this.addItemToDb(userId, { ...item, quantity: Math.min(room, item.quantity) });
+        } else {
+          notAdded.push(item.productId);
+        }
+      }
+    }
+    return notAdded;
+  }
+
+  /** How many more units of a product the user's cart can take (stock minus what's in it). */
+  private async roomInCart(userId: string, productId: string, variantId?: string) {
+    const product = await prisma.product.findUnique({ where: { id: productId }, include: { variants: true } });
+    if (!product || !product.isActive) return 0;
+    const variant = variantId ? product.variants?.find((v: any) => v.id === variantId) : null;
+    const available = variant ? variant.stockQuantity : product.stockQuantity;
+    const cart = await prisma.cart.findUnique({ where: { userId } });
+    const existing = cart
+      ? await prisma.cartItem.findFirst({ where: { cartId: cart.id, productId, variantId: variantId || null } })
+      : null;
+    return Math.max(0, available - (existing?.quantity ?? 0));
   }
 
   /**
@@ -172,7 +243,10 @@ export class CartService {
     // Ensure all items have IDs retroactively if updating legacy session
     cart.items.forEach((i: any) => { if (!i.id) i.id = crypto.randomUUID(); });
     
-    const existingIndex = cart.items.findIndex((i: any) => i.productId === item.productId && i.variantId === item.variantId);
+    const existingIndex = cart.items.findIndex((i: any) => i.productId === item.productId && (i.variantId || null) === (item.variantId || null));
+    const alreadyInCart = existingIndex >= 0 ? cart.items[existingIndex].quantity : 0;
+    await assertCanHold(item.productId, item.variantId, alreadyInCart + item.quantity);
+
     if (existingIndex >= 0) {
         cart.items[existingIndex].quantity += item.quantity;
     } else {
@@ -197,6 +271,7 @@ export class CartService {
     const index = cart.items.findIndex((i: any) => i.id === cartItemId || i.productId === cartItemId);
     if (index >= 0) {
         if (quantity > 0) {
+            await assertCanHold(cart.items[index].productId, cart.items[index].variantId, quantity);
             cart.items[index].quantity = quantity;
         } else {
             cart.items.splice(index, 1);
@@ -217,32 +292,58 @@ export class CartService {
   // --- DB Helpers (Reusing existing logic logic but encapsulated) ---
 
   private async getDbCart(userId: string) {
-     return prisma.cart.findUnique({
+     const cart = await prisma.cart.findUnique({
         where: { userId },
         include: {
             items: {
                 include: {
                     product: {
-                        include: { images: { where: { isPrimary: true }, take: 1 } }
-                    }
+                        include: {
+                            images: { where: { isPrimary: true }, take: 1 },
+                            // Order creation needs the seller's location for the delivery fee
+                            seller: {
+                                select: {
+                                    id: true, businessName: true, businessEmail: true,
+                                    ghanaRegion: true, businessAddress: true, commissionRate: true,
+                                },
+                            },
+                        }
+                    },
+                    variant: true,
                 },
                 orderBy: { createdAt: 'desc' }
             }
         }
      });
+     if (!cart) return cart;
+
+     // Totals at current prices (what checkout will charge before delivery)
+     const items = cart.items || [];
+     return {
+        ...cart,
+        itemCount: items.reduce((n: number, i: any) => n + i.quantity, 0),
+        totalInPesewas: items.reduce((sum: number, i: any) => sum + unitPrice(i) * i.quantity, 0),
+     };
   }
 
   private async addItemToDb(userId: string, item: CartItemInput) {
-     const product = await prisma.product.findUnique({ where: { id: item.productId } });
-     if (!product) throw new Error("Product not found");
-
      let cart = await prisma.cart.findUnique({ where: { userId } });
+
+     const existingItem = cart
+        ? await prisma.cartItem.findFirst({
+            where: { cartId: cart.id, productId: item.productId, variantId: item.variantId || null }
+          })
+        : null;
+
+     // Check stock for the quantity the cart will hold after this add
+     const { product, variant } = await assertCanHold(
+        item.productId,
+        item.variantId,
+        (existingItem?.quantity ?? 0) + item.quantity,
+     );
+
      if (!cart) cart = await prisma.cart.create({ data: { userId } });
      else await prisma.cart.update({ where: { id: cart.id }, data: { lastActivityAt: new Date() } });
-
-     const existingItem = await prisma.cartItem.findFirst({
-         where: { cartId: cart.id, productId: item.productId, variantId: item.variantId || null }
-     });
 
      if (existingItem) {
           await prisma.cartItem.update({
@@ -256,7 +357,7 @@ export class CartService {
                   productId: item.productId,
                   variantId: item.variantId || null,
                   quantity: item.quantity,
-                  priceAtAddInPesewas: product.priceInPesewas
+                  priceAtAddInPesewas: variant?.priceInPesewas ?? product.priceInPesewas
               }
           });
      }
@@ -271,7 +372,8 @@ export class CartService {
       const item = await prisma.cartItem.findFirst({
           where: { OR: [ { id: cartItemId }, { productId: cartItemId } ], cartId: cart.id }
       });
-      if (!item) return null;
+      if (!item) throw new ApiError(404, 'Item is not in your cart.');
+      await assertCanHold(item.productId, item.variantId, quantity);
 
       await prisma.$transaction([
           prisma.cartItem.update({

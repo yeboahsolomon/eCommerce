@@ -243,6 +243,8 @@ export class ProductService {
 
     let sellerId = productData.sellerId;
     if (user?.role === "SELLER") {
+      // Featuring products is the platform's decision, not the seller's
+      delete (productData as any).isFeatured;
       if (!user.sellerProfile)
         throw new ApiError(
           400,
@@ -349,6 +351,9 @@ export class ProductService {
         throw new ApiError(403, "Seller profile not found.");
       if (existingProduct.sellerId !== user.sellerProfile.id)
         throw new ApiError(403, "You can only update your own products.");
+      // A seller can't move a product to another store or feature it
+      delete (updateData as any).sellerId;
+      delete (updateData as any).isFeatured;
     }
 
     if (updateData.name && updateData.name !== existingProduct.name) {

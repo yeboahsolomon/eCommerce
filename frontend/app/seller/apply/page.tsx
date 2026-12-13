@@ -61,6 +61,10 @@ export default function SellerApplyPage() {
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
+        // Files can't be saved in localStorage; documents must be picked again
+        delete parsed.ghanaCardImage;
+        delete parsed.ghanaCardBackImage;
+        delete parsed.businessCertificate;
         setFormData(parsed);
       } catch (e) {
         console.error("Failed to load progress", e);
@@ -86,48 +90,25 @@ export default function SellerApplyPage() {
   const submitApplication = async () => {
     setIsSubmitting(true);
     try {
-      // 1. Upload Ghana Card
-      let imageUrl = formData.ghanaCardImage; 
-      
-      if (formData.ghanaCardImage instanceof File) {
-         const uploadRes = await api.uploadImage(formData.ghanaCardImage, 'product') as any; 
-         if (!uploadRes.success || !uploadRes.data) {
-            throw new Error(uploadRes.message || "Failed to upload Ghana Card");
-         }
-         imageUrl = uploadRes.data.url;
+      // Identity documents go straight to the application endpoint, which keeps
+      // them in private storage that only admins can read. They are never sent
+      // to the public image bucket.
+      const { ghanaCardImage, ghanaCardBackImage, businessCertificate, ...fields } = formData;
+      if (!(ghanaCardImage instanceof File) || !(ghanaCardBackImage instanceof File)) {
+        throw new Error("Please upload the front and back of your Ghana Card again.");
       }
 
-      // 2. Upload Ghana Card Back
-      let backImageUrl = formData.ghanaCardBackImage;
-      if (formData.ghanaCardBackImage instanceof File) {
-         const uploadRes = await api.uploadImage(formData.ghanaCardBackImage, 'product') as any;
-         if (!uploadRes.success || !uploadRes.data) {
-            throw new Error(uploadRes.message || "Failed to upload Ghana Card Back");
-         }
-         backImageUrl = uploadRes.data.url;
+      const finalData = new FormData();
+      for (const [key, value] of Object.entries(fields)) {
+        if (value !== undefined && value !== null && typeof value !== "object") {
+          finalData.append(key, String(value));
+        }
       }
-
-      // 3. Upload Business Certificate (if applicable)
-      let certUrl = typeof formData.businessCertificate === 'string' ? formData.businessCertificate : undefined;
-      
-      if (formData.businessCertificate instanceof File) {
-         const uploadRes = await api.uploadImage(formData.businessCertificate, 'product') as any;
-         if (!uploadRes.success || !uploadRes.data) {
-            throw new Error(uploadRes.message || "Failed to upload Business Certificate");
-         }
-         certUrl = uploadRes.data.url;
+      finalData.append("ghanaCardImage", ghanaCardImage);
+      finalData.append("ghanaCardBackImage", ghanaCardBackImage);
+      if (businessCertificate instanceof File) {
+        finalData.append("businessRegImage", businessCertificate);
       }
-
-      const finalData = {
-        ...formData,
-        ghanaCardImageUrl: imageUrl,
-        ghanaCardBackImageUrl: backImageUrl,
-        businessRegImageUrl: certUrl,
-        // Exclude File objects
-        ghanaCardImage: undefined,
-        ghanaCardBackImage: undefined,
-        businessCertificate: undefined,
-      };
 
       const res = await api.createSellerApplication(finalData);
 

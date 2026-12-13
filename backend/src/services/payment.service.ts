@@ -3,6 +3,7 @@ import { config } from '../config/env.js';
 import { momoService } from "./momo.service.js";
 import { paystackService } from "./paystack.service.js";
 import { emailService } from "./email.service.js";
+import { failPaymentAndReleaseStock } from "./order-stock.service.js";
 
 export class PaymentService {
   async creditSellerWallets(orderId: string) {
@@ -151,35 +152,75 @@ export class PaymentService {
       throw new Error("Payment not found");
     }
 
-    if (payment.status === "PROCESSING") {
-      const momoStatus = await momoService.getPaymentStatus(reference);
-      if (momoStatus.status === "SUCCESSFUL") {
-        await prisma.$transaction([
-          prisma.payment.update({
-            where: { id: payment.id },
-            data: { status: "SUCCESS", confirmedAt: new Date() },
-          }),
-          prisma.order.update({
-            where: { id: payment.order.id },
-            data: { status: "CONFIRMED", confirmedAt: new Date() },
-          }),
-        ]);
-        this.creditSellerWallets(payment.order.id).catch(console.error);
-        return { status: "SUCCESS", orderNumber: payment.order.orderNumber };
-      } else if (momoStatus.status === "FAILED") {
-        await prisma.$transaction([
-          prisma.payment.update({
-            where: { id: payment.id },
-            data: { status: "FAILED", failedAt: new Date() },
-          }),
-          prisma.order.update({
-            where: { id: payment.order.id },
-            data: { status: "FAILED" },
-          }),
-        ]);
-        return { status: "FAILED" };
-      }
+    return this.syncMomoPayment(payment);
+  }
+
+  /**
+   * Handle an MTN MoMo callback. The callback body is not signed, so it is
+   * only used as a hint: the payment is looked up by its reference and the
+   * real status is re-queried from MTN before anything changes.
+   */
+  async handleMomoCallback(reference: string) {
+    const payment = await prisma.payment.findFirst({
+      where: {
+        gatewayProvider: "mtn_momo",
+        // MTN echoes our externalId (the order number); some setups also send the reference id
+        OR: [
+          { gatewayReference: reference },
+          { order: { orderNumber: reference } },
+        ],
+      },
+      include: {
+        order: { select: { id: true, orderNumber: true, userId: true } },
+      },
+    });
+    if (!payment) return null;
+    return this.syncMomoPayment(payment);
+  }
+
+  private async syncMomoPayment(payment: {
+    id: string;
+    status: string;
+    gatewayReference: string | null;
+    order: { id: string; orderNumber: string };
+  }) {
+    if (payment.status !== "PROCESSING" || !payment.gatewayReference) {
+      return { status: payment.status, orderNumber: payment.order.orderNumber };
     }
+
+    const momoStatus = await momoService.getPaymentStatus(
+      payment.gatewayReference,
+    );
+
+    if (momoStatus.status === "SUCCESSFUL") {
+      const confirmed = await prisma.$transaction(async (tx) => {
+        const { count } = await tx.payment.updateMany({
+          where: { id: payment.id, status: "PROCESSING" },
+          data: { status: "SUCCESS", confirmedAt: new Date() },
+        });
+        if (count === 0) return false;
+        await tx.order.update({
+          where: { id: payment.order.id },
+          data: { status: "CONFIRMED", confirmedAt: new Date() },
+        });
+        return true;
+      });
+      if (confirmed) {
+        this.creditSellerWallets(payment.order.id).catch(console.error);
+        this.sendPaymentConfirmationEmail(payment.order.id).catch(
+          console.error,
+        );
+      }
+      return { status: "SUCCESS", orderNumber: payment.order.orderNumber };
+    }
+
+    if (momoStatus.status === "FAILED") {
+      await failPaymentAndReleaseStock(payment.id, payment.order.id, {
+        failureReason: momoStatus.reason?.message || "Payment failed",
+      });
+      return { status: "FAILED", orderNumber: payment.order.orderNumber };
+    }
+
     return { status: payment.status, orderNumber: payment.order.orderNumber };
   }
 
@@ -349,21 +390,10 @@ export class PaymentService {
         cardLast4: paystackResponse.data.authorization?.last4,
       };
     } else if (paystackResponse.data.status === "failed") {
-      await prisma.$transaction([
-        prisma.payment.update({
-          where: { id: payment.id },
-          data: {
-            status: "FAILED",
-            failedAt: new Date(),
-            failureReason: paystackResponse.data.gateway_response,
-            gatewayResponse: paystackResponse.data as any,
-          },
-        }),
-        prisma.order.update({
-          where: { id: payment.order.id },
-          data: { status: "FAILED" },
-        }),
-      ]);
+      await failPaymentAndReleaseStock(payment.id, payment.order.id, {
+        failureReason: paystackResponse.data.gateway_response,
+        gatewayResponse: paystackResponse.data as any,
+      });
       return {
         status: "FAILED",
         message: paystackResponse.data.gateway_response,
@@ -417,22 +447,11 @@ export class PaymentService {
       const payment = await prisma.payment.findFirst({
         where: { gatewayReference: reference },
       });
-      if (!payment || payment.status === "FAILED") return;
-      await prisma.$transaction([
-        prisma.payment.update({
-          where: { id: payment.id },
-          data: {
-            status: "FAILED",
-            failedAt: new Date(),
-            failureReason: event.data.gateway_response || "Payment failed",
-            gatewayResponse: event.data,
-          },
-        }),
-        prisma.order.update({
-          where: { id: payment.orderId },
-          data: { status: "FAILED" },
-        }),
-      ]);
+      if (!payment || payment.status === "FAILED" || payment.status === "SUCCESS") return;
+      await failPaymentAndReleaseStock(payment.id, payment.orderId, {
+        failureReason: event.data.gateway_response || "Payment failed",
+        gatewayResponse: event.data,
+      });
     } else if (event.event === "transfer.success") {
       const { reference, transfer_code } = event.data;
       const payout = await prisma.payout.findFirst({

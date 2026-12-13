@@ -113,7 +113,10 @@ export const deleteUploadedFile = (filename: string): Promise<void> => {
 
 // ==================== SELLER DOCUMENT UPLOAD ====================
 
-const sellerDocsDir = path.join(uploadsDir, 'seller-docs');
+// Identity documents (Ghana Card, business registration) are personal data.
+// They live OUTSIDE the publicly served /uploads folder and are only readable
+// through the super-admin route GET /api/admin/seller-docs/:filename.
+const sellerDocsDir = path.join(process.cwd(), 'private', 'seller-docs');
 if (!fs.existsSync(sellerDocsDir)) {
   fs.mkdirSync(sellerDocsDir, { recursive: true });
 }
@@ -149,7 +152,7 @@ export const uploadSellerDocuments = multer({
   fileFilter: documentFilter,
   limits: {
     fileSize: 5 * 1024 * 1024, // 5MB per file
-    files: 2, // Max 2 files (Ghana Card + optional business reg)
+    files: 3, // Ghana Card front + back + optional business registration
   },
 }).fields([
   { name: 'ghanaCardImage', maxCount: 1 },
@@ -157,9 +160,19 @@ export const uploadSellerDocuments = multer({
   { name: 'businessRegImage', maxCount: 1 },
 ]);
 
-// Get public URL for a seller document
+// URL of a seller document. It is only served to a signed-in super admin.
 export const getSellerDocUrl = (filename: string, baseUrl: string): string => {
-  return `${baseUrl}/uploads/seller-docs/${filename}`;
+  return `${baseUrl}/api/admin/seller-docs/${filename}`;
+};
+
+// Names we generate: <uuid>.<ext>. Anything else is rejected (no path traversal).
+const SELLER_DOC_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpe?g|png|pdf)$/i;
+
+/** Absolute path of a stored seller document, or null if the name is not one of ours. */
+export const resolveSellerDocPath = (filename: string): string | null => {
+  if (!SELLER_DOC_NAME.test(filename)) return null;
+  const filepath = path.join(sellerDocsDir, filename);
+  return fs.existsSync(filepath) ? filepath : null;
 };
 
 // Helper to delete a seller document

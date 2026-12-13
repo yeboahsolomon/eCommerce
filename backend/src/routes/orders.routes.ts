@@ -5,6 +5,7 @@ import { authenticate, optionalAuth } from '../middleware/auth.middleware.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { createOrderSchema, CreateOrderInput } from '../utils/validators.js';
 import { orderService } from '../services/order.service.js';
+import { closeUnpaidOrder } from '../services/order-stock.service.js';
 
 const router = Router();
 
@@ -263,51 +264,11 @@ router.post(
         throw new ApiError(400, 'Order cannot be cancelled at this stage');
       }
 
-      // ACID Transaction to restore stock and cancel
-      await prisma.$transaction(async (tx) => {
-        // 1. Update Order Status
-        await tx.order.update({
-          where: { id },
-          data: { status: 'CANCELLED' }
-        });
-
-        // 2. Update Seller Orders
-        await tx.sellerOrder.updateMany({
-          where: { orderId: id },
-          data: { status: 'CANCELLED' }
-        });
-
-        // 3. Restore Stock
-        const orderItems = await tx.orderItem.findMany({
-          where: { orderId: id },
-          include: { product: true } // Need to check if inventory tracking is on
-        });
-
-        for (const item of orderItems) {
-           // We need to fetch product to check trackInventory? 
-           // Yes, item.product has it if included.
-           // Schema says product relation exists.
-           if (item.product && item.product.trackInventory) {
-             await tx.product.update({
-               where: { id: item.productId },
-               data: { stockQuantity: { increment: item.quantity } }
-             });
-
-             await tx.inventoryLog.create({
-                data: {
-                  productId: item.productId,
-                  action: 'RETURN', 
-                  quantityChange: item.quantity,
-                  previousQuantity: item.product.stockQuantity,
-                  newQuantity: item.product.stockQuantity + item.quantity,
-                  orderId: id,
-                  userId,
-                  notes: 'Order Cancelled'
-                }
-             });
-           }
-        }
-      });
+      // Guarded transition + stock release (variant-aware, runs only once)
+      const cancelled = await closeUnpaidOrder(id, 'CANCELLED', 'Order cancelled', { userId });
+      if (!cancelled) {
+        throw new ApiError(400, 'Order cannot be cancelled at this stage');
+      }
 
       res.json({
         success: true,

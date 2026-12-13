@@ -1,5 +1,4 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import prisma from '../config/database.js';
 import { validate } from '../middleware/validate.middleware.js';
 import { authenticate, optionalAuth } from '../middleware/auth.middleware.js';
 import { ApiError } from '../middleware/error.middleware.js';
@@ -57,10 +56,7 @@ router.post(
         throw new ApiError(400, 'Session ID required for guest cart');
       }
 
-      // Check product validity (Optional here, Service also checks, but good for Validation)
-      const product = await prisma.product.findUnique({ where: { id: productId } });
-      if (!product || !product.isActive) throw new ApiError(404, 'Product not found');
-
+      // The service checks that the product is active and in stock
       // Add to cart via Service
       const cart = await cartService.addItem(userId, sessionId, { productId, variantId, quantity });
 
@@ -173,23 +169,19 @@ router.post(
                 return res.json({ success: true, message: 'Nothing to merge', data: { cart } });
             }
 
-            // Merge each guest item into the DB cart
-            for (const item of items) {
-                if (item.productId && item.quantity > 0) {
-                    try {
-                        await cartService.addItem(req.user!.id, '', { productId: item.productId, quantity: item.quantity });
-                    } catch (e) {
-                        // Skip invalid products silently
-                        console.warn(`Merge: skipped product ${item.productId}`, e);
-                    }
-                }
-            }
+            // Merge each valid guest item into the DB cart (stock-limited)
+            const validItems = items
+                .filter((item: any) => typeof item?.productId === 'string' && Number.isInteger(item.quantity) && item.quantity > 0)
+                .map((item: any) => ({ productId: item.productId, variantId: typeof item.variantId === 'string' ? item.variantId : undefined, quantity: Math.min(item.quantity, 999) }));
+            const notAdded = await cartService.mergeGuestItems(req.user!.id, validItems);
 
             const cart = await cartService.getCart(req.user!.id, '');
             res.json({
                 success: true,
-                message: 'Carts merged',
-                data: { cart }
+                message: notAdded.length
+                    ? `Carts merged. ${notAdded.length} item(s) are no longer available and were not added.`
+                    : 'Carts merged',
+                data: { cart, notAdded }
             });
         } catch (error) {
             next(error);

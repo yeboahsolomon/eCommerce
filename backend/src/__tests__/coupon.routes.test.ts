@@ -10,8 +10,9 @@ import request from 'supertest';
 import {
   mockPrisma,
   testUser,
-  testAdmin,
+  testSuperAdmin,
   getAuthCookie,
+  getAdminCookie,
   resetAllMocks,
 } from './test-helpers.js';
 
@@ -62,7 +63,8 @@ describe('Coupon Routes', () => {
   beforeEach(() => {
     resetAllMocks();
     app = createApp();
-    mockPrisma.user.findUnique.mockResolvedValue(testAdmin);
+    // requireSuperAdmin looks the admin up by the id in the admin_token
+    mockPrisma.superAdmin.findUnique.mockResolvedValue(testSuperAdmin);
   });
 
   // ===== LIST COUPONS =====
@@ -74,7 +76,7 @@ describe('Coupon Routes', () => {
 
       const res = await request(app)
         .get('/api/admin/coupons')
-        .set('Cookie', getAuthCookie(testAdmin));
+        .set('Cookie', getAdminCookie());
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
@@ -89,7 +91,7 @@ describe('Coupon Routes', () => {
 
       const res = await request(app)
         .get('/api/admin/coupons?search=SAVE')
-        .set('Cookie', getAuthCookie(testAdmin));
+        .set('Cookie', getAdminCookie());
 
       expect(res.status).toBe(200);
       expect(mockPrisma.coupon.findMany).toHaveBeenCalledWith(
@@ -107,7 +109,7 @@ describe('Coupon Routes', () => {
 
       const res = await request(app)
         .get('/api/admin/coupons?status=active')
-        .set('Cookie', getAuthCookie(testAdmin));
+        .set('Cookie', getAdminCookie());
 
       expect(res.status).toBe(200);
       expect(mockPrisma.coupon.findMany).toHaveBeenCalledWith(
@@ -119,14 +121,25 @@ describe('Coupon Routes', () => {
       );
     });
 
-    it('should deny access to non-admin users', async () => {
+    it('should deny access to storefront users (they have no admin session)', async () => {
       mockPrisma.user.findUnique.mockResolvedValue(testUser);
 
       const res = await request(app)
         .get('/api/admin/coupons')
         .set('Cookie', getAuthCookie(testUser));
 
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(401);
+      expect(mockPrisma.coupon.findMany).not.toHaveBeenCalled();
+    });
+
+    it('should deny a deactivated admin', async () => {
+      mockPrisma.superAdmin.findUnique.mockResolvedValue({ ...testSuperAdmin, isActive: false });
+
+      const res = await request(app)
+        .get('/api/admin/coupons')
+        .set('Cookie', getAdminCookie());
+
+      expect(res.status).toBe(401);
     });
 
     it('should require authentication', async () => {
@@ -144,7 +157,7 @@ describe('Coupon Routes', () => {
 
       const res = await request(app)
         .post('/api/admin/coupons')
-        .set('Cookie', getAuthCookie(testAdmin))
+        .set('Cookie', getAdminCookie())
         .send({
           code: 'SAVE20',
           discountType: 'percentage',
@@ -166,7 +179,7 @@ describe('Coupon Routes', () => {
 
       const res = await request(app)
         .post('/api/admin/coupons')
-        .set('Cookie', getAuthCookie(testAdmin))
+        .set('Cookie', getAdminCookie())
         .send({
           code: 'SAVE20',
           discountType: 'percentage',
@@ -179,7 +192,7 @@ describe('Coupon Routes', () => {
     it('should return validation error for missing fields', async () => {
       const res = await request(app)
         .post('/api/admin/coupons')
-        .set('Cookie', getAuthCookie(testAdmin))
+        .set('Cookie', getAdminCookie())
         .send({ code: 'X' }); // too short + missing required fields
 
       expect(res.status).toBe(400);
@@ -195,7 +208,7 @@ describe('Coupon Routes', () => {
 
       const res = await request(app)
         .post('/api/admin/coupons')
-        .set('Cookie', getAuthCookie(testAdmin))
+        .set('Cookie', getAdminCookie())
         .send({
           code: '  summer  ',
           discountType: 'fixed',
@@ -226,7 +239,7 @@ describe('Coupon Routes', () => {
 
       const res = await request(app)
         .put(`/api/admin/coupons/${testCoupon.id}`)
-        .set('Cookie', getAuthCookie(testAdmin))
+        .set('Cookie', getAdminCookie())
         .send({ discountValue: 30 });
 
       expect(res.status).toBe(200);
@@ -239,7 +252,7 @@ describe('Coupon Routes', () => {
 
       const res = await request(app)
         .put('/api/admin/coupons/nonexistent')
-        .set('Cookie', getAuthCookie(testAdmin))
+        .set('Cookie', getAdminCookie())
         .send({ discountValue: 30 });
 
       expect(res.status).toBe(404);
@@ -253,7 +266,7 @@ describe('Coupon Routes', () => {
 
       const res = await request(app)
         .put(`/api/admin/coupons/${testCoupon.id}`)
-        .set('Cookie', getAuthCookie(testAdmin))
+        .set('Cookie', getAdminCookie())
         .send({ code: 'NEWCODE' });
 
       expect(res.status).toBe(409);
@@ -272,7 +285,7 @@ describe('Coupon Routes', () => {
 
       const res = await request(app)
         .delete(`/api/admin/coupons/${testCoupon.id}`)
-        .set('Cookie', getAuthCookie(testAdmin));
+        .set('Cookie', getAdminCookie());
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
@@ -290,7 +303,7 @@ describe('Coupon Routes', () => {
 
       const res = await request(app)
         .delete('/api/admin/coupons/nonexistent')
-        .set('Cookie', getAuthCookie(testAdmin));
+        .set('Cookie', getAdminCookie());
 
       expect(res.status).toBe(404);
     });

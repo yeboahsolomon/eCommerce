@@ -54,6 +54,8 @@ const envSchema = z.object({
   MOMO_SUBSCRIPTION_KEY: z.string().optional(),
   MOMO_API_USER: z.string().optional(),
   MOMO_API_KEY: z.string().optional(),
+  // Public URL MTN calls when a payment settles, e.g. https://api.example.com/api/payments/momo/webhook
+  MOMO_CALLBACK_URL: z.string().url().optional(),
 
   // Redis
   REDIS_URL: z.string().default('redis://localhost:6379'),
@@ -112,6 +114,7 @@ export const config = {
     subscriptionKey: env.MOMO_SUBSCRIPTION_KEY,
     apiUser: env.MOMO_API_USER,
     apiKey: env.MOMO_API_KEY,
+    callbackUrl: env.MOMO_CALLBACK_URL,
   },
 
   redisUrl: env.REDIS_URL,

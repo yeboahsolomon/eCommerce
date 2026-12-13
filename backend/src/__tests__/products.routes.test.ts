@@ -74,18 +74,19 @@ describe('Product Routes', () => {
       description: 'A great product',
       priceInPesewas: 10000,
       stockQuantity: 50,
-      categoryId: 'cattest1',
+      categoryId: 'cltest00000000category1',
     };
 
     it('should allow seller to create a product with their sellerId', async () => {
       // Mock category existence check
-      mockPrisma.category.findUnique.mockResolvedValue({ id: 'cattest1' });
+      mockPrisma.category.findUnique.mockResolvedValue({ id: 'cltest00000000category1' });
+      mockPrisma.product.findUnique.mockResolvedValue(null); // slug is free
       
       const createdProduct = {
         id: 'newprod1',
         ...validProductPayload,
         slug: 'test-product',
-        sellerId: testSeller.id,
+        sellerId: testSeller.sellerProfile.id,
         isActive: false, // Wait for admin approval
       };
       
@@ -101,11 +102,11 @@ describe('Product Routes', () => {
 
       expect(res.status).toBe(201);
       expect(res.body.success).toBe(true);
-      expect(res.body.data.sellerId).toBe(testSeller.id);
-      
-      // Verify create was called with correct seller ID
+      expect(res.body.data.product.sellerId).toBe(testSeller.sellerProfile.id);
+
+      // Products belong to the seller's profile, whatever the request body says
       const createCall = mockPrisma.product.create.mock.calls[0][0];
-      expect(createCall.data.sellerId).toBe(testSeller.id);
+      expect(createCall.data.sellerId).toBe(testSeller.sellerProfile.id);
     });
 
     it('should return 403 for non-seller buyers', async () => {
@@ -120,10 +121,11 @@ describe('Product Routes', () => {
 
   describe('PUT /api/products/:id/images', () => {
     it('should allow seller to update their own product images', async () => {
-      // Product belongs to seller
-      mockPrisma.product.findUnique.mockResolvedValue({
+      // 1st lookup: ownership check; 2nd: the updated product returned to the client
+      mockPrisma.product.findUnique.mockResolvedValueOnce({
         id: 'prod1',
-        sellerId: testSeller.id,
+        slug: 'prod-1',
+        sellerId: testSeller.sellerProfile.id,
       });
 
       mockPrisma.$transaction.mockImplementation(async (callback: Function) => {
@@ -132,7 +134,7 @@ describe('Product Routes', () => {
 
       mockPrisma.productImage.deleteMany.mockResolvedValue({ count: 1 });
       mockPrisma.productImage.createMany.mockResolvedValue({ count: 2 });
-      mockPrisma.product.findUnique.mockResolvedValue({
+      mockPrisma.product.findUnique.mockResolvedValueOnce({
         id: 'prod1',
         images: [
           { url: '/new/img1.jpg', isPrimary: true },
@@ -168,6 +170,41 @@ describe('Product Routes', () => {
         .send({ images: [] });
 
       expect(res.status).toBe(403);
+    });
+  });
+
+  describe('Seller-controlled fields', () => {
+    it('should ignore isFeatured when a seller creates a product', async () => {
+      mockPrisma.product.findUnique.mockResolvedValue(null);
+      mockPrisma.product.create.mockResolvedValue({ id: 'p1', priceInPesewas: 10000, sellerId: testSeller.sellerProfile.id });
+
+      const res = await request(app)
+        .post('/api/products')
+        .set('Cookie', getAuthCookie(testSeller))
+        .send({ name: 'Featured?', priceInPesewas: 10000, categoryId: 'cltest00000000category1', isFeatured: true });
+
+      expect(res.status).toBe(201);
+      expect(mockPrisma.product.create.mock.calls[0][0].data.isFeatured).toBeUndefined();
+    });
+
+    it('should not let a seller move a product to another store or feature it', async () => {
+      mockPrisma.product.findUnique.mockResolvedValue({
+        id: 'prod1',
+        name: 'Mine',
+        sellerId: testSeller.sellerProfile.id,
+        stockQuantity: 5,
+      });
+      mockPrisma.product.update.mockResolvedValue({ id: 'prod1', priceInPesewas: 10000 });
+
+      const res = await request(app)
+        .put('/api/products/prod1')
+        .set('Cookie', getAuthCookie(testSeller))
+        .send({ sellerId: 'clother000000sellerprof1', isFeatured: true, stockQuantity: 5 });
+
+      expect(res.status).toBe(200);
+      const data = mockPrisma.product.update.mock.calls[0][0].data;
+      expect(data.sellerId).toBeUndefined();
+      expect(data.isFeatured).toBeUndefined();
     });
   });
 });

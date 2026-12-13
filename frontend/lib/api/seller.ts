@@ -3,8 +3,11 @@ import type { Order, Product, Pagination, ProductQueryParams } from '../../types
 
 export const sellerApi = {
   // Application
-  async createSellerApplication(data: any) {
-    return request<{ success: boolean; message: string; data?: { application: any } }>('POST', '/seller/apply', data);
+  /** Multipart: text fields plus ghanaCardImage, ghanaCardBackImage and optional businessRegImage files. */
+  async createSellerApplication(data: FormData) {
+    return request<{ application: any }>('POST', '/seller/apply', data, {
+      headers: { 'Content-Type': undefined },
+    });
   },
 
   async getMySellerApplication() {

@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import prisma from '../config/database.js';
 import { emailService } from '../services/email.service.js';
+import { failPaymentAndReleaseStock } from '../services/order-stock.service.js';
 import { config } from '../config/env.js';
 
 const router = Router();
@@ -261,25 +262,21 @@ async function handleChargeFailed(data: any): Promise<void> {
   const orderId = data.metadata?.orderId;
   if (!orderId) return;
 
-  await prisma.payment
-    .updateMany({
-      where: { orderId },
-      data: {
-        status: 'FAILED',
-        failureReason: data.gateway_response || 'Payment declined',
-        failedAt: new Date(),
-      },
-    })
-    .catch((e) => console.error('Failed to update payment status:', e));
+  const payment = await prisma.payment.findUnique({ where: { orderId } });
+  if (!payment) return;
+  // A late failure event must never undo a payment that already succeeded.
+  if (payment.status === 'SUCCESS' || payment.status === 'FAILED') return;
 
-  await prisma.order
-    .update({
-      where: { id: orderId },
-      data: { status: 'FAILED' },
-    })
-    .catch((e) => console.error('Failed to update order status:', e));
-
-  console.log(`⚠️ Payment failed for order ${orderId}`);
+  try {
+    const released = await failPaymentAndReleaseStock(payment.id, orderId, {
+      failureReason: data.gateway_response || 'Payment declined',
+    });
+    console.log(
+      `⚠️ Payment failed for order ${orderId}${released ? ' (stock released)' : ''}`,
+    );
+  } catch (e) {
+    console.error('Failed to record failed payment:', e);
+  }
 }
 
 /**

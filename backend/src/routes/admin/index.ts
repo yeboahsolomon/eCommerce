@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { requireSuperAdmin } from '../../middleware/admin-auth.middleware.js';
 import { adminLoginLimiter, adminGeneralLimiter } from '../../middleware/adminRateLimit.js';
+import { resolveSellerDocPath } from '../../middleware/multer.middleware.js';
 
 // ─────────────────────────────────────────────────────────────
 // Sub-router imports
@@ -67,6 +68,19 @@ adminRouter.use('/auth', requireSuperAdmin, adminAuthRoutes);
 // ─────────────────────────────────────────────────────────────
 
 adminRouter.use(requireSuperAdmin);
+
+// Seller identity documents (Ghana Card, business registration).
+// Private files: never cached, never sniffed, only for a signed-in super admin.
+adminRouter.get('/seller-docs/:filename', (req: Request, res: Response) => {
+  const filepath = resolveSellerDocPath(req.params.filename);
+  if (!filepath) {
+    res.status(404).json({ success: false, message: 'Document not found' });
+    return;
+  }
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.sendFile(filepath);
+});
 
 // Dashboard & Analytics
 adminRouter.use('/', adminCoreRoutes);

@@ -94,9 +94,12 @@ router.post(
 
       // Handle uploaded files or URLs from body
       const files = req.files as { [fieldname: string]: Express.Multer.File[] } | undefined;
-      let ghanaCardImageUrl: string | undefined = req.body.ghanaCardImageUrl;
-      let ghanaCardBackImageUrl: string | undefined = req.body.ghanaCardBackImageUrl;
-      let businessRegImageUrl: string | undefined = req.body.businessRegImageUrl;
+      // Documents are accepted only as uploaded files (stored privately).
+      // URLs in the body are ignored, so an applicant can't point the admin's
+      // browser at an arbitrary address or a public copy of the card.
+      let ghanaCardImageUrl: string | undefined;
+      let ghanaCardBackImageUrl: string | undefined;
+      let businessRegImageUrl: string | undefined;
 
       if (files?.ghanaCardImage?.[0]) {
         ghanaCardImageUrl = getSellerDocUrl(files.ghanaCardImage[0].filename, config.uploadsBaseUrl);
@@ -115,6 +118,10 @@ router.post(
         ghanaCardImageUrl ||= resubmission.ghanaCardImageUrl ?? undefined;
         ghanaCardBackImageUrl ||= resubmission.ghanaCardBackImageUrl ?? undefined;
         businessRegImageUrl ||= resubmission.businessRegImageUrl ?? undefined;
+      }
+
+      if (!ghanaCardImageUrl || !ghanaCardBackImageUrl) {
+        throw new ApiError(400, 'Please upload the front and back of your Ghana Card.');
       }
 
       // Business type validation: require business registration for BUSINESS type

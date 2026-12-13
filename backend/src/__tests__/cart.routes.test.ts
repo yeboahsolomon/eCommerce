@@ -1,6 +1,6 @@
 /**
- * Cart Service Tests
- * Tests: Out-of-stock rejection, recalculations, guest cart merge
+ * Cart Route Tests (signed-in carts, stored in the database)
+ * Tests: stock enforcement on add/update, totals, merging the browser's guest cart
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -11,7 +11,6 @@ import {
   mockPrisma,
   testUser,
   testProduct,
-  testCart,
   getAuthCookie,
   resetAllMocks,
 } from './test-helpers.js';
@@ -32,174 +31,196 @@ function createApp() {
   const app = express();
   app.use(express.json());
   app.use(cookieParser());
-  
-  // Fake user middleware to simulate authenticated state if cookie is present
-  app.use((req, res, next) => {
-    if (req.cookies?.accessToken) {
-      if (req.cookies.accessToken.includes('buyer')) {
-        (req as any).user = testUser;
-      }
-    }
-    next();
-  });
-  
-  mockPrisma.user.findUnique.mockImplementation(async (args: any) => {
-    if (args.where.id === testUser.id) return testUser;
-    return null;
-  });
-
   app.use('/api/cart', cartRoutes);
   app.use(notFoundHandler);
   app.use(errorHandler);
   return app;
 }
 
+const CART_ID = 'cltest00000000000cart001';
+const emptyCart = { id: CART_ID, userId: testUser.id, items: [] };
+
+/** Products keyed by id; product.findUnique answers from this table. */
+function useProducts(...products: any[]) {
+  mockPrisma.product.findUnique.mockImplementation(async (args: any) => {
+    const found = products.find((p) => p.id === args.where.id);
+    return found ? { variants: [], ...found } : null;
+  });
+}
+
 // ==================== TESTS ====================
 
 describe('Cart Routes', () => {
   let app: express.Express;
+  let cookie: string;
 
   beforeEach(() => {
     resetAllMocks();
+    // Auth middleware looks the user up by id
+    mockPrisma.user.findUnique.mockImplementation(async (args: any) =>
+      args.where.id === testUser.id ? testUser : null,
+    );
+    mockPrisma.cart.findUnique.mockResolvedValue(emptyCart);
+    mockPrisma.cart.update.mockResolvedValue(emptyCart);
+    mockPrisma.cartItem.findFirst.mockResolvedValue(null);
+    mockPrisma.cartItem.create.mockResolvedValue({});
+    mockPrisma.cartItem.update.mockResolvedValue({});
+    cookie = getAuthCookie(testUser);
     app = createApp();
   });
 
   describe('POST /api/cart/items', () => {
     it('should reject adding an out-of-stock item', async () => {
-      // Setup: cart exists, product is out of stock (quantity=0)
-      mockPrisma.cart.findFirst.mockResolvedValue(testCart); // user has a cart
-      mockPrisma.product.findUnique.mockResolvedValue({
-        ...testProduct,
-        stockQuantity: 0,
-        trackInventory: true,
-      });
+      useProducts({ ...testProduct, stockQuantity: 0 });
 
       const res = await request(app)
         .post('/api/cart/items')
-        .set('Cookie', getAuthCookie(testUser))
+        .set('Cookie', cookie)
         .send({ productId: testProduct.id, quantity: 1 });
 
       expect(res.status).toBe(400);
       expect(res.body.message).toContain('out of stock');
+      expect(mockPrisma.cartItem.create).not.toHaveBeenCalled();
     });
 
-    it('should reject adding an item if requested quantity exceeds stock', async () => {
-      mockPrisma.cart.findFirst.mockResolvedValue(testCart); // user has a cart
-      mockPrisma.product.findUnique.mockResolvedValue({
-        ...testProduct,
-        stockQuantity: 5,
-        trackInventory: true,
-      });
+    it('should reject adding more than is in stock, counting what is already in the cart', async () => {
+      useProducts({ ...testProduct, stockQuantity: 5 });
+      mockPrisma.cartItem.findFirst.mockResolvedValue({ id: 'item1', cartId: CART_ID, productId: testProduct.id, variantId: null, quantity: 3 });
 
       const res = await request(app)
         .post('/api/cart/items')
-        .set('Cookie', getAuthCookie(testUser))
-        .send({ productId: testProduct.id, quantity: 10 }); // Wants 10, only 5 available
+        .set('Cookie', cookie)
+        .send({ productId: testProduct.id, quantity: 3 }); // 3 + 3 > 5
 
       expect(res.status).toBe(400);
       expect(res.body.message).toContain('Insufficient stock');
+      expect(res.body.message).toContain('5');
+      expect(mockPrisma.cartItem.update).not.toHaveBeenCalled();
     });
 
-    it('should recalculate totals when an item is added successfully', async () => {
-      mockPrisma.cart.findFirst.mockResolvedValue(testCart); 
-      mockPrisma.product.findUnique.mockResolvedValue(testProduct);
-      
-      // Simulate that cart has 1 item already, adding a new item creates it.
-      mockPrisma.cartItem.findFirst.mockResolvedValue(null); // Not in cart yet
-      mockPrisma.cartItem.create.mockResolvedValue({});
-      
-      // We expect the final output to fetch the cart with nested items to calculate the total
-      mockPrisma.cart.findUnique.mockResolvedValue({
-        ...testCart,
-        items: [
-          ...testCart.items,
-          {
-            id: 'newitem1',
-            quantity: 2,
-            priceAtAddInPesewas: testProduct.priceInPesewas,
-            product: testProduct
-          }
-        ]
-      });
+    it('should return 404 for an inactive product', async () => {
+      useProducts({ ...testProduct, isActive: false });
 
       const res = await request(app)
         .post('/api/cart/items')
-        .set('Cookie', getAuthCookie(testUser))
+        .set('Cookie', cookie)
+        .send({ productId: testProduct.id, quantity: 1 });
+
+      expect(res.status).toBe(404);
+    });
+
+    it('should ignore stock when the product allows backorders', async () => {
+      useProducts({ ...testProduct, stockQuantity: 0, allowBackorder: true });
+
+      const res = await request(app)
+        .post('/api/cart/items')
+        .set('Cookie', cookie)
         .send({ productId: testProduct.id, quantity: 2 });
 
-      expect(res.status).toBe(200);
+      expect(res.status).toBe(201);
+      expect(mockPrisma.cartItem.create).toHaveBeenCalled();
+    });
+
+    it('should add the item and return cart totals at current prices', async () => {
+      useProducts(testProduct);
+      const existingItem = { id: 'item1', productId: testProduct.id, quantity: 2, product: testProduct, variant: null };
+      const newItem = { id: 'item2', productId: 'clother0000000000product', quantity: 1, product: { priceInPesewas: 50000 }, variant: null };
+      mockPrisma.cart.findUnique
+        .mockResolvedValueOnce(emptyCart) // addItemToDb: find cart
+        .mockResolvedValueOnce({ ...emptyCart, items: [existingItem, newItem] }); // getDbCart
+
+      const res = await request(app)
+        .post('/api/cart/items')
+        .set('Cookie', cookie)
+        .send({ productId: testProduct.id, quantity: 2 });
+
+      expect(res.status).toBe(201);
       expect(res.body.success).toBe(true);
-      // The total should be 4 * product price (2 from testCart + 2 new)
-      const expectedTotal = (2 * testProduct.priceInPesewas) + (2 * testProduct.priceInPesewas);
-      expect(res.body.data.cart.totalInPesewas).toBe(expectedTotal);
+      expect(mockPrisma.cartItem.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ productId: testProduct.id, quantity: 2, priceAtAddInPesewas: testProduct.priceInPesewas }),
+      });
+      expect(res.body.data.cart.itemCount).toBe(3);
+      expect(res.body.data.cart.totalInPesewas).toBe(2 * testProduct.priceInPesewas + 50000);
+    });
+  });
+
+  describe('PUT /api/cart/items/:id', () => {
+    it('should reject a quantity above the available stock', async () => {
+      useProducts({ ...testProduct, stockQuantity: 2 });
+      mockPrisma.cartItem.findFirst.mockResolvedValue({ id: 'item1', cartId: CART_ID, productId: testProduct.id, variantId: null, quantity: 1 });
+
+      const res = await request(app)
+        .put('/api/cart/items/item1')
+        .set('Cookie', cookie)
+        .send({ quantity: 5 });
+
+      expect(res.status).toBe(400);
+      expect(res.body.message).toContain('Only 2 available');
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('should return 404 for an item that is not in the cart', async () => {
+      const res = await request(app)
+        .put('/api/cart/items/missing')
+        .set('Cookie', cookie)
+        .send({ quantity: 1 });
+
+      expect(res.status).toBe(404);
     });
   });
 
   describe('POST /api/cart/merge', () => {
-    it('should successfully merge a guest cart into a user cart', async () => {
-      // Mock guest cart with an item
-      const guestCart = {
-        id: 'guestcart-123',
-        items: [
-          {
-            id: 'gitem-1',
-            productId: 'some-prod',
-            quantity: 1,
-            priceAtAddInPesewas: 50000,
-            product: { priceInPesewas: 50000 }
-          }
-        ]
-      };
-      
-      // Mock existing user cart
-      const userCart = {
-        id: 'usercart-123',
-        items: [
-          {
-            id: 'uitem-1',
-            productId: 'other-prod',
-            quantity: 2,
-            priceAtAddInPesewas: 20000,
-            product: { priceInPesewas: 20000 }
-          }
-        ]
-      };
+    const otherProduct = { ...testProduct, id: 'clother0000000000product', stockQuantity: 2 };
 
-      // Ensure transaction works
-      mockPrisma.$transaction.mockImplementation(async (callback: Function) => callback(mockPrisma));
-      
-      mockPrisma.cart.findUnique
-        .mockResolvedValueOnce(guestCart) // 1. fetch guest cart
-        .mockResolvedValueOnce(userCart)  // 2. fetch user cart
-        .mockResolvedValue({              // 3. fetch final merged cart to return
-          id: 'usercart-123',
-          items: [...userCart.items, guestCart.items[0]]
-        });
-
-      mockPrisma.cartItem.upsert.mockResolvedValue({});
-      mockPrisma.cart.delete.mockResolvedValue({});
+    it('should merge guest items, adding only what is left in stock', async () => {
+      useProducts(testProduct, otherProduct);
 
       const res = await request(app)
         .post('/api/cart/merge')
-        .set('Cookie', getAuthCookie(testUser))
-        .send({ guestCartId: 'guestcart-123' });
+        .set('Cookie', cookie)
+        .send({
+          items: [
+            { productId: testProduct.id, quantity: 1 },
+            { productId: otherProduct.id, quantity: 5 }, // only 2 in stock
+          ],
+        });
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
-      // Ensure the items are now grouped
-      expect(res.body.data.cart.items.length).toBe(2);
-      expect(mockPrisma.cart.delete).toHaveBeenCalledWith({ where: { id: 'guestcart-123' }});
+      expect(res.body.data.notAdded).toEqual([]);
+      const created = mockPrisma.cartItem.create.mock.calls.map((c: any) => [c[0].data.productId, c[0].data.quantity]);
+      expect(created).toEqual([
+        [testProduct.id, 1],
+        [otherProduct.id, 2],
+      ]);
     });
-    
-    it('should return 404 if guest cart not found', async () => {
-      mockPrisma.cart.findUnique.mockResolvedValue(null);
+
+    it('should report items that are no longer available', async () => {
+      useProducts({ ...otherProduct, isActive: false });
 
       const res = await request(app)
         .post('/api/cart/merge')
-        .set('Cookie', getAuthCookie(testUser))
-        .send({ guestCartId: 'nonexistent-session' });
+        .set('Cookie', cookie)
+        .send({ items: [{ productId: otherProduct.id, quantity: 1 }] });
 
-      expect(res.status).toBe(404);
+      expect(res.status).toBe(200);
+      expect(res.body.data.notAdded).toEqual([otherProduct.id]);
+      expect(mockPrisma.cartItem.create).not.toHaveBeenCalled();
+    });
+
+    it('should return the current cart when there is nothing to merge', async () => {
+      const res = await request(app)
+        .post('/api/cart/merge')
+        .set('Cookie', cookie)
+        .send({ items: [] });
+
+      expect(res.status).toBe(200);
+      expect(res.body.message).toBe('Nothing to merge');
+    });
+
+    it('should require authentication', async () => {
+      const res = await request(app).post('/api/cart/merge').send({ items: [] });
+      expect(res.status).toBe(401);
     });
   });
 });

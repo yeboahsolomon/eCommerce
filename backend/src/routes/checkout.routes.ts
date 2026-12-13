@@ -82,6 +82,9 @@ router.post(
               subtotal: group.subtotal,
               shipping: result.feeInPesewas,
               shippingInCedis: result.feeInCedis,
+              // Seller-set flat fees vs. the distance/weight fee for the other items
+              flatFeeInPesewas: result.manualFeeInPesewas,
+              calculatedFeeInPesewas: result.calculatedFeeInPesewas,
               total: group.subtotal + result.feeInPesewas,
               zone: result.zone,
               zoneName: result.zoneName,

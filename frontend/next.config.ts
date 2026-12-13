@@ -13,6 +13,8 @@ const nextConfig = {
       { source: '/seller/products', destination: '/seller/dashboard/products', permanent: true },
       { source: '/seller/products/add', destination: '/seller/dashboard/products/new', permanent: true },
       { source: '/seller/products/:id/edit', destination: '/seller/dashboard/products/:id/edit', permanent: true },
+      // /shop/<seller-slug> is a store page; the bare /shop index has no page of its own
+      { source: '/shop', destination: '/products', permanent: false },
     ];
   },
   images: {

@@ -102,7 +102,9 @@ describe('Auth Routes', () => {
       expect(res.status).toBe(201);
       expect(res.body.success).toBe(true);
       expect(res.body.data.user.email).toBe(validPayload.email.toLowerCase());
-      expect(res.body.data.accessToken).toBeDefined();
+      // Tokens travel only in httpOnly cookies, never in the JSON body
+      expect(res.body.data.accessToken).toBeUndefined();
+      expect(String(res.headers['set-cookie'])).toContain('accessToken=');
 
       // Verify HttpOnly cookie was set
       const cookies = res.headers['set-cookie'];
@@ -150,7 +152,9 @@ describe('Auth Routes', () => {
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.data.user.email).toBe(testUser.email);
-      expect(res.body.data.accessToken).toBeDefined();
+      // Tokens travel only in httpOnly cookies, never in the JSON body
+      expect(res.body.data.accessToken).toBeUndefined();
+      expect(String(res.headers['set-cookie'])).toContain('accessToken=');
 
       const cookies = res.headers['set-cookie'];
       expect(cookies).toBeDefined();
@@ -347,7 +351,10 @@ describe('Auth Routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.message).toContain('changed successfully');
-      expect(res.body.data.accessToken).toBeDefined();
+      // New tokens are issued as httpOnly cookies after the password change
+      const cookies = String(res.headers['set-cookie']);
+      expect(cookies).toContain('accessToken=');
+      expect(cookies).toContain('refreshToken=');
     });
 
     it('should return 401 for incorrect current password', async () => {

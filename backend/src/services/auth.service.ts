@@ -378,7 +378,28 @@ export class AuthService {
       update.avatarUrl = avatarUrl;
     }
 
-    return this.getMeAfterUpdate(userId, update);
+    const previousAvatar = avatarUrl !== undefined
+      ? (await prisma.user.findUnique({ where: { id: userId }, select: { avatarUrl: true } }))?.avatarUrl
+      : null;
+
+    const me = await this.getMeAfterUpdate(userId, update);
+
+    // The old picture is no longer referenced: remove it from storage.
+    if (previousAvatar && previousAvatar !== avatarUrl) {
+      this.deleteOwnAvatar(userId, previousAvatar).catch((e) =>
+        console.warn('Could not delete old avatar:', e?.message || e),
+      );
+    }
+    return me;
+  }
+
+  /** Delete an avatar object, but only from this user's own avatars/<userId>/ folder in R2. */
+  private async deleteOwnAvatar(userId: string, url: string) {
+    const base = (config.r2.publicUrl || '').replace(/\/+$/, '');
+    if (!base || !url.startsWith(`${base}/avatars/${userId}/`)) return;
+    const key = url.slice(base.length + 1);
+    const { r2Service } = await import('./r2.service.js');
+    await r2Service.deleteFile(key);
   }
 
   private async getMeAfterUpdate(userId: string, update: Record<string, unknown>) {

@@ -23,7 +23,7 @@ export const cartApi = {
   },
 
   async mergeCart(localCart: { items: { productId: string; quantity: number; variantId?: string; }[] }) {
-    return request<{ cart: Cart }>('POST', '/cart/merge', { items: localCart.items });
+    return request<{ cart: Cart; notAdded?: string[] }>('POST', '/cart/merge', { items: localCart.items });
   },
 };
 
