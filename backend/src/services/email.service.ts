@@ -176,7 +176,9 @@ class EmailService {
   private isDev: boolean;
 
   constructor() {
-    this.isDev = config.nodeEnv === 'development' || !config.smtpUser;
+    // Tests never talk to a real mail server; development logs to the console instead
+    const isTestRun = config.nodeEnv === 'test' || process.env.VITEST === 'true';
+    this.isDev = isTestRun || config.nodeEnv === 'development' || !config.smtpUser;
 
     if (!this.isDev) {
       this.transporter = nodemailer.createTransport({

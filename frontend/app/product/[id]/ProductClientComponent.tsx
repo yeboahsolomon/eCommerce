@@ -15,6 +15,11 @@ import ImageZoom from "@/components/product/ImageZoom";
 import { cn } from "@/lib/utils";
 
 import { SITE } from "@/lib/site";
+
+/** Cheapest automatic delivery fee (same town, zone 1 in the backend's delivery.service). */
+const MIN_DELIVERY_FEE_PESEWAS = 800;
+/** Largest quantity offered in the picker. */
+const MAX_PICK_QUANTITY = 10;
 export default function ProductClient({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { addItem, cart, updateQuantity } = useCart();
@@ -27,6 +32,7 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
   const isWishlisted = product ? isInWishlist(product.id) : false;
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
   const [isSellerModalOpen, setIsSellerModalOpen] = useState(false);
+  const [pickQuantity, setPickQuantity] = useState(1);
 
   // Set default variant
   useEffect(() => {
@@ -93,8 +99,9 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
       toast.error("Please select an option");
       return;
     }
-    addItem(product.id, 1, product, selectedVariantId || undefined);
-  }, [addItem, product, selectedVariantId]);
+    addItem(product.id, pickQuantity, product, selectedVariantId || undefined);
+    setPickQuantity(1);
+  }, [addItem, product, selectedVariantId, pickQuantity]);
 
   const handleUpdateQuantity = useCallback((newQty: number) => {
     if (!product || !cartItem) return;
@@ -181,31 +188,58 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
       );
     }
 
+    // Before adding: choose how many (capped by stock when the seller tracks it)
+    const stockCap = product.trackInventory === false || product.allowBackorder
+      ? MAX_PICK_QUANTITY
+      : Math.max(1, Math.min(MAX_PICK_QUANTITY, selectedVariant?.stockQuantity ?? product.stockQuantity ?? MAX_PICK_QUANTITY));
     return (
+      <div className={`flex gap-3 ${className}`}>
+        {product.isActive && currentStock && (
+          <div className="flex items-center bg-white border-2 border-slate-200 rounded-xl h-14 shrink-0" aria-label="Quantity">
+            <button
+              onClick={() => setPickQuantity((q) => Math.max(1, q - 1))}
+              disabled={pickQuantity <= 1}
+              aria-label="Decrease quantity"
+              className="h-full px-3.5 text-slate-600 hover:bg-slate-50 rounded-l-xl disabled:opacity-40"
+            >
+              <Minus className="h-4 w-4" />
+            </button>
+            <span className="w-8 text-center font-bold text-slate-900" aria-live="polite">{pickQuantity}</span>
+            <button
+              onClick={() => setPickQuantity((q) => Math.min(stockCap, q + 1))}
+              disabled={pickQuantity >= stockCap}
+              aria-label="Increase quantity"
+              className="h-full px-3.5 text-slate-600 hover:bg-slate-50 rounded-r-xl disabled:opacity-40"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       <button 
         onClick={handleAddToCart}
         disabled={!product.isActive || !currentStock}
-        className={`bg-blue-600 text-white h-14 rounded-xl font-bold hover:bg-blue-700 transition shadow-lg shadow-blue-200 flex items-center justify-center gap-2 active:scale-[0.98] text-lg disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
+        className="flex-1 bg-blue-600 text-white h-14 rounded-xl font-bold hover:bg-blue-700 transition shadow-lg shadow-blue-200 flex items-center justify-center gap-2 active:scale-[0.98] text-lg disabled:opacity-50 disabled:cursor-not-allowed"
       >
         <ShoppingCart className="h-5 w-5" />
         {!product.isActive ? "Not Available" : currentStock ? "Add to Cart" : "Out of Stock"}
       </button>
+      </div>
     );
   };
 
   return (
     <div className="min-h-screen pb-24 md:pb-12">
       {/* Breadcrumb */}
-      <div className="max-w-7xl mx-auto px-4 py-4 flex flex-wrap items-center text-sm text-slate-500 gap-2">
+      <div className="max-w-store mx-auto px-4 py-4 flex flex-wrap items-center text-sm text-slate-500 gap-2">
         <Link href="/" className="hover:text-blue-600 transition-colors">Home</Link>
         <ChevronRight className="h-4 w-4 text-slate-400 flex-shrink-0" />
-        <Link href="/products" className="hover:text-blue-600 transition-colors">{product.category?.name || "Products"}</Link>
+        <Link href={product.category?.slug ? `/category/${product.category.slug}` : "/products"} className="hover:text-blue-600 transition-colors">{product.category?.name || "Products"}</Link>
         <ChevronRight className="h-4 w-4 text-slate-400 flex-shrink-0" />
         <span className="text-slate-900 font-medium truncate max-w-[200px] sm:max-w-md">{product.name}</span>
       </div>
 
       {!product.isActive && (
-        <div className="max-w-7xl mx-auto px-4 mb-6">
+        <div className="max-w-store mx-auto px-4 mb-6">
           <div className="bg-yellow-50 border border-yellow-200 text-yellow-800 px-4 py-3 rounded-lg flex items-center gap-2">
             <ShieldCheck className="h-5 w-5" />
             <span className="font-medium">This product is currently inactive and cannot be purchased.</span>
@@ -213,7 +247,7 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
         </div>
       )}
 
-      <div className="max-w-7xl mx-auto px-4 grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <div className="max-w-store mx-auto px-4 grid grid-cols-1 lg:grid-cols-12 gap-8">
         
         {/* LEFT COLUMN: Image & Main Details */}
         <div className="lg:col-span-9 space-y-8">
@@ -333,7 +367,11 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
                   )}
                   <p className="text-xs text-slate-500 mt-3 flex items-center gap-1">
                     <Truck className="h-3 w-3" />
-                    + shipping from ₵15.00
+                    {product.deliveryFeeInPesewas === 0
+                      ? "Free delivery"
+                      : typeof product.deliveryFeeInPesewas === "number"
+                        ? `+ ₵${(product.deliveryFeeInPesewas / 100).toFixed(2)} delivery`
+                        : `+ delivery from ₵${(MIN_DELIVERY_FEE_PESEWAS / 100).toFixed(2)}, based on your location`}
                   </p>
                 </div>
 

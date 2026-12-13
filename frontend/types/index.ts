@@ -49,6 +49,9 @@ export interface Product {
   reviewCount: number;
   inStock: boolean;
   stockQuantity?: number;
+  /** false = seller doesn't count stock (unlimited) */
+  trackInventory?: boolean;
+  allowBackorder?: boolean;
   isFeatured: boolean;
   isActive?: boolean;
   hasVariants?: boolean;
@@ -427,6 +430,16 @@ export interface ProductQueryParams {
   sortBy?: 'priceInPesewas' | 'averageRating' | 'createdAt' | 'name' | 'salesCount';
   order?: 'asc' | 'desc';
   featured?: boolean;
+  /** Seller regions, comma-separated */
+  region?: string;
+  minRating?: number;
+  onSale?: boolean;
+}
+
+export interface ProductFacets {
+  regions: { name: string; count: number }[];
+  sellers: { slug: string; name: string; count: number }[];
+  price: { minInPesewas: number; maxInPesewas: number };
 }
 
 export interface CreateProductInput {

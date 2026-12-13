@@ -76,7 +76,7 @@ export default function Footer() {
       {/* Top Accent Strip - Ghana Flag Gradient */}
       <div className="h-1.5 w-full bg-gradient-to-r from-red-500 via-yellow-400 to-green-500" />
 
-      <div className="max-w-7xl mx-auto px-4 lg:px-6 py-12">
+      <div className="max-w-store mx-auto px-4 lg:px-6 py-12">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-8">
           
           {/* Section 1: Brand & Local Identity (4 columns) */}

@@ -54,7 +54,7 @@ export default function MobileMenu({ isOpen, onClose, categories, sellerApplicat
       {/* Backdrop */}
       <div 
         className={cn(
-          "fixed inset-0 bg-black/60 backdrop-blur-sm z-50 transition-opacity duration-300 md:hidden",
+          "fixed inset-0 bg-black/60 backdrop-blur-sm z-50 transition-opacity duration-300 lg:hidden",
           isOpen ? "opacity-100" : "opacity-0 pointer-events-none"
         )}
         onClick={onClose}
@@ -63,8 +63,8 @@ export default function MobileMenu({ isOpen, onClose, categories, sellerApplicat
       {/* Slide-out Menu */}
       <div 
         className={cn(
-          "fixed inset-y-0 left-0 w-[85%] max-w-sm bg-white shadow-2xl z-50 transform transition-transform duration-300 ease-in-out md:hidden flex flex-col",
-          isOpen ? "translate-x-0" : "-translate-x-full"
+          "fixed inset-y-0 left-0 w-[85%] max-w-sm bg-white z-50 transform transition-[transform,visibility] duration-300 ease-in-out lg:hidden flex flex-col",
+          isOpen ? "translate-x-0 visible shadow-2xl" : "-translate-x-full invisible"
         )}
       >
         {/* Header */}

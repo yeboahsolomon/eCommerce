@@ -5,6 +5,7 @@ import {
   createProductSchema, 
   updateProductSchema, 
   productQuerySchema,
+  productFacetsQuerySchema,
   CreateProductInput,
   UpdateProductInput 
 } from '../utils/validators.js';
@@ -45,6 +46,25 @@ const router = Router();
  *       200:
  *         description: A paginated list of products
  */
+/**
+ * GET /api/products/facets?category=&search=
+ * Filter options for listing pages (regions, sellers, price range).
+ */
+router.get(
+  '/facets',
+  validateQuery(productFacetsQuerySchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      res.json(await productService.getProductFacets({
+        category: req.query.category as string | undefined,
+        search: req.query.search as string | undefined,
+      }));
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 router.get(
   '/',
   validateQuery(productQuerySchema),

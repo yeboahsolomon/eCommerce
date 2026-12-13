@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import ProductCard from "./ProductCard";
 import { Product } from "@/types";
@@ -9,22 +9,31 @@ interface VirtualProductGridProps {
   products: Product[];
 }
 
+/** Narrowest a product card may get before we drop a column. */
+const MIN_CARD_WIDTH = { phone: 150, wide: 200 };
+const MAX_COLUMNS = 6;
+
 export default function VirtualProductGrid({ products }: VirtualProductGridProps) {
   const [columns, setColumns] = useState(2); // default mobile
+  const containerRef = useRef<HTMLDivElement>(null);
+  const isEmpty = products.length === 0;
 
+  // Columns follow the grid's own width (not the window), so the grid fits
+  // next to a filter sidebar and fills wide screens.
   useEffect(() => {
-    const handleResize = () => {
-      const width = window.innerWidth;
-      if (width >= 1280) setColumns(5); // xl
-      else if (width >= 1024) setColumns(4); // lg
-      else if (width >= 768) setColumns(3); // md
-      else setColumns(2); // sm and block
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => {
+      const width = el.clientWidth;
+      const gap = width < 640 ? 16 : 24;
+      const min = width < 640 ? MIN_CARD_WIDTH.phone : MIN_CARD_WIDTH.wide;
+      setColumns(Math.max(2, Math.min(MAX_COLUMNS, Math.floor((width + gap) / (min + gap)))));
     };
-
-    handleResize();
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, []);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isEmpty]);
 
   const numRows = Math.ceil(products.length / columns);
 
@@ -44,6 +53,7 @@ export default function VirtualProductGrid({ products }: VirtualProductGridProps
 
   return (
     <div
+      ref={containerRef}
       style={{
         height: `${virtualizer.getTotalSize()}px`,
         width: "100%",
@@ -65,8 +75,10 @@ export default function VirtualProductGrid({ products }: VirtualProductGridProps
               left: 0,
               width: "100%",
               transform: `translateY(${virtualRow.start}px)`,
+              // Same column count as the row slicing above
+              gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
             }}
-            className="grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 pb-4 sm:pb-6"
+            className="grid gap-4 sm:gap-6 pb-4 sm:pb-6"
           >
             {rowProducts.map((product) => (
               <ProductCard key={product.id} product={product} eager={virtualRow.index === 0} />

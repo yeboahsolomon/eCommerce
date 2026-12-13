@@ -141,7 +141,7 @@ function ProductCarousel({
         {canScrollLeft && (
           <button
             onClick={() => scroll("left")}
-            className="absolute left-0 top-1/2 -translate-y-1/2 z-20 hidden md:flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-lg shadow-slate-200/60 border border-slate-100 text-slate-600 hover:text-slate-900 hover:shadow-xl transition-all duration-200 -translate-x-1/2 opacity-0 group-hover/carousel:opacity-100 group-hover/carousel:translate-x-0 hover:scale-110"
+            className="absolute left-0 top-1/2 -translate-y-1/2 z-20 hidden md:flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-lg shadow-slate-200/60 border border-slate-100 text-slate-600 hover:text-slate-900 hover:shadow-xl transition-all duration-200 -translate-x-2 opacity-0 group-hover/carousel:opacity-100 group-hover/carousel:translate-x-0 hover:scale-110"
             aria-label="Scroll left"
           >
             <ChevronLeft className="h-5 w-5" />
@@ -152,7 +152,7 @@ function ProductCarousel({
         {canScrollRight && (
           <button
             onClick={() => scroll("right")}
-            className="absolute right-0 top-1/2 -translate-y-1/2 z-20 hidden md:flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-lg shadow-slate-200/60 border border-slate-100 text-slate-600 hover:text-slate-900 hover:shadow-xl transition-all duration-200 translate-x-1/2 opacity-0 group-hover/carousel:opacity-100 group-hover/carousel:translate-x-0 hover:scale-110"
+            className="absolute right-0 top-1/2 -translate-y-1/2 z-20 hidden md:flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-lg shadow-slate-200/60 border border-slate-100 text-slate-600 hover:text-slate-900 hover:shadow-xl transition-all duration-200 translate-x-2 opacity-0 group-hover/carousel:opacity-100 group-hover/carousel:translate-x-0 hover:scale-110"
             aria-label="Scroll right"
           >
             <ChevronRight className="h-5 w-5" />

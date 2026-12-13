@@ -57,8 +57,9 @@ export default function MiniCart({ isOpen, onClose }: MiniCartProps) {
       <div 
         ref={panelRef}
         className={cn(
-            "fixed inset-y-0 right-0 w-full max-w-sm bg-white shadow-2xl z-50 transform transition-transform duration-300 ease-in-out flex flex-col",
-            isOpen ? "translate-x-0" : "translate-x-full"
+            "fixed inset-y-0 right-0 w-full max-w-sm bg-white z-50 transform transition-[transform,visibility] duration-300 ease-in-out flex flex-col",
+            // Closed: hidden entirely, so its shadow doesn't bleed onto the page edge
+            isOpen ? "translate-x-0 visible shadow-2xl" : "translate-x-full invisible"
         )}
       >
         {/* Header */}

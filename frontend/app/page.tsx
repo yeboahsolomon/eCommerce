@@ -20,8 +20,36 @@ import HeroCarousel from "@/components/shared/hero/HeroCarousel";
 import Greeting from "@/components/shared/hero/Greeting";
 import DealOfTheDay from "@/components/shared/hero/DealOfTheDay";
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 
 import { SITE } from "@/lib/site";
+
+/** A product row needs at least this many products the shopper hasn't seen above. */
+const MIN_ROW_PRODUCTS = 4;
+/** Category rows shown below the main rows. */
+const MAX_CATEGORY_ROWS = 4;
+
+/**
+ * Keep the homepage from repeating itself: each row drops products already
+ * shown in an earlier row, and a row with too few new products is hidden.
+ */
+function dedupeRows<K extends string>(rows: [K, Product[] | undefined][]): Record<K, Product[]> {
+  const seen = new Set<string>();
+  const out = {} as Record<K, Product[]>;
+  for (const [key, products] of rows) {
+    const fresh = (products || []).filter((p) => !seen.has(p.id));
+    out[key] = fresh.length >= MIN_ROW_PRODUCTS ? fresh : [];
+    out[key].forEach((p) => seen.add(p.id));
+  }
+  return out;
+}
+
+/** Columns that split the category tiles into even rows (no lone tiles on the last row). */
+function evenColumns(count: number, maxPerRow: number) {
+  const rows = Math.max(1, Math.ceil(count / maxPerRow));
+  return Math.max(1, Math.ceil(count / rows));
+}
+
 export default function Home() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
 
@@ -64,6 +92,22 @@ export default function Home() {
 
   const feeds = feedsData || null;
   const categories = categoriesData || [];
+  const categoryTiles = categories.filter((c) => !c.parentId).slice(0, 12);
+
+  const rows = useMemo(
+    () =>
+      dedupeRows([
+        ["trending", feeds?.trending],
+        ["topDeals", feeds?.topDeals],
+        ["bestSellers", feeds?.bestSellers],
+        ["topRated", feeds?.topRated],
+        ["newArrivals", feeds?.newArrivals],
+      ]),
+    [feeds],
+  );
+  const categoryRows = (feeds?.categoryPicks || [])
+    .filter((pick) => pick && pick.products.length >= MIN_ROW_PRODUCTS)
+    .slice(0, MAX_CATEGORY_ROWS);
 
   return (
     <div className="space-y-6 md:space-y-8 pb-6 md:pb-8">
@@ -97,7 +141,7 @@ export default function Home() {
         iconColor="text-orange-600"
         iconBg="bg-orange-50"
         accentGradient="from-orange-500 to-red-500"
-        products={feeds?.trending || []}
+        products={rows.trending}
         isLoading={feedsLoading}
       />
 
@@ -121,8 +165,8 @@ export default function Home() {
         </div>
 
         {categoriesLoading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
-            {[...Array(8)].map((_, i) => (
+          <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-3">
+            {[...Array(10)].map((_, i) => (
               <div
                 key={i}
                 className="h-32 bg-slate-100 rounded-2xl animate-pulse"
@@ -130,13 +174,19 @@ export default function Home() {
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
-            {categories.slice(0, 12).map((cat, i) => (
+          <div
+            className="grid grid-cols-2 sm:grid-cols-[repeat(var(--cols-sm),minmax(0,1fr))] lg:grid-cols-[repeat(var(--cols-lg),minmax(0,1fr))] gap-3"
+            style={{
+              "--cols-sm": evenColumns(categoryTiles.length, 6),
+              "--cols-lg": evenColumns(categoryTiles.length, 10),
+            } as React.CSSProperties}
+          >
+            {categoryTiles.map((cat, i) => (
               <CategoryCard
                 key={cat.id}
                 name={cat.name}
                 slug={cat.slug}
-                productCount={(cat as any).productCount ?? (cat as any)._count?.products}
+                productCount={cat.productCount}
                 index={i}
               />
             ))}
@@ -159,7 +209,7 @@ export default function Home() {
         iconColor="text-rose-600"
         iconBg="bg-rose-50"
         accentGradient="from-rose-500 to-pink-500"
-        products={feeds?.topDeals || []}
+        products={rows.topDeals}
         isLoading={feedsLoading}
       />
 
@@ -173,7 +223,7 @@ export default function Home() {
         iconColor="text-amber-600"
         iconBg="bg-amber-50"
         accentGradient="from-amber-500 to-yellow-500"
-        products={feeds?.bestSellers || []}
+        products={rows.bestSellers}
         isLoading={feedsLoading}
       />
 
@@ -187,7 +237,7 @@ export default function Home() {
         iconColor="text-yellow-500"
         iconBg="bg-yellow-50"
         accentGradient="from-yellow-400 to-amber-500"
-        products={feeds?.topRated || []}
+        products={rows.topRated}
         isLoading={feedsLoading}
       />
 
@@ -201,24 +251,22 @@ export default function Home() {
         iconColor="text-emerald-600"
         iconBg="bg-emerald-50"
         accentGradient="from-emerald-500 to-teal-500"
-        products={feeds?.newArrivals || []}
+        products={rows.newArrivals}
         isLoading={feedsLoading}
       />
 
       {/* ═══════════════════════════════════════════════════════════ */}
       {/* 📦 CATEGORY PICKS                                          */}
       {/* ═══════════════════════════════════════════════════════════ */}
-      {feeds?.categoryPicks && feeds.categoryPicks.length > 0 && (
+      {categoryRows.length > 0 && (
         <div className="space-y-6 md:space-y-8">
-          {feeds.categoryPicks.map((pick) =>
-            pick && pick.products.length > 0 ? (
-              <CategoryProductRow
-                key={pick.category.id}
-                category={pick.category}
-                products={pick.products}
-              />
-            ) : null
-          )}
+          {categoryRows.map((pick) => (
+            <CategoryProductRow
+              key={pick.category.id}
+              category={pick.category}
+              products={pick.products}
+            />
+          ))}
         </div>
       )}
 

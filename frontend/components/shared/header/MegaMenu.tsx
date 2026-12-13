@@ -82,7 +82,7 @@ export default function MegaMenu({ categories, isVisible, onClose }: MegaMenuPro
       onMouseLeave={onClose}
       onKeyDown={(e) => e.key === "Escape" && onClose()}
     >
-      <div className="mx-auto max-w-7xl px-4 py-6 lg:px-6">
+      <div className="mx-auto max-w-store px-4 py-6 lg:px-6">
         <div className="grid grid-cols-12 gap-6">
           {/* Top categories */}
           <nav aria-label="Categories" className="col-span-3 border-r border-slate-100 pr-4">

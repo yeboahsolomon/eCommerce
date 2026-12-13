@@ -60,6 +60,9 @@
 }
 
 @theme inline {
+  /* Storefront content width: wide enough for 6 products per row on big screens */
+  --container-store: 90rem;
+
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));
   

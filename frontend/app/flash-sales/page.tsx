@@ -95,14 +95,14 @@ export default function FlashSalesPage() {
   return (
     <div className="min-h-screen bg-slate-50 pb-24 md:pb-12">
       {/* Breadcrumb */}
-      <div className="max-w-7xl mx-auto px-4 py-4">
+      <div className="max-w-store mx-auto px-4 py-4">
         <Breadcrumbs />
       </div>
 
       {/* ═══════════════════════════════════════════════════════ */}
       {/* FLASH SALES HERO HEADER                                */}
       {/* ═══════════════════════════════════════════════════════ */}
-      <div className="max-w-7xl mx-auto px-4 mb-8">
+      <div className="max-w-store mx-auto px-4 mb-8">
         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#D91E1E] via-[#E02B2B] to-[#B91C1C] p-6 sm:p-8 shadow-xl shadow-red-500/10">
           {/* Background decoration */}
           <div className="absolute top-0 right-0 w-64 h-64 bg-yellow-400/10 rounded-full blur-3xl" />
@@ -161,7 +161,7 @@ export default function FlashSalesPage() {
       {/* TOP PICKS CAROUSEL                                     */}
       {/* ═══════════════════════════════════════════════════════ */}
       {topPicks.length > 0 && (
-        <div className="max-w-7xl mx-auto px-4 mb-10">
+        <div className="max-w-store mx-auto px-4 mb-10">
           <div className="flex items-center gap-3 mb-5">
             <div className="hidden sm:flex h-10 w-10 rounded-xl bg-amber-50 items-center justify-center flex-shrink-0">
               <Flame className="h-5 w-5 text-amber-600" />
@@ -243,7 +243,7 @@ export default function FlashSalesPage() {
       {/* ═══════════════════════════════════════════════════════ */}
       {/* ALL FLASH SALES GRID                                   */}
       {/* ═══════════════════════════════════════════════════════ */}
-      <div className="max-w-7xl mx-auto px-4">
+      <div className="max-w-store mx-auto px-4">
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
             <div className="hidden sm:flex h-10 w-10 rounded-xl bg-rose-50 items-center justify-center flex-shrink-0">

@@ -26,7 +26,7 @@ export default function AllCategoriesPage() {
   const countOf = (c: ApiCategory) => c.productCount ?? c._count?.products;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-16">
+    <div className="mx-auto max-w-store px-4 pb-16">
       <div className="py-4">
         <Breadcrumbs items={[{ label: "All Categories" }]} />
       </div>

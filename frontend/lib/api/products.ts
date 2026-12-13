@@ -1,9 +1,14 @@
 import { request } from './client';
-import type { Product, Category, Pagination, ProductQueryParams, CreateProductInput, UpdateProductInput, DealOfTheDay, HomepageFeeds, FlashSalesPageData } from '../../types';
+import type { Product, Category, Pagination, ProductQueryParams, CreateProductInput, UpdateProductInput, DealOfTheDay, HomepageFeeds, FlashSalesPageData, ProductFacets } from '../../types';
 
 export const productsApi = {
   async getProducts(params?: ProductQueryParams) {
     return request<{ products: Product[]; pagination: Pagination }>('GET', '/products', undefined, { params });
+  },
+
+  /** Filter options (regions, sellers, price range) for a listing */
+  async getProductFacets(params?: { category?: string; search?: string }) {
+    return request<ProductFacets>('GET', '/products/facets', undefined, { params });
   },
 
   async getProduct(idOrSlug: string) {

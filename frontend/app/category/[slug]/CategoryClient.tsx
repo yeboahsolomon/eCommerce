@@ -1,22 +1,26 @@
 "use client";
 
-import { useState, useMemo, useCallback, useEffect } from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useState, useMemo, useCallback } from "react";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { CollectionKey } from "@/lib/api/products";
 import { categoryHref } from "@/lib/category-links";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import Link from "next/link";
 import { api } from "@/lib/api";
-import { Product, Category, Pagination } from "@/types";
-import ProductCard from "@/components/ui/ProductCard";
 import VirtualProductGrid from "@/components/ui/VirtualProductGrid";
 import ProductCardSkeleton from "@/components/ui/ProductCardSkeleton";
 import Breadcrumbs from "@/components/shared/Breadcrumbs";
+import Pagination from "@/components/listing/Pagination";
 import {
-  ChevronLeft,
-  ChevronRight,
-  SlidersHorizontal,
-  ArrowUpDown,
+  ActiveFilterChips,
+  FilterDrawer,
+  FilterDrawerButton,
+  FilterSidebar,
+  SortSelect,
+} from "@/components/listing/ProductFilters";
+import { type ListingFilters, readFilters, toApiParams, withFilters, countActiveFilters } from "@/lib/listing-filters";
+import {
+  Loader2,
   Package,
   Frown,
   Home,
@@ -40,17 +44,7 @@ import {
 // ────────────────────────────────────────────────────────
 
 /** Number of products per page — matches backend max of 20 */
-const PAGE_SIZE = 20;
-
-/** Sort options shown to the user */
-const SORT_OPTIONS: { label: string; sortBy: string; order: string }[] = [
-  { label: "Newest First", sortBy: "createdAt", order: "desc" },
-  { label: "Price: Low to High", sortBy: "priceInPesewas", order: "asc" },
-  { label: "Price: High to Low", sortBy: "priceInPesewas", order: "desc" },
-  { label: "Top Rated", sortBy: "averageRating", order: "desc" },
-  { label: "Best Selling", sortBy: "salesCount", order: "desc" },
-  { label: "Name: A–Z", sortBy: "name", order: "asc" },
-];
+const PAGE_SIZE = 24;
 
 /** Category icons for the header badge */
 const CATEGORY_ICONS: Record<string, LucideIcon> = {
@@ -90,85 +84,86 @@ export default function CategoryClient() {
   const params = useParams();
   const slug = params.slug as string;
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
-  // ── Filters from the URL (set by the mega menu: ?collection=, ?minPrice=&maxPrice=) ──
+  // ── Filters live in the URL (?minPrice=&region=&sort=&page=…; ?collection= from the mega menu) ──
   const collection = (searchParams.get("collection") || undefined) as CollectionKey | undefined;
-  const toPesewas = (v: string | null) => (v && /^\d+$/.test(v) ? Number(v) : undefined);
-  const minPrice = toPesewas(searchParams.get("minPrice"));
-  const maxPrice = toPesewas(searchParams.get("maxPrice"));
-  const filterKey = `${collection ?? ""}|${minPrice ?? ""}|${maxPrice ?? ""}`;
+  const filters = useMemo(() => readFilters(new URLSearchParams(searchParams.toString())), [searchParams]);
+  const page = filters.page;
 
-  // ── Sort & pagination state ──
-  // null = default order (a collection's own ranking, else newest first)
-  const [sortIndex, setSortIndex] = useState<number | null>(null);
-  const [page, setPage] = useState(1);
-  const [showSortDropdown, setShowSortDropdown] = useState(false);
+  const update = useCallback(
+    (changes: Partial<ListingFilters>) => {
+      router.push(`${pathname}${withFilters(new URLSearchParams(searchParams.toString()), changes)}`, { scroll: false });
+    },
+    [router, pathname, searchParams],
+  );
+  // Clearing filters keeps the collection the shopper came in through
+  const clearAll = useCallback(
+    () => router.push(collection ? categoryHref(slug, { collection }) : pathname, { scroll: false }),
+    [router, pathname, collection, slug],
+  );
 
-  // New filter → back to page 1 with the filter's default order
-  useEffect(() => {
-    setPage(1);
-    setSortIndex(null);
-  }, [filterKey, slug]);
+  const removeCollection = useCallback(() => {
+    const next = new URLSearchParams(searchParams.toString());
+    next.delete("collection");
+    next.delete("page");
+    const qs = next.toString();
+    router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }, [router, pathname, searchParams]);
 
-  const currentSort = SORT_OPTIONS[sortIndex ?? 0];
-  const useDefaultOrder = sortIndex === null && Boolean(collection);
+  // A collection brings its own ranking until the shopper picks a sort
+  const useDefaultOrder = !filters.sort && Boolean(collection);
 
   // ── Fetch category data using React Query ──
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ["category", slug, filterKey, useDefaultOrder ? "default" : `${currentSort.sortBy}:${currentSort.order}`, page],
+  const { data, isLoading, isFetching, isError } = useQuery({
+    queryKey: ["category", slug, searchParams.toString()],
     queryFn: async () => {
+      const { sortBy, order, ...rest } = toApiParams(filters);
       const res = await api.getCategoryProducts(slug, {
-        page,
+        ...rest,
         limit: PAGE_SIZE,
-        ...(useDefaultOrder
-          ? {}
-          : { sortBy: currentSort.sortBy as any, order: currentSort.order as "asc" | "desc" }),
+        ...(useDefaultOrder || !sortBy ? {} : { sortBy, order }),
         collection,
-        minPrice,
-        maxPrice,
       });
       if (res.success && res.data) return res.data;
       throw new Error(res.message || "Failed to load category");
     },
+    placeholderData: keepPreviousData,
     staleTime: 2 * 60 * 1000, // 2 min
+  });
+
+  const { data: facets } = useQuery({
+    queryKey: ["product-facets", slug],
+    queryFn: async () => {
+      const res = await api.getProductFacets({ category: slug });
+      return res.success ? res.data : undefined;
+    },
+    staleTime: 5 * 60 * 1000,
   });
 
   const category = data?.category;
   const products = data?.products || [];
   const pagination = data?.pagination;
-  const subcategories = (category as any)?.children || [];
+  const subcategories = (category as { children?: { id: string; name: string; slug: string; productCount?: number }[] } | undefined)?.children || [];
   const activeCollection = data?.activeCollection || null;
 
-  const formatCedis = (pesewas: number) => `₵${(pesewas / 100).toLocaleString("en-GH", { maximumFractionDigits: 0 })}`;
-  const priceLabel =
-    minPrice !== undefined && maxPrice !== undefined
-      ? `${formatCedis(minPrice)} – ${formatCedis(maxPrice)}`
-      : minPrice !== undefined
-        ? `${formatCedis(minPrice)} & above`
-        : maxPrice !== undefined
-          ? `Under ${formatCedis(maxPrice)}`
-          : null;
-  const hasFilters = Boolean(activeCollection || priceLabel);
+  const hasFilters = Boolean(activeCollection) || countActiveFilters(filters) > 0;
+  const totalPages = (pagination as { pages?: number; totalPages?: number } | undefined)?.pages
+    ?? (pagination as { totalPages?: number } | undefined)?.totalPages ?? 1;
 
   // ── Resolve visual elements ──
   const Icon = CATEGORY_ICONS[slug] || ShoppingBag;
   const gradient = CATEGORY_COLORS[slug] || "from-blue-500 to-indigo-600";
 
-  // ── Handlers ──
-  const handleSortChange = useCallback(
-    (index: number) => {
-      setSortIndex(index);
-      setPage(1); // Reset to first page on sort change
-      setShowSortDropdown(false);
+  const handlePageChange = useCallback(
+    (newPage: number) => {
+      update({ page: newPage });
+      window.scrollTo({ top: 0, behavior: "smooth" });
     },
-    []
+    [update],
   );
-
-  const handlePageChange = useCallback((newPage: number) => {
-    setPage(newPage);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, []);
 
   // ── Breadcrumbs ──
   const breadcrumbItems = useMemo(() => {
@@ -189,7 +184,7 @@ export default function CategoryClient() {
             Category Not Found
           </h1>
           <p className="text-slate-500 mb-6">
-            The category you're looking for doesn't exist or has been removed.
+            The category you&apos;re looking for doesn&apos;t exist or has been removed.
           </p>
           <Link
             href="/"
@@ -206,14 +201,14 @@ export default function CategoryClient() {
   return (
     <div className="bg-slate-50 min-h-screen pb-24 md:pb-12">
       {/* ── Breadcrumb ── */}
-      <div className="max-w-7xl mx-auto px-4 py-4">
+      <div className="max-w-store mx-auto px-4 py-4">
         <Breadcrumbs items={breadcrumbItems} />
       </div>
 
       {/* ═══════════════════════════════════════════════════════════ */}
       {/* CATEGORY HEADER                                            */}
       {/* ═══════════════════════════════════════════════════════════ */}
-      <div className="max-w-7xl mx-auto px-4 mb-6">
+      <div className="max-w-store mx-auto px-4 mb-6">
         <div className="flex items-start gap-4">
           {/* Category Icon */}
           <div
@@ -252,7 +247,7 @@ export default function CategoryClient() {
       {/* SUBCATEGORY CHIPS                                          */}
       {/* ═══════════════════════════════════════════════════════════ */}
       {subcategories.length > 0 && (
-        <div className="max-w-7xl mx-auto px-4 mb-6">
+        <div className="max-w-store mx-auto px-4 mb-6">
           <div className="flex gap-2 overflow-x-auto pb-1 carousel-scrollbar">
             {/* "All" chip — represents the current parent category */}
             <span
@@ -281,238 +276,107 @@ export default function CategoryClient() {
       )}
 
       {/* ═══════════════════════════════════════════════════════════ */}
-      {/* ACTIVE FILTERS (collection / price band from the mega menu) */}
+      {/* FILTERS + RESULTS                                          */}
       {/* ═══════════════════════════════════════════════════════════ */}
-      {hasFilters && (
-        <div className="max-w-7xl mx-auto px-4 mb-4 flex flex-wrap items-center gap-2">
-          <span className="text-sm text-slate-500">Filtered by:</span>
-          {activeCollection && (
-            <Link
-              href={categoryHref(slug, { minPrice, maxPrice })}
-              className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-100"
-              aria-label={`Remove ${activeCollection.label} filter`}
-            >
-              {activeCollection.label} <X className="h-3.5 w-3.5" />
-            </Link>
-          )}
-          {priceLabel && (
-            <Link
-              href={categoryHref(slug, { collection })}
-              className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-100"
-              aria-label={`Remove price filter ${priceLabel}`}
-            >
-              {priceLabel} <X className="h-3.5 w-3.5" />
-            </Link>
-          )}
-          <Link href={categoryHref(slug)} className="text-sm font-medium text-slate-500 hover:text-slate-800 hover:underline">
-            Clear all
-          </Link>
-        </div>
-      )}
+      <div className="max-w-store mx-auto px-4 flex gap-8 items-start">
+        <FilterSidebar filters={filters} facets={facets} onChange={update} onClear={clearAll} />
 
-      {/* ═══════════════════════════════════════════════════════════ */}
-      {/* SORT BAR                                                   */}
-      {/* ═══════════════════════════════════════════════════════════ */}
-      <div className="max-w-7xl mx-auto px-4 mb-6">
-        <div className="flex items-center justify-between bg-white rounded-xl border border-slate-100 px-4 py-3 shadow-sm">
-          <div className="flex items-center gap-2 text-sm text-slate-500">
-            <Package className="h-4 w-4" />
-            <span>
-              {isLoading ? (
-                <span className="inline-block h-4 w-16 bg-slate-100 rounded animate-pulse" />
-              ) : (
-                <>
-                  Showing{" "}
-                  <span className="font-semibold text-slate-700">
-                    {products.length > 0
-                      ? `${(page - 1) * PAGE_SIZE + 1}–${Math.min(
-                          page * PAGE_SIZE,
-                          pagination?.total ?? 0
-                        )}`
-                      : "0"}
-                  </span>{" "}
-                  of{" "}
-                  <span className="font-semibold text-slate-700">
-                    {pagination?.total ?? 0}
-                  </span>
-                </>
+        <div className="flex-1 min-w-0">
+          {/* Toolbar */}
+          <div className="flex items-center justify-between gap-3 bg-white rounded-xl border border-slate-100 px-4 py-3 shadow-sm mb-4">
+            <div className="flex items-center gap-3">
+              <FilterDrawerButton filters={filters} onClick={() => setDrawerOpen(true)} />
+              <span className="hidden sm:flex items-center gap-2 text-sm text-slate-500">
+                <Package className="h-4 w-4" />
+                {isLoading ? (
+                  <span className="inline-block h-4 w-16 bg-slate-100 rounded animate-pulse" />
+                ) : products.length > 0 ? (
+                  <>
+                    Showing{" "}
+                    <span className="font-semibold text-slate-700">
+                      {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, pagination?.total ?? 0)}
+                    </span>{" "}
+                    of <span className="font-semibold text-slate-700">{pagination?.total ?? 0}</span>
+                  </>
+                ) : (
+                  "No results"
+                )}
+                {isFetching && !isLoading && <Loader2 className="h-4 w-4 animate-spin text-blue-600" />}
+              </span>
+            </div>
+            <SortSelect
+              value={filters.sort}
+              onChange={(sort) => update({ sort })}
+              defaultLabel={activeCollection ? `${activeCollection.label} order` : undefined}
+            />
+          </div>
+
+          {/* Active filters (collection from the mega menu + sidebar filters) */}
+          {hasFilters && (
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              {activeCollection && (
+                <button
+                  onClick={removeCollection}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-100"
+                  aria-label={`Remove ${activeCollection.label} filter`}
+                >
+                  {activeCollection.label} <X className="h-3.5 w-3.5" />
+                </button>
               )}
-            </span>
-          </div>
+              <ActiveFilterChips filters={filters} facets={facets} onChange={update} onClear={() => router.push(pathname, { scroll: false })} />
+            </div>
+          )}
 
-          {/* Sort Dropdown */}
-          <div className="relative">
-            <button
-              onClick={() => setShowSortDropdown(!showSortDropdown)}
-              className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 border border-slate-200 transition-colors"
-              id="category-sort-button"
-            >
-              <ArrowUpDown className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{useDefaultOrder && activeCollection ? `${activeCollection.label} order` : currentSort.label}</span>
-              <span className="sm:hidden">Sort</span>
-            </button>
+          {/* Product grid */}
+          {isLoading ? (
+            <div className="grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <ProductCardSkeleton key={i} />
+              ))}
+            </div>
+          ) : products.length > 0 ? (
+            <VirtualProductGrid products={products} />
+          ) : (
+            /* Empty state */
+            <div className="text-center py-20 bg-white rounded-2xl shadow-sm border border-slate-100">
+              <div className="h-16 w-16 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto mb-4">
+                <Package className="h-8 w-8 text-slate-300" />
+              </div>
+              <h2 className="text-xl font-bold text-slate-900 mb-2">No Products Found</h2>
+              <p className="text-slate-500 mb-6 max-w-sm mx-auto">
+                {hasFilters ? (
+                  <>No products in <span className="font-medium text-slate-700">{category?.name}</span> match these filters.</>
+                ) : (
+                  <>
+                    There are currently no products in{" "}
+                    <span className="font-medium text-slate-700">{category?.name}</span>. Check back later as sellers add new items!
+                  </>
+                )}
+              </p>
+              <Link
+                href={hasFilters ? categoryHref(slug) : "/products"}
+                className="inline-flex items-center gap-2 bg-slate-900 text-white px-6 py-3 rounded-xl font-semibold hover:bg-slate-800 transition-colors"
+              >
+                <Home className="h-4 w-4" />
+                {hasFilters ? `See all ${category?.name ?? "products"}` : "Browse All Products"}
+              </Link>
+            </div>
+          )}
 
-            {showSortDropdown && (
-              <>
-                {/* Backdrop */}
-                <div
-                  className="fixed inset-0 z-30"
-                  onClick={() => setShowSortDropdown(false)}
-                />
-                {/* Dropdown */}
-                <div className="absolute right-0 top-full mt-1 z-40 w-52 bg-white rounded-xl border border-slate-100 shadow-xl py-1 animate-dropdown-in">
-                  {SORT_OPTIONS.map((option, index) => (
-                    <button
-                      key={option.label}
-                      onClick={() => handleSortChange(index)}
-                      className={`w-full text-left px-4 py-2.5 text-sm transition-colors ${
-                        index === sortIndex || (sortIndex === null && !useDefaultOrder && index === 0)
-                          ? "bg-blue-50 text-blue-700 font-semibold"
-                          : "text-slate-700 hover:bg-slate-50"
-                      }`}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
+          <Pagination page={page} totalPages={totalPages} onChange={handlePageChange} />
         </div>
       </div>
 
-      {/* ═══════════════════════════════════════════════════════════ */}
-      {/* PRODUCT GRID                                               */}
-      {/* ═══════════════════════════════════════════════════════════ */}
-      <div className="max-w-7xl mx-auto px-4">
-        {isLoading ? (
-          <div className="grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            {Array.from({ length: 10 }).map((_, i) => (
-              <ProductCardSkeleton key={i} />
-            ))}
-          </div>
-        ) : products.length > 0 ? (
-          <VirtualProductGrid products={products} />
-        ) : (
-          /* Empty state */
-          <div className="text-center py-20 bg-white rounded-2xl shadow-sm border border-slate-100">
-            <div className="h-16 w-16 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto mb-4">
-              <Package className="h-8 w-8 text-slate-300" />
-            </div>
-            <h2 className="text-xl font-bold text-slate-900 mb-2">
-              No Products Found
-            </h2>
-            <p className="text-slate-500 mb-6 max-w-sm mx-auto">
-              {hasFilters ? (
-                <>No products in <span className="font-medium text-slate-700">{category?.name}</span> match these filters.</>
-              ) : (
-                <>
-                  There are currently no products in{" "}
-                  <span className="font-medium text-slate-700">{category?.name}</span>. Check back later as sellers add new items!
-                </>
-              )}
-            </p>
-            <Link
-              href={hasFilters ? categoryHref(slug) : "/products"}
-              className="inline-flex items-center gap-2 bg-slate-900 text-white px-6 py-3 rounded-xl font-semibold hover:bg-slate-800 transition-colors"
-            >
-              <Home className="h-4 w-4" />
-              {hasFilters ? `See all ${category?.name ?? "products"}` : "Browse All Products"}
-            </Link>
-          </div>
-        )}
-
-        {/* ═══════════════════════════════════════════════════════════ */}
-        {/* PAGINATION                                                 */}
-        {/* ═══════════════════════════════════════════════════════════ */}
-        {pagination && pagination.pages > 1 && (
-          <nav
-            className="flex items-center justify-center gap-2 mt-10 mb-4"
-            aria-label="Pagination"
-          >
-            {/* Previous */}
-            <button
-              onClick={() => handlePageChange(page - 1)}
-              disabled={page <= 1}
-              className="flex items-center gap-1 px-4 py-2.5 rounded-xl text-sm font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
-            >
-              <ChevronLeft className="h-4 w-4" />
-              <span className="hidden sm:inline">Previous</span>
-            </button>
-
-            {/* Page numbers */}
-            <div className="flex items-center gap-1">
-              {generatePageNumbers(page, pagination.pages).map(
-                (pageNum, idx) =>
-                  pageNum === "..." ? (
-                    <span
-                      key={`ellipsis-${idx}`}
-                      className="w-10 h-10 flex items-center justify-center text-slate-400 text-sm"
-                    >
-                      …
-                    </span>
-                  ) : (
-                    <button
-                      key={pageNum}
-                      onClick={() => handlePageChange(pageNum as number)}
-                      className={`w-10 h-10 rounded-xl text-sm font-semibold transition-all ${
-                        pageNum === page
-                          ? "bg-slate-900 text-white shadow-md"
-                          : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50"
-                      }`}
-                    >
-                      {pageNum}
-                    </button>
-                  )
-              )}
-            </div>
-
-            {/* Next */}
-            <button
-              onClick={() => handlePageChange(page + 1)}
-              disabled={page >= pagination.pages}
-              className="flex items-center gap-1 px-4 py-2.5 rounded-xl text-sm font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
-            >
-              <span className="hidden sm:inline">Next</span>
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </nav>
-        )}
-      </div>
+      <FilterDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        filters={filters}
+        facets={facets}
+        onChange={update}
+        onClear={clearAll}
+        resultCount={isLoading ? undefined : pagination?.total}
+      />
     </div>
   );
 }
 
-// ────────────────────────────────────────────────────────
-// HELPER: Generate smart page number array with ellipsis
-// ────────────────────────────────────────────────────────
-
-function generatePageNumbers(
-  current: number,
-  total: number
-): (number | "...")[] {
-  if (total <= 7) {
-    return Array.from({ length: total }, (_, i) => i + 1);
-  }
-
-  const pages: (number | "...")[] = [1];
-
-  if (current > 3) {
-    pages.push("...");
-  }
-
-  const start = Math.max(2, current - 1);
-  const end = Math.min(total - 1, current + 1);
-
-  for (let i = start; i <= end; i++) {
-    pages.push(i);
-  }
-
-  if (current < total - 2) {
-    pages.push("...");
-  }
-
-  pages.push(total);
-
-  return pages;
-}

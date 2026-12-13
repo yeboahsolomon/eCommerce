@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import prisma from "../config/database.js";
 import { ApiError } from "../middleware/error.middleware.js";
 import { redisService } from "./redis.service.js";
@@ -6,7 +7,97 @@ import { CreateProductInput, UpdateProductInput } from "../utils/validators.js";
 
 const CACHE_TTL = 3600;
 
+/**
+ * Shopper-facing listing filters shared by /api/products and /api/categories/:slug.
+ * Returns conditions to AND together.
+ */
+export function listingFilters(q: {
+  inStock?: unknown;
+  region?: unknown;
+  minRating?: unknown;
+  onSale?: unknown;
+}): Prisma.ProductWhereInput[] {
+  const and: Prisma.ProductWhereInput[] = [];
+
+  if (q.inStock === "true") {
+    and.push({ OR: [{ trackInventory: false }, { stockQuantity: { gt: 0 } }, { allowBackorder: true }] });
+  }
+
+  if (typeof q.region === "string" && q.region) {
+    const regions = q.region.split(",").map((r) => r.trim()).filter(Boolean).slice(0, 16);
+    if (regions.length) and.push({ seller: { ghanaRegion: { in: regions } } });
+  }
+
+  if (typeof q.minRating === "string" && /^[1-5]$/.test(q.minRating)) {
+    and.push({ averageRating: { gte: Number(q.minRating) } });
+  }
+
+  if (q.onSale === "true") {
+    // Compare-at price higher than the selling price
+    and.push({ comparePriceInPesewas: { gt: prisma.product.fields.priceInPesewas } });
+  }
+
+  return and;
+}
+
 export class ProductService {
+  /**
+   * Filter options for a listing: seller regions, sellers and the price range
+   * of active products matching the category/search (other filters ignored,
+   * so options don't vanish as the shopper narrows down).
+   */
+  async getProductFacets(query: { category?: string; search?: string }) {
+    const cacheKey = `products:facets:${JSON.stringify(query)}`;
+    const cached = await redisService.get(cacheKey);
+    if (cached) return cached;
+
+    const where: any = { isActive: true };
+    if (query.category) {
+      const cat = await prisma.category.findFirst({
+        where: { OR: [{ id: query.category }, { slug: query.category }] },
+        include: { children: { select: { id: true } } },
+      });
+      if (cat) where.categoryId = { in: [cat.id, ...cat.children.map((c) => c.id)] };
+    }
+    if (query.search) {
+      where.OR = [
+        { name: { contains: query.search, mode: "insensitive" } },
+        { description: { contains: query.search, mode: "insensitive" } },
+      ];
+    }
+
+    const [bySeller, price] = await Promise.all([
+      prisma.product.groupBy({ by: ["sellerId"], where, _count: { _all: true } }),
+      prisma.product.aggregate({ where, _min: { priceInPesewas: true }, _max: { priceInPesewas: true } }),
+    ]);
+    const sellerIds = bySeller.map((g) => g.sellerId).filter((id): id is string => !!id);
+    const sellers = await prisma.sellerProfile.findMany({
+      where: { id: { in: sellerIds } },
+      select: { id: true, slug: true, businessName: true, ghanaRegion: true },
+    });
+
+    const regionCounts = new Map<string, number>();
+    const sellerList = sellers.map((s) => {
+      const count = bySeller.find((g) => g.sellerId === s.id)?._count._all ?? 0;
+      if (s.ghanaRegion) regionCounts.set(s.ghanaRegion, (regionCounts.get(s.ghanaRegion) ?? 0) + count);
+      return { slug: s.slug, name: s.businessName, count };
+    }).sort((a, b) => b.count - a.count);
+
+    const result = {
+      success: true,
+      data: {
+        regions: [...regionCounts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
+        sellers: sellerList,
+        price: {
+          minInPesewas: price._min.priceInPesewas ?? 0,
+          maxInPesewas: price._max.priceInPesewas ?? 0,
+        },
+      },
+    };
+    await redisService.set(cacheKey, result, 300);
+    return result;
+  }
+
   async getProducts(query: any) {
     const {
       page = "1",
@@ -20,7 +111,11 @@ export class ProductService {
       order = "desc",
       featured,
       seller,
+      region,
+      minRating,
+      onSale,
     } = query;
+
     const pageNum = parseInt(page as string, 10) || 1;
     const limitNum = Math.min(parseInt(limit as string, 10) || 20, 50);
     const skip = (pageNum - 1) * limitNum;
@@ -44,21 +139,21 @@ export class ProductService {
       }
     }
 
+    // Each OR-group goes into AND, so search and "in stock" can be combined
+    // (they used to overwrite each other through the same where.OR key).
+    const and: any[] = [];
+
     if (search) {
-      where.OR = [
+      and.push({ OR: [
         { name: { contains: search as string, mode: "insensitive" } },
         { description: { contains: search as string, mode: "insensitive" } },
         { sku: { equals: search as string, mode: "insensitive" } },
-      ];
+      ] });
     }
 
-    if (inStock === "true") {
-      where.OR = [
-        { trackInventory: false },
-        { stockQuantity: { gt: 0 } },
-        { allowBackorder: true },
-      ];
-    }
+    and.push(...listingFilters({ inStock, region, minRating, onSale }));
+
+    if (and.length) where.AND = and;
 
     if (minPrice || maxPrice) {
       where.priceInPesewas = {};
@@ -77,8 +172,10 @@ export class ProductService {
       else where.sellerId = "non-existent";
     }
 
-    const orderBy: any = {};
-    orderBy[sortBy as string] = order;
+    const SORTABLE = ["priceInPesewas", "averageRating", "createdAt", "name", "salesCount"];
+    const sortField = SORTABLE.includes(sortBy as string) ? (sortBy as string) : "createdAt";
+    // Stable secondary order so pages don't shuffle when values tie
+    const orderBy: any[] = [{ [sortField]: order === "asc" ? "asc" : "desc" }, { id: "asc" }];
 
     const [products, total] = await Promise.all([
       prisma.product.findMany({

@@ -144,9 +144,19 @@ export const productQuerySchema = z.object({
   inStock: z.enum(['true', 'false']).optional(),
   minPrice: z.string().regex(/^\d+$/).transform(Number).optional(), // In pesewas
   maxPrice: z.string().regex(/^\d+$/).transform(Number).optional(), // In pesewas
-  sortBy: z.enum(['priceInPesewas', 'averageRating', 'createdAt', 'name'] as const).optional(),
+  sortBy: z.enum(['priceInPesewas', 'averageRating', 'createdAt', 'name', 'salesCount'] as const).optional(),
   order: z.enum(['asc', 'desc'] as const).optional(),
   featured: z.enum(['true', 'false'] as const).optional(),
+  seller: z.string().max(100).optional(),
+  // Seller's region; several may be given comma-separated
+  region: z.string().max(300).optional(),
+  minRating: z.string().regex(/^[1-5]$/).optional(),
+  onSale: z.enum(['true', 'false'] as const).optional(),
+});
+
+export const productFacetsQuerySchema = z.object({
+  category: z.string().max(100).optional(),
+  search: z.string().max(200).optional(),
 });
 
 // ==================== CART SCHEMAS ====================

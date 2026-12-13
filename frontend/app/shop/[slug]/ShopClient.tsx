@@ -62,7 +62,7 @@ export default function ShopClient() {
   if (sellerLoading) {
     return (
       <main className="min-h-screen bg-gray-50">
-        <div className="max-w-7xl mx-auto px-4 py-12">
+        <div className="max-w-store mx-auto px-4 py-12">
           <div className="animate-pulse space-y-6">
             <div className="h-48 bg-gray-200 rounded-2xl" />
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -95,7 +95,7 @@ export default function ShopClient() {
     <main className="min-h-screen bg-gray-50">
       {/* Seller Banner */}
       <div className="bg-gradient-to-br from-slate-900 via-blue-950 to-slate-800 text-white">
-        <div className="max-w-7xl mx-auto px-4 py-8 lg:py-12">
+        <div className="max-w-store mx-auto px-4 py-8 lg:py-12">
           <div className="mb-6 -mx-2">
             <Breadcrumbs items={[
               { label: 'Sellers', href: '/sellers' },
@@ -149,7 +149,7 @@ export default function ShopClient() {
 
       {/* Filters Bar */}
       <div className="bg-white border-b sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        <div className="max-w-store mx-auto px-4 py-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           {/* Search within store */}
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
@@ -179,7 +179,7 @@ export default function ShopClient() {
       </div>
 
       {/* Products Grid */}
-      <div className="max-w-7xl mx-auto px-4 py-8">
+      <div className="max-w-store mx-auto px-4 py-8">
         {productsLoading ? (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-6">
             {[...Array(8)].map((_, i) => (

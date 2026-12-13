@@ -316,7 +316,7 @@ function CheckoutContent() {
     <div className="min-h-screen bg-slate-50 pb-20">
       {/* Simple Header */}
       <div className="bg-white border-b border-slate-200 py-4 mb-8">
-        <div className="max-w-7xl mx-auto px-4 flex items-center justify-between">
+        <div className="max-w-store mx-auto px-4 flex items-center justify-between">
           <Link href="/cart" className="flex items-center text-sm font-medium text-slate-600 hover:text-slate-900">
             <ChevronLeft className="h-4 w-4 mr-1" />
             Back to Cart
@@ -326,7 +326,7 @@ function CheckoutContent() {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <div className="max-w-store mx-auto px-4 grid grid-cols-1 lg:grid-cols-12 gap-8">
         
         {/* LEFT: Shipping Form */}
         <div className="lg:col-span-8 space-y-6">

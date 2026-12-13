@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useEffect } from "react";
-import { ShoppingBag, Menu, Heart } from "lucide-react";
+import { ShoppingBag, Menu, Heart, Search as SearchIcon } from "lucide-react";
 import { motion } from "framer-motion";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
@@ -64,6 +64,11 @@ export default function Header() {
   });
 
   const categories = categoriesData || [];
+  // Biggest top-level categories, shown as quick links in the nav bar
+  const topCategories = [...categories]
+    .filter((c: Category) => !c.parentId)
+    .sort((a: Category, b: Category) => (b.productCount ?? 0) - (a.productCount ?? 0))
+    .slice(0, 5);
 
   // Scroll Handler
   useEffect(() => {
@@ -109,7 +114,7 @@ export default function Header() {
         )}
       >
         <div className={cn(
-             "max-w-7xl mx-auto px-4 lg:px-6 flex items-center justify-between gap-4 lg:gap-8 transition-all duration-300",
+             "max-w-store mx-auto px-4 lg:px-6 flex items-center justify-between gap-4 lg:gap-8 transition-all duration-300",
              isScrolled ? "h-[60px]" : "h-[72px]"
         )}>
           
@@ -135,25 +140,21 @@ export default function Header() {
              </Link>
           </div>
 
-          {/* CENTER: Search Bar (Desktop) */}
-          <div className="hidden lg:block flex-1 max-w-2xl px-4">
+          {/* CENTER: Search Bar (tablet and up) */}
+          <div className="hidden md:block flex-1 max-w-2xl lg:px-4">
              <Search />
           </div>
 
           {/* RIGHT: Utilities */}
           <div className="flex items-center gap-1 lg:gap-4 shrink-0">
              
-             {/* Search Icon (Mobile) */}
-             <Link href="/search" className="lg:hidden p-2 text-slate-600 hover:bg-slate-100 rounded-full">
-                <ShoppingBag className="h-6 w-6 opacity-0" /> {/* Spacer/Placeholder logic if needed, actually just Link is fine but Search component handles mobile? No, mobile uses link or separate overlay. Let's redirect to search page for simple mobile search or use overlay */}
-                 {/* Re-read requirements: "Search icon expands to full-screen search overlay when clicked". I'll use a link to /search for now or trigger a modal. MobileMenu has search, so maybe just a search icon that focuses it? 
-                 Actually, just let's keep it simple for now and rely on MobileMenu's search or add a dedicated search icon that toggles search.
-                 Wait, detailed requirement said [Hamburger] [Logo] [Search Icon] [Cart].
-                 */}
+             {/* Search (phones; tablets and up have the search bar) */}
+             <Link href="/search" aria-label="Search" className="md:hidden p-2 text-slate-600 hover:bg-slate-100 rounded-full">
+                <SearchIcon className="h-6 w-6" />
              </Link>
 
-             {/* Wishlist (Desktop) */}
-             <Link href="/account/wishlist" className="hidden lg:flex items-center gap-2 p-2 hover:bg-slate-100 rounded-lg group transition-colors relative">
+             {/* Wishlist (tablet and up) */}
+             <Link href="/account/wishlist" aria-label="Wishlist" className="hidden md:flex items-center gap-2 p-2 hover:bg-slate-100 rounded-lg group transition-colors relative">
                  <div className="relative">
                    <Heart className="h-6 w-6 text-slate-600 group-hover:text-red-500 transition-colors" />
                    {wishlistItems.length > 0 && (
@@ -173,6 +174,7 @@ export default function Header() {
              {/* Cart */}
              <button 
                 onClick={() => setIsMiniCartOpen(true)}
+                aria-label="Open cart"
                 className="relative flex items-center gap-2 hover:bg-slate-100 p-2 rounded-lg transition-colors group"
              >
                 <div className="relative">
@@ -197,7 +199,7 @@ export default function Header() {
              </button>
 
              {/* Account */}
-             <div className="hidden lg:block pl-2 border-l border-slate-200 ml-2">
+             <div className="hidden md:block pl-2 border-l border-slate-200 ml-1 lg:ml-2">
                 <AccountDropdown sellerApplication={sellerApplication} />
              </div>
           </div>
@@ -205,10 +207,10 @@ export default function Header() {
 
         {/* 3. CATEGORY NAVIGATION BAR (Desktop Only) - Hides on Scroll */}
         <div className={cn(
-            "border-t border-slate-100 bg-white hidden lg:block overflow-hidden transition-all duration-300 ease-in-out",
+            "border-t border-slate-100 bg-white hidden md:block overflow-hidden transition-all duration-300 ease-in-out",
             isScrolled ? "h-0 opacity-0 border-none" : "h-12 opacity-100"
         )}>
-           <div className="max-w-7xl mx-auto px-6 h-full flex items-center gap-8">
+           <div className="max-w-store mx-auto px-4 lg:px-6 h-full flex items-center gap-4 lg:gap-8">
               {/* Mega Menu Trigger */}
               <div 
                 className="h-full flex items-center"
@@ -225,6 +227,8 @@ export default function Header() {
                 }}
               >
                  <button 
+                   onClick={() => setIsMegaMenuOpen((open) => !open)}
+                   aria-expanded={isMegaMenuOpen}
                    className={cn(
                        "flex items-center gap-2 text-sm font-extrabold uppercase tracking-wide px-4 h-8 rounded-md transition-colors",
                        isMegaMenuOpen ? "bg-slate-100 text-blue-600" : "text-slate-900 hover:text-blue-600 hover:bg-slate-50"
@@ -241,19 +245,32 @@ export default function Header() {
                  />
               </div>
 
-               <nav className="flex items-center gap-6 text-sm font-medium text-slate-600">
-                 <Link href="/search?sort=rating" className="hover:text-blue-600 transition-colors">Best Sellers</Link>
-                 <Link href="/search?sort=newest" className="hover:text-blue-600 transition-colors">New Arrivals</Link>
-                 <Link href="/flash-sales" className="text-red-500 font-bold hover:text-red-600 transition-colors flex items-center gap-1">
+               <nav className="flex items-center gap-5 lg:gap-6 text-sm font-medium text-slate-600 min-w-0 flex-1">
+                 <Link href="/flash-sales" className="text-red-500 font-bold hover:text-red-600 transition-colors shrink-0">
                     Today&apos;s Deals
                  </Link>
-                 
-                 {/* Links Separator */}
-                 <div className="h-4 w-px bg-slate-300 mx-2" />
+                 <Link href="/search?sort=rating" className="hover:text-blue-600 transition-colors shrink-0">Best Sellers</Link>
+                 <Link href="/search?sort=newest" className="hover:text-blue-600 transition-colors shrink-0">New Arrivals</Link>
+
+                 {/* Top categories fill the rest of the bar on wide screens */}
+                 {topCategories.length > 0 && (
+                   <>
+                     <div className="hidden xl:block h-4 w-px bg-slate-200 shrink-0" />
+                     {topCategories.map((c) => (
+                       <Link
+                         key={c.id}
+                         href={`/category/${c.slug}`}
+                         className="hidden xl:block hover:text-blue-600 transition-colors whitespace-nowrap"
+                       >
+                         {c.name}
+                       </Link>
+                     ))}
+                   </>
+                 )}
 
                  {/* Become a Seller - Auth Only */}
                  {!isLoading && isAuthenticated && (
-                    <Link href={sellerApplication ? "/seller/status" : "/seller/register"} className="hover:text-purple-600 transition-colors font-semibold">
+                    <Link href={sellerApplication ? "/seller/status" : "/seller/register"} className="ml-auto hover:text-purple-600 transition-colors font-semibold shrink-0">
                        {sellerApplication ? "Seller Status" : "Become a Seller"}
                     </Link>
                  )}
@@ -263,7 +280,7 @@ export default function Header() {
       </header>
       
       {/* Spacers to prevent content jumping */}
-      <div className={cn("transition-all duration-300", isScrolled ? "h-[60px]" : "h-[72px] lg:h-[120px]")} />
+      <div className={cn("transition-all duration-300", isScrolled ? "h-[60px]" : "h-[72px] md:h-[120px]")} />
 
       {/* Overlays */}
       <MobileMenu 

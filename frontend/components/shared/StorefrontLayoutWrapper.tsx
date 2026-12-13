@@ -25,7 +25,7 @@ export default function StorefrontLayoutWrapper({ children }: { children: React.
   // with dynamic client-only components (MobileNav, BottomNav, etc.)
   if (!mounted) {
     return (
-      <main className="min-h-screen max-w-7xl mx-auto px-4 py-6 mb-20 md:mb-0">
+      <main className="min-h-screen max-w-store mx-auto px-4 py-6 mb-20 md:mb-0">
         {children}
       </main>
     );
@@ -34,7 +34,7 @@ export default function StorefrontLayoutWrapper({ children }: { children: React.
   return (
     <>
       <Header />
-      <main className="min-h-screen max-w-7xl mx-auto px-4 py-6 mb-20 md:mb-0">
+      <main className="min-h-screen max-w-store mx-auto px-4 py-6 mb-20 md:mb-0">
         {children}
       </main>
       <Footer />

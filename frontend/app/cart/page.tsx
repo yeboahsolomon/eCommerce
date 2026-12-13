@@ -45,7 +45,7 @@ export default function CartPage() {
 
   // --- FILLED CART STATE ---
   return (
-    <div className="max-w-7xl mx-auto pb-24 md:pb-0">
+    <div className="max-w-store mx-auto pb-24 md:pb-0">
       <h1 className="text-2xl font-bold text-slate-900 mb-8">Shopping Cart</h1>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">

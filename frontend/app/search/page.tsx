@@ -90,7 +90,7 @@ function SearchPageContent() {
 
   return (
     <main className="min-h-screen bg-gray-50 pb-24 md:pb-8">
-      <div className="max-w-7xl mx-auto px-4 py-6">
+      <div className="max-w-store mx-auto px-4 py-6">
         <Breadcrumbs
           items={[
             { label: "Search", href: "/search" },
@@ -404,7 +404,7 @@ export default function SearchPage() {
     <Suspense
       fallback={
         <main className="min-h-screen bg-gray-50">
-          <div className="max-w-7xl mx-auto px-4 py-12">
+          <div className="max-w-store mx-auto px-4 py-12">
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
               {[...Array(8)].map((_, i) => (
                 <ProductCardSkeleton key={i} />

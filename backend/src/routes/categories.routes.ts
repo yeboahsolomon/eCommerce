@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import prisma from '../config/database.js';
 import { validate } from '../middleware/validate.middleware.js';
 import { authenticate, requireAdmin } from '../middleware/auth.middleware.js';
+import { listingFilters } from '../services/product.service.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { createCategorySchema, CreateCategoryInput } from '../utils/validators.js';
 import { generateSlug } from '../utils/helpers.js';
@@ -108,6 +109,11 @@ router.get(
         collection,
         minPrice,
         maxPrice,
+        inStock,
+        region,
+        minRating,
+        onSale,
+        seller,
       } = req.query;
 
       const pageNum = parseInt(page as string, 10) || 1;
@@ -154,7 +160,7 @@ router.get(
       const orderByClause: any =
         activeCollection && !sortBy
           ? COLLECTION_RULES[activeCollection].orderBy
-          : { [safeSortBy]: safeOrder };
+          : [{ [safeSortBy]: safeOrder }, { id: 'asc' }];
 
       const productWhere: Prisma.ProductWhereInput = {
         categoryId: { in: categoryIds },
@@ -162,7 +168,11 @@ router.get(
         ...(min !== undefined || max !== undefined
           ? { priceInPesewas: { ...(min !== undefined && { gte: min }), ...(max !== undefined && { lt: max }) } }
           : {}),
-        ...(activeCollection ? { AND: [COLLECTION_RULES[activeCollection].where()] } : {}),
+        ...(typeof seller === 'string' && seller ? { seller: { slug: seller } } : {}),
+        AND: [
+          ...(activeCollection ? [COLLECTION_RULES[activeCollection].where()] : []),
+          ...listingFilters({ inStock, region, minRating, onSale }),
+        ],
       };
 
       const [products, totalProducts] = await Promise.all([
