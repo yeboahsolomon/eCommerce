@@ -1,22 +1,21 @@
 "use client";
 
 import { api } from "@/lib/api";
-import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import type { AdminSellerDetail } from "@/types/admin";
+import { useParams } from "next/navigation";
+import { useEffect,useState } from "react";
 import Link from "next/link";
 import {
-  Loader2, ArrowLeft, ShoppingBag, Package, ClipboardList,
-  DollarSign, Star, MapPin, Mail, Phone, Calendar,
-  Ban, CheckCircle, Edit3, Save,
+Loader2,ArrowLeft,ShoppingBag,Package,ClipboardList,
+DollarSign,Star,MapPin,Mail,Phone,Calendar,
+Ban,CheckCircle,Edit3,Save,
 } from "lucide-react";
 import { toast } from "sonner";
 
 export default function SellerDetailPage() {
   const { id } = useParams();
-  const router = useRouter();
-  const [seller, setSeller] = useState<any>(null);
+  const [seller, setSeller] = useState<AdminSellerDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"overview" | "orders">("overview");
   const [editingCommission, setEditingCommission] = useState(false);
   const [commissionRate, setCommissionRate] = useState(5);
   const [savingCommission, setSavingCommission] = useState(false);
@@ -28,7 +27,7 @@ export default function SellerDetailPage() {
         const res = await api.getAdminSeller(id as string);
         if (res.success && res.data?.seller) {
           setSeller(res.data.seller);
-          setCommissionRate(res.data.seller.commissionRate || 5);
+          setCommissionRate(Number(res.data.seller.commissionRate) || 5);
         }
       } catch (err) {
         console.error("Error:", err);
@@ -46,7 +45,7 @@ export default function SellerDetailPage() {
       const res = await api.suspendSeller(id as string);
       if (res.success) {
         toast.success("Seller suspended");
-        setSeller({ ...seller, isActive: false });
+        setSeller((prev) => (prev ? { ...prev, isActive: false } : prev));
       } else toast.error(res.message || "Failed");
     } catch { toast.error("Error suspending seller"); }
     finally { setActionLoading(false); }
@@ -58,7 +57,7 @@ export default function SellerDetailPage() {
       const res = await api.activateSeller(id as string);
       if (res.success) {
         toast.success("Seller activated");
-        setSeller({ ...seller, isActive: true });
+        setSeller((prev) => (prev ? { ...prev, isActive: true } : prev));
       } else toast.error(res.message || "Failed");
     } catch { toast.error("Error activating seller"); }
     finally { setActionLoading(false); }
@@ -71,7 +70,7 @@ export default function SellerDetailPage() {
       if (res.success) {
         toast.success(`Commission updated to ${commissionRate}%`);
         setEditingCommission(false);
-        setSeller({ ...seller, commissionRate });
+        setSeller((prev) => (prev ? { ...prev, commissionRate } : prev));
       } else toast.error(res.message || "Failed");
     } catch { toast.error("Error updating commission"); }
     finally { setSavingCommission(false); }
@@ -197,7 +196,7 @@ export default function SellerDetailPage() {
                   className="p-1.5 text-green-400 hover:bg-green-500/10 rounded transition disabled:opacity-50">
                   {savingCommission ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                 </button>
-                <button onClick={() => { setEditingCommission(false); setCommissionRate(seller.commissionRate || 5); }}
+                <button onClick={() => { setEditingCommission(false); setCommissionRate(Number(seller.commissionRate) || 5); }}
                   className="p-1.5 text-slate-400 hover:bg-slate-700 rounded transition text-xs">Cancel</button>
               </div>
             ) : (
@@ -249,7 +248,7 @@ export default function SellerDetailPage() {
                 </tr>
               </thead>
               <tbody>
-                {seller.recentOrders.map((order: any) => (
+                {seller.recentOrders.map((order) => (
                   <tr key={order.id} className="border-t border-slate-700/30">
                     <td className="py-2.5 px-4 text-white text-xs font-medium">#{order.orderNumber}</td>
                     <td className="py-2.5 px-4 text-slate-400 text-xs">{order.customerName || "—"}</td>

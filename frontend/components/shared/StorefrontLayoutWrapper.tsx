@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useIsClient } from '@/lib/client-hooks';
 import { usePathname } from 'next/navigation';
 import Header from "./Header";
 import Footer from "./Footer";
@@ -9,11 +9,7 @@ import BottomNav from "./BottomNav";
 export default function StorefrontLayoutWrapper({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isAdmin = pathname?.startsWith('/admin');
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useIsClient();
 
   // Admin routes: render children directly without storefront chrome.
   // Use suppressHydrationWarning and a simple wrapper to avoid mismatch.

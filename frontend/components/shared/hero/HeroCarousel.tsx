@@ -1,9 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from 'react';
-import Image from 'next/image';
+import React,{ useCallback,useEffect,useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowRight,ChevronLeft,ChevronRight } from 'lucide-react';
 import useEmblaCarousel from 'embla-carousel-react';
 import Autoplay from 'embla-carousel-autoplay';
 

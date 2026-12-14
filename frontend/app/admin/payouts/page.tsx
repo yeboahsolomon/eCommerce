@@ -1,28 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { 
-  Wallet, 
-  Search, 
-  Filter, 
-  CheckCircle2, 
-  XCircle, 
-  Loader2, 
-  AlertCircle 
+import type { AdminPayout } from "@/types/admin";
+import {
+Wallet,Filter,
+CheckCircle2,
+XCircle,
+Loader2
 } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 export default function AdminPayoutsPage() {
-  const [payouts, setPayouts] = useState<any[]>([]);
+  const [payouts, setPayouts] = useState<AdminPayout[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
 
-  const fetchPayouts = async () => {
+  const fetchPayouts = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.getAdminPayouts({ page, limit: 20, status: statusFilter });
@@ -32,16 +29,16 @@ export default function AdminPayoutsPage() {
       } else {
         toast.error("Failed to load payouts");
       }
-    } catch (error) {
+    } catch {
       toast.error("An error occurred while loading payouts");
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, statusFilter]);
 
   useEffect(() => {
     fetchPayouts();
-  }, [page, statusFilter]);
+  }, [fetchPayouts]);
 
   const handleApprove = async (id: string, sellerName: string) => {
     if (!confirm(`Are you sure you want to approve and transfer funds to ${sellerName}? This action cannot be undone.`)) {
@@ -57,7 +54,7 @@ export default function AdminPayoutsPage() {
       } else {
         toast.error(res.message || "Failed to approve payout");
       }
-    } catch (error) {
+    } catch {
       toast.error("An error occurred");
     } finally {
       setActionLoading(null);
@@ -77,7 +74,7 @@ export default function AdminPayoutsPage() {
       } else {
         toast.error(res.message || "Failed to cancel payout");
       }
-    } catch (error) {
+    } catch {
       toast.error("An error occurred");
     } finally {
       setActionLoading(null);
@@ -164,7 +161,7 @@ export default function AdminPayoutsPage() {
                         </span>
                         <div>
                           <p className="text-sm font-medium text-slate-300">{payout.destinationNumber}</p>
-                          <p className="text-[10px] text-slate-500 truncate max-w-[120px]" title={payout.destinationName}>
+                          <p className="text-[10px] text-slate-500 truncate max-w-[120px]" title={payout.destinationName ?? undefined}>
                             {payout.destinationName}
                           </p>
                         </div>

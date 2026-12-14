@@ -1,21 +1,11 @@
 "use client";
 
 import { api } from "@/lib/api";
-import { useEffect, useState } from "react";
+import type { AdminOrderSummary as Order } from "@/types/admin";
+import { useEffect,useState } from "react";
 import Link from "next/link";
-import { Loader2, Search, Eye, Package } from "lucide-react";
+import { Loader2,Search,Eye,Package } from "lucide-react";
 import { toast } from "sonner";
-
-interface Order {
-  id: string;
-  orderNumber: string;
-  status: string;
-  customerName: string;
-  customerEmail: string;
-  totalInPesewas: number;
-  itemCount: number;
-  createdAt: string;
-}
 
 const statusColors: Record<string, string> = {
   PENDING: "bg-yellow-500/20 text-yellow-400",
@@ -55,10 +45,14 @@ export default function AdminOrdersPage() {
   const handleStatusChange = async (orderId: string, newStatus: string) => {
     setUpdatingId(orderId);
     try {
-      await api.updateAdminOrderStatus(orderId, newStatus);
+      const res = await api.updateAdminOrderStatus(orderId, newStatus);
+      if (!res.success) {
+        toast.error(res.message || "Failed to update status");
+        return;
+      }
       setOrders(orders.map((o) => o.id === orderId ? { ...o, status: newStatus } : o));
       toast.success("Order status updated");
-    } catch (err) {
+    } catch {
       toast.error("Failed to update status");
     } finally {
       setUpdatingId(null);

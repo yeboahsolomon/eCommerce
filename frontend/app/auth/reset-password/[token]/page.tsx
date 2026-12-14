@@ -9,9 +9,8 @@ import { Loader2 } from "lucide-react";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { useParams, useRouter } from "next/navigation";
+import { useParams,useRouter } from "next/navigation";
 
-import { SITE } from "@/lib/site";
 const resetPasswordSchema = z.object({
   newPassword: z.string().min(6, "Password must be at least 6 characters"),
   confirmPassword: z.string()

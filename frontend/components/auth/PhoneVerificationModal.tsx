@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { RecaptchaVerifier, signInWithPhoneNumber, ConfirmationResult } from "firebase/auth";
+import { useState,useEffect,useRef } from "react";
+import { RecaptchaVerifier,signInWithPhoneNumber,ConfirmationResult } from "firebase/auth";
 import { auth } from "@/lib/firebase";
-import { Loader2, X, Phone, ShieldCheck } from "lucide-react";
+import { Loader2,X,Phone,ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 interface PhoneVerificationModalProps {
@@ -42,7 +42,7 @@ export default function PhoneVerificationModal({ isOpen, onClose, onSuccess, pho
       
       // Cleanup any pre-existing verifier to prevent "removed client element" errors
       if (window.recaptchaVerifier) {
-        try { window.recaptchaVerifier.clear(); } catch (e) {}
+        try { window.recaptchaVerifier.clear(); } catch {}
         window.recaptchaVerifier = undefined;
       }
 
@@ -61,7 +61,7 @@ export default function PhoneVerificationModal({ isOpen, onClose, onSuccess, pho
       return () => clearTimeout(timer);
     } else {
       if (window.recaptchaVerifier) {
-        try { window.recaptchaVerifier.clear(); } catch (e) {}
+        try { window.recaptchaVerifier.clear(); } catch {}
         window.recaptchaVerifier = undefined;
       }
     }
@@ -91,9 +91,9 @@ export default function PhoneVerificationModal({ isOpen, onClose, onSuccess, pho
       setStep('VERIFYING');
       setCooldown(60); // Reset cooldown on resend
       toast.success("Verification code sent to " + formattedPhone);
-    } catch (error: any) {
+    } catch (error) {
       console.error(error);
-      toast.error(error.message || "Failed to send code. Make sure your number format is correct.");
+      toast.error((error instanceof Error && error.message) || "Failed to send code. Make sure your number format is correct.");
       onClose(); // Exit if sending fails on mount
     } finally {
       setIsLoading(false);
@@ -113,7 +113,7 @@ export default function PhoneVerificationModal({ isOpen, onClose, onSuccess, pho
       toast.success("Phone verified successfully!");
       onSuccess(idToken);
       onClose();
-    } catch (error: any) {
+    } catch (error) {
       console.error(error);
       toast.error("Invalid verification code. Please try again.");
     } finally {
@@ -245,6 +245,6 @@ export default function PhoneVerificationModal({ isOpen, onClose, onSuccess, pho
 // Add global type for RecaptchaVerifier
 declare global {
   interface Window {
-    recaptchaVerifier: any;
+    recaptchaVerifier: RecaptchaVerifier | undefined;
   }
 }

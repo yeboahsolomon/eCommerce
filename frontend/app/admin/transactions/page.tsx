@@ -1,29 +1,19 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState,useEffect } from "react";
 import { api } from "@/lib/api";
-import { 
-  CreditCard, Search, Filter, Download, 
-  CheckCircle2, Clock, XCircle, Wallet, ArrowUpRight, TrendingUp, AlertTriangle
+import type { Transaction, TransactionsSummary } from "@/types/admin";
+import {
+CreditCard,Search,Download,
+CheckCircle2,Clock,XCircle,Wallet,TrendingUp,AlertTriangle
 } from "lucide-react";
-
-export interface Transaction {
-  id: string;
-  referenceId: string;
-  customerName: string;
-  customerPhone: string;
-  amount: number;
-  method: "Paystack" | "MTN MoMo" | "Telecel Cash" | "AirtelTigo";
-  status: "Success" | "Pending" | "Failed";
-  date: string;
-}
 
 export default function TransactionsPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [methodFilter, setMethodFilter] = useState("All");
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [summary, setSummary] = useState<any>(null);
+  const [summary, setSummary] = useState<TransactionsSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -34,8 +24,8 @@ export default function TransactionsPage() {
           api.getAdminTransactions({ status: statusFilter, method: methodFilter, search: searchTerm }),
           api.getAdminTransactionsSummary()
         ]);
-        if (txnRes.success) setTransactions(txnRes.data);
-        if (summaryRes.success) setSummary(summaryRes.data);
+        if (txnRes.success) setTransactions(txnRes.data ?? []);
+        if (summaryRes.success && summaryRes.data) setSummary(summaryRes.data);
       } catch (err) {
         console.error("Failed to load transactions", err);
       } finally {
@@ -96,8 +86,8 @@ export default function TransactionsPage() {
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         {[
-          { label: "Total Paid Out", value: `₵ ${(summary?.totalPaidOutInPesewas / 100 || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`, icon: Wallet, color: "bg-green-500/15 text-green-400", trend: "" },
-          { label: "Pending Settlements", value: `₵ ${(summary?.pendingSettlementsInPesewas / 100 || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`, icon: Clock, color: "bg-yellow-500/15 text-yellow-400", trend: "Active" },
+          { label: "Total Paid Out", value: `₵ ${((summary?.totalPaidOutInPesewas ?? 0) / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}`, icon: Wallet, color: "bg-green-500/15 text-green-400", trend: "" },
+          { label: "Pending Settlements", value: `₵ ${((summary?.pendingSettlementsInPesewas ?? 0) / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}`, icon: Clock, color: "bg-yellow-500/15 text-yellow-400", trend: "Active" },
           { label: "Failed Transactions", value: summary?.failedTransactions || 0, icon: AlertTriangle, color: "bg-red-500/15 text-red-400", trend: "" },
           { label: "Success Rate", value: `${summary?.successRate || 0}%`, icon: TrendingUp, color: "bg-blue-500/15 text-blue-400", trend: "" },
         ].map((card, i) => (

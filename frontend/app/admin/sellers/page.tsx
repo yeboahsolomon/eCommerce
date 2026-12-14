@@ -1,6 +1,8 @@
 "use client";
 
 import { api } from "@/lib/api";
+import type { AdminSellerSummary } from "@/types/admin";
+import type { Pagination } from "@/types";
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import {
@@ -10,12 +12,12 @@ import {
 import { toast } from "sonner";
 
 export default function AdminSellersPage() {
-  const [sellers, setSellers] = useState<any[]>([]);
+  const [sellers, setSellers] = useState<AdminSellerSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
-  const [pagination, setPagination] = useState<any>(null);
+  const [pagination, setPagination] = useState<Pagination | null>(null);
   const [actionId, setActionId] = useState<string | null>(null);
 
   const fetchSellers = useCallback(async () => {

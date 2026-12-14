@@ -1,4 +1,5 @@
-import { request } from './client';
+import { request, type ApiResponse } from './client';
+import type { AxiosError } from 'axios';
 import type { Review, SearchResult, SearchSuggestion, Pagination, ProductQueryParams } from '../../types';
 import { axiosInstance } from '../axios';
 
@@ -30,28 +31,29 @@ export const searchApi = {
   },
 };
 
+export interface UploadedImage {
+  url: string;
+  fileId: string;
+  publicId: string;
+}
+
 export const uploadsApi = {
-  async uploadImage(file: File, type: 'product' | 'avatar' = 'product') {
+  async uploadImage(file: File, type: 'product' | 'avatar' = 'product'): Promise<ApiResponse<UploadedImage>> {
     const formData = new FormData();
     formData.append('image', file);
     formData.append('type', type);
 
     try {
-      const response = await axiosInstance.post<{ success: boolean; data: { url: string; fileId: string; publicId: string }; message?: string }>('/upload/image', formData, {
+      const response = await axiosInstance.post<ApiResponse<UploadedImage>>('/upload/image', formData, {
         headers: {
           'Content-Type': undefined,
         }
       });
       return response.data;
-    } catch (error: any) {
+    } catch (err) {
+      const error = err as AxiosError<{ message?: string }>;
       console.error('Upload error:', error);
-      if (error.response) {
-        return {
-          success: false,
-          message: error.response.data.message || 'Upload failed',
-        };
-      }
-      return { success: false, message: 'Upload failed' };
+      return { success: false, message: error.response?.data?.message || 'Upload failed' };
     }
   },
 };

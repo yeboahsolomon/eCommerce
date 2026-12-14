@@ -6,8 +6,10 @@ interface Props {
   onSelect: (value: "MOMO" | "CARD" | "CASH") => void;
 }
 
+type PaymentMethod = "MOMO" | "CARD" | "CASH";
+
 export default function PaymentMethodSelector({ selected, onSelect }: Props) {
-  const methods = [
+  const methods: { id: PaymentMethod; label: string; brands: string; icon: typeof Smartphone; color: string; bg: string; accent: string; ring: string }[] = [
     { 
       id: "MOMO", 
       label: "Mobile Money", 
@@ -40,7 +42,7 @@ export default function PaymentMethodSelector({ selected, onSelect }: Props) {
         <button
           key={method.id}
           type="button"
-          onClick={() => onSelect(method.id as any)}
+          onClick={() => onSelect(method.id)}
           className={cn(
             "relative flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all",
             selected === method.id

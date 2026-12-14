@@ -2,13 +2,13 @@
 
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
-import { useState, useRef } from "react";
+import { useState,useRef } from "react";
 import PhoneVerificationModal from "@/components/auth/PhoneVerificationModal";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Input } from "@/components/ui/Input";
-import { Loader2, Camera, ChevronRight, AlertCircle, CheckCircle2, Mail } from "lucide-react";
+import { Loader2,Camera,ChevronRight,AlertCircle,CheckCircle2,Mail } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -71,10 +71,9 @@ export default function SettingsPage() {
     setIsUploading(true);
     try {
       const res = await api.uploadImage(file, 'avatar');
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      if (res.success && (res as any).data) {
+      if (res.success && res.data) {
         // Update profile with new avatar URL
-        const updateRes = await updateProfile({ avatarUrl: (res as any).data.url });
+        const updateRes = await updateProfile({ avatarUrl: res.data.url });
         if (updateRes.success) {
           toast.success("Profile picture updated!");
         } else {
@@ -124,7 +123,7 @@ export default function SettingsPage() {
       } else {
         toast.error("Failed to update profile");
       }
-    } catch (error) {
+    } catch {
       toast.error("An error occurred");
     } finally {
       setIsSaving(false);
@@ -148,7 +147,7 @@ export default function SettingsPage() {
       } else {
           toast.error("Server verification failed.");
       }
-    } catch(err) {
+    } catch {
       toast.error("An error occurred confirming verification.");
     } finally {
       setIsSaving(false);
@@ -172,7 +171,7 @@ export default function SettingsPage() {
       // Use the new api method
       await api.resendVerification(); 
       toast.success("Verification email sent! Check your inbox.");
-    } catch (error) {
+    } catch {
       toast.error("Failed to send verification email");
     } finally {
       setIsResending(false);

@@ -1,29 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState,useEffect,useCallback } from "react";
 import { api } from "@/lib/api";
+import type { AuditLog,AuditLogPage,SecurityLog } from "@/types/admin";
 import { toast } from "sonner";
-import { Activity, Search, Filter, ShieldAlert, Download, AlertTriangle, RefreshCw } from "lucide-react";
-
-interface AuditLog {
-  id: string;
-  adminEmail: string;
-  action: string;
-  entityType: string;
-  entityId: string;
-  details?: any;
-  ipAddress?: string;
-  createdAt: string;
-}
-
-interface SecurityLog {
-  id: string;
-  ip: string;
-  email: string;
-  timestamp: string;
-  status: string;
-  attempts: number;
-}
+import { Activity,Search,Filter,ShieldAlert,Download,AlertTriangle,RefreshCw } from "lucide-react";
 
 export default function AdminAuditLogsPage() {
   
@@ -67,7 +48,7 @@ export default function AdminAuditLogsPage() {
     toast.success("Security logs exported to CSV");
   };
 
-  const fetchLogs = async () => {
+  const fetchLogs = useCallback(async () => {
     setLoading(true);
     try {
       const queryParams = new URLSearchParams({
@@ -78,49 +59,49 @@ export default function AdminAuditLogsPage() {
       if (entityType) queryParams.append("entityType", entityType);
       if (actionFilter) queryParams.append("action", actionFilter);
 
-      const res = await api.request<any>("GET", `/admin/audit-logs?${queryParams.toString()}`);
+      const res = await api.request<AuditLogPage<AuditLog>>("GET", `/admin/audit-logs?${queryParams.toString()}`);
       
-      if (res.success) {
+      if (res.success && res.data) {
         setLogs(res.data.logs);
         setTotalPages(res.data.pagination.pages);
       } else {
         toast.error(res.message || "Failed to fetch audit logs");
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to load audit logs");
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, entityType, actionFilter]);
 
-  const fetchSecurityLogs = async () => {
+  const fetchSecurityLogs = useCallback(async () => {
     setLoadingSecurity(true);
     try {
-      const res = await api.request<any>("GET", `/admin/audit-logs/security-logs?page=${securityPage}&limit=20`);
-      if (res.success) {
+      const res = await api.request<AuditLogPage<SecurityLog>>("GET", `/admin/audit-logs/security-logs?page=${securityPage}&limit=20`);
+      if (res.success && res.data) {
         setSecurityLogs(res.data.logs);
         setSecurityTotalPages(res.data.pagination.pages);
       } else {
         toast.error(res.message || "Failed to fetch security logs");
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to load security logs");
     } finally {
       setLoadingSecurity(false);
     }
-  };
+  }, [securityPage]);
 
   useEffect(() => {
     if (activeTab === "system") {
       fetchLogs();
     }
-  }, [activeTab, page, entityType, actionFilter]);
+  }, [activeTab, fetchLogs]);
 
   useEffect(() => {
     if (activeTab === "logins") {
       fetchSecurityLogs();
     }
-  }, [activeTab, securityPage]);
+  }, [activeTab, fetchSecurityLogs]);
 
   const handleEntityChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
       setEntityType(e.target.value);
@@ -256,7 +237,7 @@ export default function AdminAuditLogsPage() {
                           <Activity className="w-8 h-8 text-slate-500" />
                         </div>
                         <p className="font-medium text-white mb-1">No Audit Logs Found</p>
-                        <p className="text-sm">We couldn't find any system events matching your criteria.</p>
+                        <p className="text-sm">We couldn&apos;t find any system events matching your criteria.</p>
                       </td>
                     </tr>
                   ) : (

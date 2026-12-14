@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import type { SalesChartPoint } from "@/types/admin";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from "recharts";
@@ -12,34 +13,38 @@ export interface SalesDataPoint {
   revenue: number;
 }
 
-const mockData: Record<ChartView, SalesDataPoint[]> = {
-  daily: [
-    { date: "Apr 22", revenue: 4500 },
-    { date: "Apr 23", revenue: 5200 },
-    { date: "Apr 24", revenue: 4800 },
-    { date: "Apr 25", revenue: 6100 },
-    { date: "Apr 26", revenue: 5900 },
-    { date: "Apr 27", revenue: 7200 },
-    { date: "Apr 28", revenue: 6800 },
-  ],
-  weekly: [
-    { date: "Week 1", revenue: 35000 },
-    { date: "Week 2", revenue: 42000 },
-    { date: "Week 3", revenue: 38000 },
-    { date: "Week 4", revenue: 45000 },
-  ],
-  monthly: [
-    { date: "Jan", revenue: 120000 },
-    { date: "Feb", revenue: 135000 },
-    { date: "Mar", revenue: 142000 },
-    { date: "Apr", revenue: 160000 },
-  ]
-};
+const DAILY_POINTS = 14;
 
-export default function RevenueLineChart() {
+/** Group daily sales (YYYY-MM-DD, oldest first) into the chosen view. */
+function bucket(points: SalesChartPoint[], view: ChartView): SalesDataPoint[] {
+  if (view === "daily") {
+    return points.slice(-DAILY_POINTS).map((p) => ({
+      date: new Date(p.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" }),
+      revenue: p.revenue,
+    }));
+  }
+
+  const groups = new Map<string, number>();
+  for (const p of points) {
+    const d = new Date(p.date);
+    let key: string;
+    if (view === "monthly") {
+      key = d.toLocaleDateString("en-GB", { month: "short", year: "numeric" });
+    } else {
+      // Week starting Monday
+      const monday = new Date(d);
+      monday.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+      key = `w/c ${monday.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
+    }
+    groups.set(key, (groups.get(key) ?? 0) + p.revenue);
+  }
+  return [...groups].map(([date, revenue]) => ({ date, revenue: Math.round(revenue * 100) / 100 }));
+}
+
+export default function RevenueLineChart({ data: daily }: { data: SalesChartPoint[] }) {
   const [view, setView] = useState<ChartView>("daily");
 
-  const data = mockData[view];
+  const data = useMemo(() => bucket(daily, view), [daily, view]);
 
   return (
     <div className="h-full flex flex-col">
@@ -66,7 +71,7 @@ export default function RevenueLineChart() {
             <YAxis stroke="#64748b" tick={{ fontSize: 11 }} tickFormatter={(v) => `₵${v}`} axisLine={false} tickLine={false} />
             <Tooltip
               contentStyle={{ backgroundColor: "#1e293b", border: "1px solid #334155", borderRadius: "8px", color: "#fff" }}
-              formatter={(v: any) => [`₵${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2 })}`, "Revenue"]}
+              formatter={(v) => [`₵${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2 })}`, "Revenue"]}
               labelStyle={{ color: "#94a3b8", marginBottom: "4px" }}
             />
             <Line 

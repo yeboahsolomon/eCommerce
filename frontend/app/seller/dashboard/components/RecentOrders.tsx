@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { ShoppingBag } from "lucide-react";
-import { Order } from "@/types";
+import type { SellerOrderSummary } from "@/types/seller";
 
 interface RecentOrdersProps {
-  orders: Order[];
+  orders: SellerOrderSummary[];
 }
 
 const formatCurrency = (amountInPesewas: number) => {
@@ -24,10 +24,10 @@ export function RecentOrders({ orders }: RecentOrdersProps) {
 
       <div className="space-y-4">
           {orders && orders.length > 0 ? (
-            orders.slice(0, 5).map((order: any) => (
+            orders.slice(0, 5).map((order) => (
                 <div key={order.id} className="flex items-center gap-4 p-3 hover:bg-slate-50 rounded-xl transition cursor-pointer border border-transparent hover:border-slate-100">
                   <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center text-blue-600 font-bold shrink-0">
-                      {order.user?.firstName?.[0] || 'U'}
+                      <ShoppingBag className="w-5 h-5" />
                   </div>
                   <div className="flex-1 min-w-0">
                       <p className="text-sm font-bold text-slate-900 truncate">Order #{order.orderNumber}</p>
@@ -36,7 +36,7 @@ export function RecentOrders({ orders }: RecentOrdersProps) {
                   <div className="text-right">
                       <p className="text-sm font-bold text-slate-900">{formatCurrency(order.totalAmount)}</p>
                       <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${
-                        order.status === 'COMPLETED' ? 'bg-green-100 text-green-700' :
+                        order.status === 'DELIVERED' ? 'bg-green-100 text-green-700' :
                         order.status === 'PENDING' ? 'bg-yellow-100 text-yellow-700' :
                         'bg-slate-100 text-slate-600'
                       }`}>

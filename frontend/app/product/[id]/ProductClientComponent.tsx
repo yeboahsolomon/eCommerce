@@ -50,14 +50,14 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
       setIsLoading(true);
       try {
         const res = await api.getProduct(id);
-        if (res.success && (res.data as any)?.product) {
-          const p = (res.data as any).product;
+        if (res.success && res.data?.product) {
+          const p = res.data.product;
           // Normalize the product shape
           const normalizedProduct: Product = {
             ...p,
             image: p.images?.[0]?.url || null,
             averageRating: Number(p.averageRating) || 0,
-            inStock: p.inStock ?? (p.stockQuantity > 0),
+            inStock: p.inStock ?? ((p.stockQuantity ?? 0) > 0),
           };
           setProduct(normalizedProduct);
         } else {
@@ -401,15 +401,6 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
                   with premium materials and excellent craftsmanship. Perfect for everyday use.
                 </p>
               )}
-              <div>
-                <h4 className="font-semibold text-slate-900 mb-3">Key Features</h4>
-                <ul className="list-disc pl-5 space-y-2 marker:text-blue-500">
-                  <li>High durability and long-lasting performance</li>
-                  <li>Premium finish and elegant design</li>
-                  <li>Best value for money in its category</li>
-                  <li>1 Year Warranty included</li>
-                </ul>
-              </div>
             </div>
           </div>
 
@@ -555,18 +546,6 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
                        <p className="font-bold text-slate-900 text-sm">Return Policy</p>
                        <p className="text-xs text-slate-500 mt-1 leading-relaxed">
                          Free return within 7 days for most items.
-                       </p>
-                    </div>
-                 </div>
-
-                 <div className="flex gap-3 pt-4 border-t border-slate-100">
-                    <div className="bg-blue-50 p-2.5 rounded-lg h-fit flex-shrink-0">
-                       <ShieldCheck className="h-5 w-5 text-blue-600" />
-                    </div>
-                    <div>
-                       <p className="font-bold text-slate-900 text-sm">Warranty</p>
-                       <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                         1 Year Limited Warranty.
                        </p>
                     </div>
                  </div>

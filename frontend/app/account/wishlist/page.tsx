@@ -1,15 +1,13 @@
 "use client";
 
 import { useAuth } from "@/context/AuthContext";
-import { api } from "@/lib/api";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { Product } from "@/types";
 import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ChevronRight, Loader2, Heart, ShoppingCart, Trash2, ImageOff } from "lucide-react";
-import { toast } from "sonner";
+import { ChevronRight,Loader2,Heart,ShoppingCart,Trash2,ImageOff } from "lucide-react";
 
 interface WishlistItem {
   id: string;
@@ -106,7 +104,7 @@ export default function WishlistPage() {
                   ₵{(
                     item.product.priceInPesewas !== undefined
                       ? item.product.priceInPesewas / 100
-                      : (item.product as any).priceInCedis || 0
+                      : item.product.priceInCedis || 0
                   ).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                 </p>
 

@@ -2,6 +2,7 @@
 
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { ChevronLeft, ChevronRight, ZoomIn, X, Maximize2 } from 'lucide-react';
+import NextImage from 'next/image';
 
 interface ImageZoomProps {
   images: { url: string; alt?: string }[];
@@ -161,10 +162,12 @@ export default function ImageZoom({ images, productName }: ImageZoomProps) {
     };
   }, [showGallery, prevImage, nextImage]);
 
-  // Reset pinch scale when closing modal or changing image
-  useEffect(() => {
+  // Reset pinch scale when the gallery closes (adjusted during render, not in an effect)
+  const [galleryWasOpen, setGalleryWasOpen] = useState(showGallery);
+  if (galleryWasOpen !== showGallery) {
+    setGalleryWasOpen(showGallery);
     if (!showGallery) setPinchScale(1);
-  }, [showGallery]);
+  }
 
   // --- CSS Keyframes ---
   const cssAnimations = useMemo(() => `
@@ -241,6 +244,8 @@ export default function ImageZoom({ images, productName }: ImageZoomProps) {
             <div className="absolute inset-0 img-skeleton z-[1]" />
           )}
 
+          {/* Plain <img>: the hover zoom needs the full-resolution original, not a resized copy. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             key={`main-${activeIndex}`}
             src={activeImage}
@@ -324,16 +329,18 @@ export default function ImageZoom({ images, productName }: ImageZoomProps) {
                 key={i}
                 onMouseEnter={() => goToImage(i, i > activeIndex ? 'left' : 'right')}
                 onClick={() => goToImage(i, i > activeIndex ? 'left' : 'right')}
-                className={`shrink-0 w-[72px] h-[72px] rounded-lg overflow-hidden border-2 transition-all duration-200 ${
+                className={`relative shrink-0 w-[72px] h-[72px] rounded-lg overflow-hidden border-2 transition-all duration-200 ${
                   i === activeIndex
                     ? 'border-blue-600 ring-2 ring-blue-600/20 shadow-sm'
                     : 'border-slate-200 hover:border-blue-400 opacity-75 hover:opacity-100'
                 }`}
               >
-                <img
+                <NextImage
                   src={img.url}
                   alt={img.alt || `${productName} ${i + 1}`}
-                  className="w-full h-full object-cover"
+                  fill
+                  sizes="72px"
+                  className="object-cover"
                 />
               </button>
             ))}
@@ -401,6 +408,8 @@ export default function ImageZoom({ images, productName }: ImageZoomProps) {
               <div className="absolute inset-0 m-auto w-[60%] h-[60%] max-w-lg max-h-lg img-skeleton-dark rounded-2xl" />
             )}
 
+            {/* Plain <img>: pinch-zoom needs the full-resolution original. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               key={`modal-${activeIndex}`}
               src={activeImage}
@@ -460,16 +469,18 @@ export default function ImageZoom({ images, productName }: ImageZoomProps) {
                       e.stopPropagation();
                       goToImage(i, i > activeIndex ? 'left' : 'right');
                     }}
-                    className={`shrink-0 w-16 h-16 md:w-20 md:h-20 rounded-xl overflow-hidden border-[3px] transition-all duration-300 ${
+                    className={`relative shrink-0 w-16 h-16 md:w-20 md:h-20 rounded-xl overflow-hidden border-[3px] transition-all duration-300 ${
                       i === activeIndex
                         ? 'border-white shadow-[0_0_15px_rgba(255,255,255,0.4)] transform -translate-y-2'
                         : 'border-transparent opacity-50 hover:opacity-100 hover:-translate-y-1'
                     }`}
                   >
-                    <img
+                    <NextImage
                       src={img.url}
                       alt={img.alt || `${productName} ${i + 1}`}
-                      className="w-full h-full object-cover"
+                      fill
+                      sizes="80px"
+                      className="object-cover"
                     />
                   </button>
                 ))}

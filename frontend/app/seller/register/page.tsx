@@ -2,11 +2,9 @@
 
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
-import { useState } from "react";
-import { toast } from "sonner";
-import { 
-  Store, TrendingUp, CreditCard, Headphones, ShieldCheck, 
-  BarChart3, Package, Users, ChevronRight, CheckCircle, Loader2
+import {
+Store,CreditCard,Headphones,ShieldCheck,
+BarChart3,Package,Users,ChevronRight,CheckCircle
 } from "lucide-react";
 
 import { SITE } from "@/lib/site";

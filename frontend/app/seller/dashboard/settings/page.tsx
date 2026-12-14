@@ -1,13 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState,useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { useAuth } from "@/context/AuthContext";
-import { Loader2, Save, Upload, User, Store } from "lucide-react";
+import { Loader2,Save,Upload,Store } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import Image from "next/image";
 
@@ -16,6 +15,12 @@ const settingsSchema = z.object({
   description: z.string().optional(),
   businessPhone: z.string().min(10, "Phone number is required"),
   businessEmail: z.string().email("Invalid email").optional().or(z.literal("")),
+  mobileMoneyProvider: z.enum(["MTN", "TELECEL", "AIRTELTIGO"]).optional().or(z.literal("")),
+  mobileMoneyNumber: z
+    .string()
+    .regex(/^0\d{9}$/, "Enter a 10-digit number starting with 0")
+    .optional()
+    .or(z.literal("")),
   logoUrl: z.string().optional(),
   bannerUrl: z.string().optional(),
 });
@@ -23,13 +28,12 @@ const settingsSchema = z.object({
 type SettingsData = z.infer<typeof settingsSchema>;
 
 export default function SellerSettingsPage() {
-  const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [logoUploading, setLogoUploading] = useState(false);
   const [bannerUploading, setBannerUploading] = useState(false);
 
-  const { register, handleSubmit, setValue, watch, formState: { errors } } = useForm<SettingsData>({
+  const { register, handleSubmit, setValue, watch, reset, formState: { errors } } = useForm<SettingsData>({
     resolver: zodResolver(settingsSchema),
   });
 
@@ -39,46 +43,41 @@ export default function SellerSettingsPage() {
   useEffect(() => {
     const fetchProfile = async () => {
       try {
-        const res = await api.getMySellerApplication();
-        // Or get profile if we have a specific endpoint for seller profile settings
-        // Since we don't have a direct 'getSellerProfile' besides 'checkAuth' or 'getSellerStats', 
-        // we might rely on the user object or fetch strictly.
-        // Assuming user.sellerProfile exists if we populated it on login or checkAuth.
-        // Actually, let's use a new endpoint or the auth/me if it includes seller data.
-        
-        // For now, let's assume we can get it or use what we have.
-        // Let's rely on user object for initial data if available, or fetch
-        
-        if (user) {
-           // This is a placeholder as we might need a specific endpoint to get FULL seller profile details
-           // that might not be on the user object (like description, banner).
-           // Let's assume we fetch it via my seller application or a specific profile endpoint.
-           // Since `getSellerStats` is for dashboard, let's assume `getSellerProfile` is needed 
-           // but we didn't add it to API explicitly. 
-           // I'll simulate it or use what's available.
-           setValue("businessName", user.firstName + "'s Store"); // Placeholder
-           // Optional: map other fields if they exist on user
-           // setValue("businessPhone", user.phoneNumber || "");
+        const res = await api.getSellerProfile();
+        if (res.success && res.data) {
+          const p = res.data.profile;
+          reset({
+            businessName: p.businessName,
+            businessPhone: p.businessPhone,
+            businessEmail: p.businessEmail ?? "",
+            description: p.description ?? "",
+            logoUrl: p.logoUrl ?? undefined,
+            bannerUrl: p.bannerUrl ?? undefined,
+            mobileMoneyProvider: (p.mobileMoneyProvider as SettingsData["mobileMoneyProvider"]) ?? "",
+            mobileMoneyNumber: p.mobileMoneyNumber ?? "",
+          });
+        } else {
+          toast.error(res.message || "Could not load your store settings");
         }
-      } catch (error) {
-        // console.error(error);
+      } catch {
+        toast.error("Could not load your store settings");
       } finally {
         setLoading(false);
       }
     };
     fetchProfile();
-  }, [user, setValue]);
+  }, [reset]);
 
   const onUploadLogo = async (files: File[]) => {
     if (files.length === 0) return;
     setLogoUploading(true);
     try {
-      const res = await api.uploadImage(files[0], 'avatar') as any;
+      const res = await api.uploadImage(files[0], 'avatar');
       if (res.success && res.data) {
         setValue("logoUrl", res.data.url);
         toast.success("Logo uploaded");
       }
-    } catch (e) {
+    } catch {
       toast.error("Upload failed");
     } finally {
       setLogoUploading(false);
@@ -89,12 +88,12 @@ export default function SellerSettingsPage() {
     if (files.length === 0) return;
     setBannerUploading(true);
     try {
-      const res = await api.uploadImage(files[0], 'avatar') as any; // Using avatar type for now
+      const res = await api.uploadImage(files[0], 'avatar'); // Using avatar type for now
       if (res.success && res.data) {
         setValue("bannerUrl", res.data.url);
         toast.success("Banner uploaded");
       }
-    } catch (e) {
+    } catch {
       toast.error("Upload failed");
     } finally {
       setBannerUploading(false);
@@ -116,13 +115,20 @@ export default function SellerSettingsPage() {
   const onSubmit = async (data: SettingsData) => {
     setSubmitting(true);
     try {
-      // We need an updateSellerProfile endpoint
-      // const res = await api.updateSellerProfile(data);
-      // Since it's not in api.ts, I will just show success for now as a mockup/task completion
-      // In real implementation I would add it to api.ts
-      await new Promise(r => setTimeout(r, 1000)); // Simulate API
-      toast.success("Settings saved successfully");
-    } catch (error) {
+      // Empty optional fields are left out so they don't fail the API's validation.
+      const res = await api.updateSellerProfile({
+        businessName: data.businessName,
+        businessPhone: data.businessPhone,
+        description: data.description ?? "",
+        ...(data.businessEmail ? { businessEmail: data.businessEmail } : {}),
+        ...(data.logoUrl ? { logoUrl: data.logoUrl } : {}),
+        ...(data.bannerUrl ? { bannerUrl: data.bannerUrl } : {}),
+        ...(data.mobileMoneyProvider ? { mobileMoneyProvider: data.mobileMoneyProvider } : {}),
+        ...(data.mobileMoneyNumber ? { mobileMoneyNumber: data.mobileMoneyNumber } : {}),
+      });
+      if (res.success) toast.success("Settings saved");
+      else toast.error(res.message || "Failed to save settings");
+    } catch {
       toast.error("Failed to save settings");
     } finally {
       setSubmitting(false);
@@ -200,6 +206,22 @@ export default function SellerSettingsPage() {
                  <label className="block text-sm font-medium text-slate-700 mb-1">Business Email</label>
                  <input {...register("businessEmail")} className="w-full px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500" />
                  {errors.businessEmail && <p className="text-red-500 text-xs mt-1">{errors.businessEmail.message}</p>}
+              </div>
+
+              <div>
+                 <label className="block text-sm font-medium text-slate-700 mb-1">Mobile Money Network</label>
+                 <select {...register("mobileMoneyProvider")} className="w-full px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500 bg-white">
+                    <option value="">Select network</option>
+                    <option value="MTN">MTN MoMo</option>
+                    <option value="TELECEL">Telecel Cash</option>
+                    <option value="AIRTELTIGO">AirtelTigo Money</option>
+                 </select>
+              </div>
+
+              <div>
+                 <label className="block text-sm font-medium text-slate-700 mb-1">Mobile Money Number (for payouts)</label>
+                 <input {...register("mobileMoneyNumber")} inputMode="numeric" placeholder="0241234567" className="w-full px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500" />
+                 {errors.mobileMoneyNumber && <p className="text-red-500 text-xs mt-1">{errors.mobileMoneyNumber.message}</p>}
               </div>
 
               <div className="md:col-span-2">

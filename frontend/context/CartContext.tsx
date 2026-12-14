@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useAuth } from "./AuthContext";
-import { Cart, CartContextType, Product } from "@/types";
+import type { Cart, CartContextType, CartItem, Product } from "@/types";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 
@@ -10,20 +10,41 @@ const CART_STORAGE_KEY = "ghana-market-cart";
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
+/** Price in pesewas, falling back to the cedis copy some API responses carry. */
+function pricePesewas(p: { priceInPesewas?: number; priceInCedis?: number }): number {
+  if (p.priceInPesewas !== undefined) return p.priceInPesewas;
+  return p.priceInCedis ? p.priceInCedis * 100 : 0;
+}
+
+function subtotalInCedis(items: CartItem[]): number {
+  return items.reduce((sum, item) => sum + (pricePesewas(item.product) / 100) * item.quantity, 0);
+}
+
+/** Cart item as the server sends it: product images not yet flattened. */
+type ServerCartItem = Omit<CartItem, "product"> & {
+  priceAtAddInPesewas?: number;
+  product?: Partial<CartItem["product"]> & { images?: { url: string }[] };
+};
+type ServerCart = Omit<Cart, "items" | "itemCount" | "subtotalInCedis"> & { items?: ServerCartItem[] };
+
+/** Saved guest cart (localStorage); older saves may lack fields. */
+interface StoredCart {
+  items?: { productId: string; quantity?: number; variantId?: string }[];
+}
+
 // Helper to ensure Cart object always has calculated totals
-function normalizeCart(serverCart: any): Cart {
-  if (!serverCart) return null as unknown as Cart;
+function normalizeCart(serverCart: ServerCart): Cart {
   const rawItems = serverCart.items || [];
-  
+
   // Flatten product.images array into product.image for the UI
-  const items = rawItems.map((item: any) => {
+  const items: CartItem[] = rawItems.map((item) => {
     const product = item.product || {};
     return {
       ...item,
       product: {
         ...product,
-        image: product.image || (product.images && product.images[0] ? product.images[0].url : null),
-      }
+        image: product.image || product.images?.[0]?.url || null,
+      } as CartItem["product"],
     };
   });
 
@@ -31,16 +52,20 @@ function normalizeCart(serverCart: any): Cart {
   // instead of the raw total quantity sum
   const itemCount = items.length;
 
-  const subtotalInCedis = items.reduce((sum: number, item: any) => {
-    const pricePesewas = item.product?.priceInPesewas || item.priceAtAddInPesewas || (item.priceAtAddInCedis ? item.priceAtAddInCedis * 100 : 0) || 0;
-    return sum + ((pricePesewas / 100) * (item.quantity || 0));
+  const subtotal = rawItems.reduce((sum, item) => {
+    const pesewas =
+      item.product?.priceInPesewas ||
+      item.priceAtAddInPesewas ||
+      (item.priceAtAddInCedis ? item.priceAtAddInCedis * 100 : 0) ||
+      0;
+    return sum + (pesewas / 100) * (item.quantity || 0);
   }, 0);
 
   return {
     ...serverCart,
     items,
     itemCount,
-    subtotalInCedis
+    subtotalInCedis: subtotal,
   };
 }
 
@@ -49,6 +74,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const wasAuthenticated = useRef<boolean | null>(null);
+  // Latest cart, read by the auth effect on logout without re-running it on every cart change.
+  const cartRef = useRef<Cart | null>(null);
+  useEffect(() => {
+    cartRef.current = cart;
+  }, [cart]);
 
   // Load & merge cart on auth changes
   useEffect(() => {
@@ -64,8 +94,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           const savedCart = localStorage.getItem(CART_STORAGE_KEY);
           if (savedCart) {
             try {
-              const parsed = JSON.parse(savedCart);
-              const guestItems = (parsed.items || []).map((item: any) => ({
+              const parsed: StoredCart = JSON.parse(savedCart);
+              const guestItems = (parsed.items || []).map((item) => ({
                 productId: item.productId,
                 quantity: item.quantity || 1,
                 ...(item.variantId ? { variantId: item.variantId } : {}),
@@ -99,8 +129,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         // Detect authenticated → guest transition (logout): preserve cart items
-        if (wasAuthenticated.current === true && cart && cart.items && cart.items.length > 0) {
-          localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+        const currentCart = cartRef.current;
+        if (wasAuthenticated.current === true && currentCart && currentCart.items && currentCart.items.length > 0) {
+          localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(currentCart));
           // Cart is already in state, no need to re-set
         } else {
           // Guest: load from localStorage
@@ -160,8 +191,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         // If product not provided, fetch from API
         if (!productToAdd) {
              const res = await api.getProduct(productId);
-             if (res.success && (res.data as any).product) {
-                 productToAdd = (res.data as any).product;
+             if (res.success && res.data?.product) {
+                 productToAdd = res.data.product;
              }
         }
 
@@ -174,7 +205,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
            setCart((currentCart) => {
               // Deep copy the cart and its items array to prevent React Strict Mode direct sequence mutations
               const newItems = currentCart?.items ? currentCart.items.map(item => ({ ...item })) : [];
-              const newCart = currentCart ? { ...currentCart, items: newItems } : { id: `local-${Date.now()}`, items: newItems as any[], itemCount: 0, subtotalInCedis: 0 };
+              const newCart = currentCart ? { ...currentCart, items: newItems } : { id: `local-${Date.now()}`, items: newItems, itemCount: 0, subtotalInCedis: 0 };
               
               const existingItemIndex = newCart.items.findIndex(i => i.productId === productId && i.variantId === (variantId || undefined));
               
@@ -182,7 +213,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
                   newCart.items[existingItemIndex].quantity += quantity;
               } else {
                   // Ensure price is handled correctly
-                  let priceRes = productToAdd!.priceInPesewas !== undefined ? productToAdd!.priceInPesewas : ((productToAdd as any).priceInCedis ? (productToAdd as any).priceInCedis * 100 : 0);
+                  let priceRes = pricePesewas(productToAdd!);
                   let variantRes = undefined;
                   if (variantId && productToAdd!.variants) {
                       const v = productToAdd!.variants.find(v => v.id === variantId);
@@ -204,7 +235,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
                           id: productToAdd!.id,
                           name: productToAdd!.name,
                           slug: productToAdd!.slug,
-                          priceInPesewas: productToAdd!.priceInPesewas !== undefined ? productToAdd!.priceInPesewas : ((productToAdd as any).priceInCedis ? (productToAdd as any).priceInCedis * 100 : 0),
+                          priceInPesewas: pricePesewas(productToAdd!),
                           image: productToAdd!.image || (productToAdd!.images && productToAdd!.images[0] ? productToAdd!.images[0].url : null),
                           inStock: productToAdd!.inStock,
                           stockQuantity: productToAdd!.stockQuantity || 0,
@@ -218,10 +249,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
               
               // Recalculate totals
               newCart.itemCount = newCart.items.length;
-              newCart.subtotalInCedis = newCart.items.reduce((acc, item) => {
-                 const p = item.product.priceInPesewas !== undefined ? item.product.priceInPesewas : ((item.product as any).priceInCedis ? (item.product as any).priceInCedis * 100 : 0);
-                 return acc + ((p / 100) * item.quantity);
-              }, 0);
+              newCart.subtotalInCedis = subtotalInCedis(newCart.items);
               
               return newCart;
            });
@@ -267,16 +295,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
               
               // Recalculate totals
               const itemCount = newItems.length;
-              const subtotalInCedis = newItems.reduce((acc, i) => {
-                 const p = i.product.priceInPesewas !== undefined ? i.product.priceInPesewas : ((i.product as any).priceInCedis ? (i.product as any).priceInCedis * 100 : 0);
-                 return acc + ((p / 100) * i.quantity);
-              }, 0);
-              
               return {
                   ...currentCart,
                   items: newItems,
                   itemCount,
-                  subtotalInCedis
+                  subtotalInCedis: subtotalInCedis(newItems)
               };
         });
         toast.success("Product removed successfully");
@@ -320,16 +343,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
               
               // Recalculate totals
               const itemCount = newItems.length;
-              const subtotalInCedis = newItems.reduce((acc, i) => {
-                 const p = i.product.priceInPesewas !== undefined ? i.product.priceInPesewas : ((i.product as any).priceInCedis ? (i.product as any).priceInCedis * 100 : 0);
-                 return acc + ((p / 100) * i.quantity);
-              }, 0);
-              
               return {
                   ...currentCart,
                   items: newItems,
                   itemCount,
-                  subtotalInCedis
+                  subtotalInCedis: subtotalInCedis(newItems)
               };
          });
     }

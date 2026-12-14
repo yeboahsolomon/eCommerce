@@ -1,4 +1,4 @@
-import type { Metadata, ResolvingMetadata } from 'next';
+import type { Metadata } from 'next';
 import { api } from "@/lib/api";
 import ProductClient from "./ProductClientComponent";
 
@@ -7,10 +7,7 @@ type Props = {
   params: Promise<{ id: string }>
 }
 
-export async function generateMetadata(
-  { params }: Props,
-  parent: ResolvingMetadata
-): Promise<Metadata> {
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   
   try {

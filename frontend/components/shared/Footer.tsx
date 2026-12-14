@@ -1,15 +1,15 @@
 "use client";
 import Link from "next/link";
-import { 
-  MapPin, Phone, Mail, Facebook, Twitter, Instagram, 
-  Youtube, ShieldCheck, Truck, CreditCard, Smartphone,
-  ArrowRight, Zap, Clock
+import {
+MapPin,Phone,Mail,Facebook,Twitter,Instagram,
+Youtube,ShieldCheck,Truck,Smartphone,
+ArrowRight,Zap,Clock
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
-import { SITE, telHref } from "@/lib/site";
+import { SITE,telHref } from "@/lib/site";
 const FOOTER_LINKS = {
   shop: [
     { label: "Shop All Products", href: "/products" },

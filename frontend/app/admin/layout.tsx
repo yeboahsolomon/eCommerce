@@ -1,67 +1,26 @@
 "use client";
 
 import { useAdminAuthStore } from "@/store/useAdminAuthStore";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import {
-  LayoutDashboard,
-  Package,
-  ClipboardList,
-  Users,
-  Settings,
-  LogOut,
-  Store,
-  ChevronRight,
-  ChevronLeft,
-  FileText,
-  ShoppingBag,
-  Bell,
-  Menu,
-  Activity,
-  BarChart3,
-  Wallet,
-} from "lucide-react";
+import { usePathname,useRouter } from "next/navigation";
+import { useEffect,useState } from "react";
 import Sidebar from "@/components/admin/Sidebar";
 import Topbar from "@/components/admin/Topbar";
 import { api } from "@/lib/api";
-
-const sidebarLinks = [
-  { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/admin/applications", label: "Applications", icon: FileText, badge: true },
-  { href: "/admin/sellers", label: "Sellers", icon: ShoppingBag },
-  { href: "/admin/orders", label: "Orders", icon: ClipboardList },
-  { href: "/admin/products", label: "Products", icon: Package },
-  { href: "/admin/users", label: "Users", icon: Users },
-  { href: "/admin/payouts", label: "Payouts", icon: Wallet },
-  { href: "/admin/audit-logs", label: "Audit Logs", icon: Activity },
-  { href: "/admin/analytics", label: "Analytics", icon: BarChart3 },
-];
-
-// Breadcrumb label map
-const breadcrumbMap: Record<string, string> = {
-  admin: "Admin",
-  applications: "Seller Applications",
-  sellers: "Sellers",
-  orders: "Orders",
-  products: "Products",
-  users: "Users",
-  payouts: "Payouts",
-  "audit-logs": "Audit Logs",
-  analytics: "Analytics",
-  settings: "Settings",
-};
 
 export default function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const { admin, isAuthenticated, isLoading, logout, checkAuth } = useAdminAuthStore();
+  const { isAuthenticated, isLoading, checkAuth } = useAdminAuthStore();
   const pathname = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  // The mobile menu stays open only on the page where it was opened, so it
+  // closes by itself on navigation (no effect needed).
+  const [menuOpenOn, setMenuOpenOn] = useState<string | null>(null);
+  const isMobileMenuOpen = menuOpenOn === pathname;
+  const setIsMobileMenuOpen = (open: boolean) => setMenuOpenOn(open ? pathname : null);
   const [pendingApps, setPendingApps] = useState(0);
 
   // Allow access to login/register pages without auth
@@ -85,18 +44,13 @@ export default function AdminLayout({
   // Fetch pending application count
   useEffect(() => {
     if (isAuthenticated) {
-      api.getAdminDashboardStats().then((res: any) => {
+      api.getAdminDashboardStats().then((res) => {
         if (res.success && res.data?.pendingApplications) {
           setPendingApps(res.data.pendingApplications);
         }
       }).catch(() => {});
     }
   }, [isAuthenticated]);
-
-  // Close mobile menu on route change
-  useEffect(() => {
-    setIsMobileMenuOpen(false);
-  }, [pathname]);
 
   // Show auth pages without layout
   if (isAuthPage) {
@@ -117,14 +71,6 @@ export default function AdminLayout({
     return null;
   }
 
-  // Build breadcrumbs from pathname
-  const pathSegments = pathname.split("/").filter(Boolean);
-  const breadcrumbs = pathSegments.map((segment, idx) => ({
-    label: breadcrumbMap[segment] || segment,
-    href: "/" + pathSegments.slice(0, idx + 1).join("/"),
-    isLast: idx === pathSegments.length - 1,
-  }));
-
   return (
     <div className="fixed inset-0 z-[99999] bg-[#0B0F19] text-slate-300 flex font-sans selection:bg-blue-500/30 overflow-hidden">
       {/* Mobile Overlay */}
@@ -140,7 +86,6 @@ export default function AdminLayout({
         collapsed={collapsed}
         setCollapsed={setCollapsed}
         isMobileMenuOpen={isMobileMenuOpen}
-        setIsMobileMenuOpen={setIsMobileMenuOpen}
         pendingApps={pendingApps}
       />
 

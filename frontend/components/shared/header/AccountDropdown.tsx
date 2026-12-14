@@ -1,13 +1,14 @@
 "use client";
 
+import type { MySellerApplication } from "@/types/seller";
 import Link from "next/link";
-import { User, Smartphone, Store, Heart, LogOut, Package, Settings, CreditCard, ChevronDown } from "lucide-react";
+import { User,Store,Heart,LogOut,Package,Settings,ChevronDown } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { useRef, useState, useEffect } from "react";
+import { useRef,useState,useEffect } from "react";
 import { cn } from "@/lib/utils";
 
 import { useLoginHref } from "@/lib/auth-redirect";
-export default function AccountDropdown({ sellerApplication }: { sellerApplication?: any }) {
+export default function AccountDropdown({ sellerApplication }: { sellerApplication?: MySellerApplication | null }) {
   const { user, isAuthenticated, logout } = useAuth();
   const loginLink = useLoginHref();
   const [isOpen, setIsOpen] = useState(false);

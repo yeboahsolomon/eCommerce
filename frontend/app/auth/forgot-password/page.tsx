@@ -10,7 +10,6 @@ import { Input } from "@/components/ui/Input";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 
-import { SITE } from "@/lib/site";
 const forgotPasswordSchema = z.object({
   email: z.string().email("Please enter a valid email address"),
 });

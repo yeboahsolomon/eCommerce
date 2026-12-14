@@ -1,12 +1,11 @@
 
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState,useCallback } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { Upload, X, Loader2, GripVertical } from 'lucide-react';
+import { Upload,X,Loader2 } from 'lucide-react';
 import Image from 'next/image';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/Button';
 import { productImagesApi } from '@/lib/api/search';
 
 interface UploadedImage {
@@ -68,7 +67,7 @@ export default function ImageUpload({ productId, images, onChange }: ImageUpload
             
             for (const file of validFiles) {
                 // Get Presigned URL
-                const { uploadUrl, storageKey, publicUrl } = await productImagesApi.getUploadUrl(productId, file.name, file.type);
+                const { uploadUrl, storageKey } = await productImagesApi.getUploadUrl(productId, file.name, file.type);
                 
                 // Upload to R2
                 await fetch(uploadUrl, {
@@ -138,7 +137,7 @@ export default function ImageUpload({ productId, images, onChange }: ImageUpload
               await productImagesApi.deleteProductImage(image.id);
               // We don't need productId for delete if API uses imageId
               toast.success("Image deleted");
-          } catch (error) {
+          } catch {
               toast.error("Failed to delete image");
               return;
           }

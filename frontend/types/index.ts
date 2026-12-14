@@ -39,6 +39,10 @@ export interface Product {
   description?: string;
   priceInPesewas: number;
   comparePriceInPesewas?: number;
+  /** Convenience copies the API adds next to the pesewas fields */
+  priceInCedis?: number;
+  comparePriceInCedis?: number | null;
+  categoryId?: string;
   /** Seller-set flat delivery fee; null/undefined = calculated at checkout */
   deliveryFeeInPesewas?: number | null;
   discountPercentage?: number;
@@ -101,6 +105,7 @@ export interface CartItem {
     name: string;
     slug: string;
     priceInPesewas: number;
+    priceInCedis?: number;
     image: string | null;
     inStock: boolean;
     stockQuantity: number;
@@ -118,6 +123,32 @@ export interface Cart {
   subtotalInCedis: number;
 }
 
+// ==================== CHECKOUT ====================
+
+/** One seller's package in POST /checkout/calculate. Money in pesewas unless named InCedis. */
+export interface SellerPackageQuote {
+  sellerId: string;
+  subtotal: number;
+  shipping: number;
+  shippingInCedis: number;
+  flatFeeInPesewas: number;
+  calculatedFeeInPesewas: number;
+  total: number;
+  zone: string;
+  zoneName: string;
+  estimatedDays: string;
+}
+
+export interface CheckoutQuote {
+  subtotal: number;
+  shipping: number;
+  total: number;
+  sellers: SellerPackageQuote[];
+  subtotalInCedis: number;
+  shippingInCedis: number;
+  totalInCedis: number;
+}
+
 // ==================== WISHLIST ====================
 
 export interface WishlistItem {
@@ -131,6 +162,9 @@ export interface WishlistItem {
     slug: string;
     priceInPesewas: number;
     comparePriceInPesewas?: number;
+    /** Some responses carry the price in cedis as well */
+    priceInCedis?: number;
+    comparePriceInCedis?: number | null;
     image: string | null;
     category: Category;
     inStock: boolean;
@@ -463,7 +497,7 @@ export interface CreateProductInput {
   weightInGrams?: number;
 }
 
-export interface UpdateProductInput extends Partial<CreateProductInput> {}
+export type UpdateProductInput = Partial<CreateProductInput>;
 
 // ==================== DEAL OF THE DAY ====================
 

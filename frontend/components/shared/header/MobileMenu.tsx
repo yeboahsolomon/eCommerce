@@ -1,5 +1,6 @@
 "use client";
 
+import type { MySellerApplication } from "@/types/seller";
 import { X, ChevronRight, User, ShoppingBag, Heart, Store, Globe, LogOut } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
@@ -20,7 +21,7 @@ interface MobileMenuProps {
   isOpen: boolean;
   onClose: () => void;
   categories: Category[];
-  sellerApplication?: any;
+  sellerApplication?: MySellerApplication | null;
 }
 
 export default function MobileMenu({ isOpen, onClose, categories, sellerApplication }: MobileMenuProps) {

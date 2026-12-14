@@ -5,10 +5,10 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import Link from 'next/link';
 import Image from 'next/image';
-import type { TrackingOrder, TrackingOrderItem } from '@/types';
+import type { TrackingOrder,TrackingOrderItem } from '@/types';
 import {
-  ArrowLeft, Package, Truck, CheckCircle2, CreditCard,
-  Clock, MapPin, Phone, AlertCircle, Copy,
+ArrowLeft,Package,Truck,CheckCircle2,CreditCard,
+Clock,MapPin,Phone,AlertCircle,Copy,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Breadcrumbs from '@/components/shared/Breadcrumbs';
@@ -46,7 +46,7 @@ function formatDate(dateStr: string) {
 export default function OrderTrackingPage() {
   const { orderNumber } = useParams<{ orderNumber: string }>();
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ['track-order', orderNumber],
     queryFn: () => api.trackOrder(orderNumber),
     enabled: !!orderNumber,

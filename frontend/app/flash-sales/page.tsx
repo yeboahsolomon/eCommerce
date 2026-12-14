@@ -1,20 +1,19 @@
 "use client";
 
-import { useState, useRef, useCallback } from "react";
+import { useState,useRef,useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { Product, FlashSalesPageData } from "@/types";
 import ProductCard from "@/components/ui/ProductCard";
 import CountdownTimer from "@/components/ui/CountdownTimer";
 import Breadcrumbs from "@/components/shared/Breadcrumbs";
 import {
-  Zap,
-  ChevronLeft,
-  ChevronRight,
-  Loader2,
-  Flame,
-  TrendingUp,
-  ShoppingBag,
+Zap,
+ChevronLeft,
+ChevronRight,
+Loader2,
+Flame,
+TrendingUp,
+ShoppingBag,
 } from "lucide-react";
 
 export default function FlashSalesPage() {

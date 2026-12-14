@@ -1,24 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
-  LayoutDashboard,
-  FileText,
-  Store,
-  ShoppingCart,
-  Package,
-  Users,
-  CreditCard,
-  AlertTriangle,
-  Megaphone,
-  Activity,
-  Settings,
-  LogOut,
-  ChevronLeft,
-  Menu,
+LayoutDashboard,
+FileText,
+Store,
+ShoppingCart,
+Package,
+Users,
+CreditCard,
+AlertTriangle,
+Megaphone,
+Activity,
+Settings,ChevronLeft,
+Menu
 } from "lucide-react";
-import { useAdminAuthStore } from "@/store/useAdminAuthStore";
 
 import { SITE } from "@/lib/site";
 const sidebarLinks = [
@@ -39,7 +36,6 @@ interface SidebarProps {
   collapsed: boolean;
   setCollapsed: (val: boolean) => void;
   isMobileMenuOpen: boolean;
-  setIsMobileMenuOpen: (val: boolean) => void;
   pendingApps: number;
 }
 
@@ -47,18 +43,9 @@ export default function Sidebar({
   collapsed,
   setCollapsed,
   isMobileMenuOpen,
-  setIsMobileMenuOpen,
   pendingApps,
 }: SidebarProps) {
   const pathname = usePathname();
-  const router = useRouter();
-  const { admin, logout } = useAdminAuthStore();
-
-  const handleLogout = async () => {
-    await logout();
-    router.push("/admin/login");
-  };
-
   return (
     <aside
       className={`${

@@ -44,8 +44,8 @@ export default function AdminLoginPage() {
 
       toast.success('Login successful');
       router.push('/admin');
-    } catch (err: any) {
-      setError(err.message || 'Failed to login');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to login');
       toast.error('Login failed');
     } finally {
       setSubmitting(false);

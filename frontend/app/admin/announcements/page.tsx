@@ -8,16 +8,7 @@ import {
 
 import { useEffect } from "react";
 import { api } from "@/lib/api";
-
-export interface Announcement {
-  id: string;
-  title: string;
-  target: "ALL" | "BUYERS" | "SELLERS" | string;
-  status: "ACTIVE" | "SCHEDULED" | "INACTIVE" | "DRAFT" | string;
-  datePosted?: string;
-  date?: string;
-  message: string;
-}
+import type { Announcement } from "@/types/admin";
 
 export default function AnnouncementsPage() {
   const [title, setTitle] = useState("");
@@ -32,7 +23,7 @@ export default function AnnouncementsPage() {
     try {
       const res = await api.getAdminAnnouncements();
       if (res.success) {
-        setAnnouncements(res.data);
+        setAnnouncements(res.data ?? []);
       }
     } catch (error) {
       console.error("Failed to load announcements:", error);

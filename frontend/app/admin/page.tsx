@@ -1,14 +1,15 @@
 "use client";
 
 import { api } from "@/lib/api";
-import { useEffect, useState } from "react";
+import { useEffect,useState } from "react";
 import Link from "next/link";
 import {
-  Loader2, Package, ShoppingCart, Users, DollarSign,
-  TrendingUp, TrendingDown, ArrowUpRight, ClipboardList,
-  FileText, ShoppingBag, Eye
+Loader2,Package,ShoppingCart,Users,DollarSign,
+TrendingUp,TrendingDown,ArrowUpRight,FileText,ShoppingBag,Eye
 } from "lucide-react";
 import dynamic from "next/dynamic";
+import type { LucideIcon } from "lucide-react";
+import type { AdminDashboardStats, AdminRecentOrder, OrdersByStatus, SalesChartPoint, TopCategory } from "@/types/admin";
 
 const RevenueLineChart = dynamic(() => import("@/components/admin/charts/RevenueLineChart"), { ssr: false });
 const OrderStatusPieChart = dynamic(() => import("@/components/admin/charts/OrderStatusPieChart"), { ssr: false });
@@ -33,7 +34,7 @@ const ORDER_STATUS_COLORS: Record<string, string> = {
 export interface StatCardData {
   label: string;
   value: string | number;
-  icon: any;
+  icon: LucideIcon;
   color: string;
   trendText: string | null;
   trendPositive: boolean;
@@ -49,23 +50,29 @@ export interface MockOrder {
 }
 
 export default function AdminDashboard() {
-  const [stats, setStats] = useState<any>(null);
-  const [recentOrders, setRecentOrders] = useState<any[]>([]);
-  const [topCategories, setTopCategories] = useState<any[]>([]);
+  const [stats, setStats] = useState<AdminDashboardStats | null>(null);
+  const [recentOrders, setRecentOrders] = useState<AdminRecentOrder[]>([]);
+  const [topCategories, setTopCategories] = useState<TopCategory[]>([]);
+  const [salesChart, setSalesChart] = useState<SalesChartPoint[]>([]);
+  const [ordersByStatus, setOrdersByStatus] = useState<OrdersByStatus[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [statsRes, ordersRes, catRes] = await Promise.all([
+        const [statsRes, ordersRes, catRes, salesRes, statusRes] = await Promise.all([
           api.getAdminDashboardStats(),
           api.getAdminDashboardRecentOrders(),
           api.getAdminTopCategories(6),
+          api.getAdminSalesChart('90d'),
+          api.getAdminOrdersByStatus(),
         ]);
 
-        if (statsRes.success) setStats(statsRes.data);
+        if (statsRes.success && statsRes.data) setStats(statsRes.data);
         if (ordersRes.success) setRecentOrders(ordersRes.data || []);
         if (catRes.success) setTopCategories(catRes.data || []);
+        if (salesRes.success) setSalesChart(salesRes.data?.chartData || []);
+        if (statusRes.success) setOrdersByStatus(statusRes.data || []);
       } catch (err) {
         console.error("Failed to load dashboard:", err);
       } finally {
@@ -90,7 +97,7 @@ export default function AdminDashboard() {
       value: `₵${stats?.monthlyRevenue?.toLocaleString(undefined, { minimumFractionDigits: 2 }) || "0.00"}`,
       icon: DollarSign,
       color: "green",
-      trendText: `${stats?.revenueChangePercent >= 0 ? '+' : ''}${stats?.revenueChangePercent || 0}% vs last month`,
+      trendText: `${(stats?.revenueChangePercent ?? 0) >= 0 ? '+' : ''}${stats?.revenueChangePercent ?? 0}% vs last month`,
       trendPositive: (stats?.revenueChangePercent || 0) >= 0,
       link: "/admin/analytics",
     },
@@ -99,7 +106,7 @@ export default function AdminDashboard() {
       value: stats?.totalOrders || 0,
       icon: ShoppingCart,
       color: "blue",
-      trendText: `${stats?.ordersChangePercent >= 0 ? '+' : ''}${stats?.ordersChangePercent || 0}% vs last month`,
+      trendText: `${(stats?.ordersChangePercent ?? 0) >= 0 ? '+' : ''}${stats?.ordersChangePercent ?? 0}% vs last month`,
       trendPositive: (stats?.ordersChangePercent || 0) >= 0,
       link: "/admin/orders",
     },
@@ -200,7 +207,7 @@ export default function AdminDashboard() {
             </div>
           </div>
           <div className="h-72">
-            <RevenueLineChart />
+            <RevenueLineChart data={salesChart} />
           </div>
         </div>
 
@@ -211,7 +218,7 @@ export default function AdminDashboard() {
             <p className="text-xs text-slate-400 mt-0.5">Distribution of all active orders</p>
           </div>
           <div className="h-72">
-            <OrderStatusPieChart />
+            <OrderStatusPieChart data={ordersByStatus} />
           </div>
         </div>
       </div>
@@ -237,9 +244,9 @@ export default function AdminDashboard() {
               View All <ArrowUpRight className="h-3 w-3" />
             </Link>
           </div>
-          {stats?.recentApplications?.length > 0 ? (
+          {stats && stats.recentApplications.length > 0 ? (
             <div className="divide-y divide-slate-700/50">
-              {stats.recentApplications.slice(0, 5).map((app: any) => (
+              {stats.recentApplications.slice(0, 5).map((app) => (
                 <Link
                   key={app.id}
                   href={`/admin/applications/${app.id}`}
@@ -290,7 +297,7 @@ export default function AdminDashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-700/50">
-              {recentOrders.length > 0 ? recentOrders.map((order: any) => (
+              {recentOrders.length > 0 ? recentOrders.map((order) => (
                 <tr key={order.id} className="hover:bg-slate-700/20 transition-colors group">
                   <td className="py-3.5 px-5 font-medium text-white whitespace-nowrap">
                     {order.orderNumber}
@@ -304,7 +311,7 @@ export default function AdminDashboard() {
                     </span>
                   </td>
                   <td className="py-3.5 px-5 text-right font-bold text-white whitespace-nowrap">
-                    ₵{(order.totalInPesewas / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    ₵{order.totalInCedis.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                   </td>
                   <td className="py-3.5 px-5 text-right">
                     <Link

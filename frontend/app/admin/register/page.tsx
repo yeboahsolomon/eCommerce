@@ -2,9 +2,9 @@
 
 import { api } from "@/lib/api";
 import { useRouter } from "next/navigation";
-import { useState, FormEvent } from "react";
+import { useState,FormEvent } from "react";
 import Link from "next/link";
-import { Store, Loader2, Eye, EyeOff, AlertCircle, CheckCircle } from "lucide-react";
+import { Store,Loader2,Eye,EyeOff,AlertCircle,CheckCircle } from "lucide-react";
 
 export default function AdminRegisterPage() {
   const router = useRouter();
@@ -62,7 +62,7 @@ export default function AdminRegisterPage() {
       } else {
         setError(res.message || "Registration failed");
       }
-    } catch (err) {
+    } catch {
       setError("Registration failed. Please try again.");
     } finally {
       setIsLoading(false);

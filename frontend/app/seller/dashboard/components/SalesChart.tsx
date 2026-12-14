@@ -12,7 +12,6 @@ import {
 
 interface SalesChartProps {
   chartData: { name: string; sales: number }[];
-  onFilterChange: (filter: string) => void;
 }
 
 const formatCurrency = (amountInPesewas: number) => {
@@ -21,19 +20,12 @@ const formatCurrency = (amountInPesewas: number) => {
     : `₵0.00`;
 };
 
-export function SalesChart({ chartData, onFilterChange }: SalesChartProps) {
+export function SalesChart({ chartData }: SalesChartProps) {
   return (
     <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
       <div className="flex items-center justify-between mb-6">
           <h3 className="font-bold text-slate-900">Sales Overview</h3>
-          <select 
-            onChange={(e) => onFilterChange(e.target.value)} 
-            className="text-sm border-none bg-slate-50 rounded-lg px-3 py-1 text-slate-600 focus:ring-0 cursor-pointer"
-          >
-            <option value="7D">Last 7 Days</option>
-            <option value="30D">Last 30 Days</option>
-            <option value="1Y">This Year</option>
-          </select>
+          <span className="text-sm text-slate-500">This week</span>
       </div>
       
       <div className="h-80">
@@ -51,7 +43,7 @@ export function SalesChart({ chartData, onFilterChange }: SalesChartProps) {
               <Tooltip 
                   contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
                   itemStyle={{ color: '#1e293b', fontWeight: 600 }}
-                  formatter={(value: any) => [formatCurrency(value), 'Sales']}
+                  formatter={(value) => [formatCurrency(Number(value)), 'Sales']}
               />
               <Area type="monotone" dataKey="sales" stroke="#2563eb" strokeWidth={3} fillOpacity={1} fill="url(#colorSales)" />
             </AreaChart>

@@ -28,11 +28,12 @@ export function ConfirmDialog({
   variant = "default",
   isLoading = false,
 }: ConfirmDialogProps) {
-  const [isVisible, setIsVisible] = useState(false);
+  // Stays true while the closing animation runs.
+  const [isVisible, setIsVisible] = useState(isOpen);
+  if (isOpen && !isVisible) setIsVisible(true);
 
   useEffect(() => {
     if (isOpen) {
-      setIsVisible(true);
       document.body.style.overflow = "hidden";
     } else {
       const timer = setTimeout(() => setIsVisible(false), 300); // Wait for animation

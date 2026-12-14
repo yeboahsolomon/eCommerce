@@ -1,16 +1,17 @@
 "use client";
 
 import ProductForm from "@/components/seller/ProductForm";
-import { useEffect, useState } from "react";
+import { useEffect,useState } from "react";
 import { api } from "@/lib/api";
-import { useParams, useRouter } from "next/navigation";
+import type { Product } from "@/types";
+import { useParams,useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 export default function EditProductPage() {
   const params = useParams();
   const router = useRouter();
-  const [product, setProduct] = useState<any>(null);
+  const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -24,7 +25,7 @@ export default function EditProductPage() {
           toast.error("Product not found");
           router.push("/seller/dashboard/products");
         }
-      } catch (error) {
+      } catch {
         toast.error("Failed to load product");
         router.push("/seller/dashboard/products");
       } finally {

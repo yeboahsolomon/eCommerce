@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState,useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useForm } from "react-hook-form";
@@ -8,7 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { Loader2, Check, ChevronRight, ChevronLeft, Upload, CreditCard, Building2, User, FileText } from "lucide-react";
+import { Loader2,Check,ChevronRight,ChevronLeft,Upload,CreditCard,Building2,User,FileText } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import Image from "next/image";
 import { GHANA_REGIONS } from "@/lib/constants";
@@ -30,11 +30,12 @@ const step2Schema = z.object({
   description: z.string().min(20, "Please provide a brief description").max(500, "Description too long"),
 });
 
-const step3Schema = z.object({
-  ghanaCardImage: z.any().refine((file) => file, "Ghana Card Front is required"),
-  ghanaCardBackImage: z.any().refine((file) => file, "Ghana Card Back is required"),
-  businessCertificate: z.any().optional(), // Validated conditionally
-});
+// Step 3 (documents) is checked by hand in Step3Form, since files live in component state.
+interface Step3Data {
+  ghanaCardImage: File;
+  ghanaCardBackImage: File;
+  businessCertificate?: File; // Required only for BUSINESS sellers
+}
 
 const step4Schema = z.object({
   mobileMoneyProvider: z.enum(["MTN", "TELECEL", "AIRTELTIGO"]),
@@ -43,14 +44,23 @@ const step4Schema = z.object({
 });
 
 // Combined schema for final submission
-const sellerApplicationSchema = step1Schema.merge(step2Schema).merge(step3Schema).merge(step4Schema);
-type SellerApplicationData = z.infer<typeof sellerApplicationSchema>;
+type SellerApplicationData = z.infer<typeof step1Schema> &
+  z.infer<typeof step2Schema> &
+  Step3Data &
+  z.infer<typeof step4Schema>;
+type ApplicationDraft = Partial<SellerApplicationData>;
+
+interface StepProps {
+  defaultValues: ApplicationDraft;
+  onBack: () => void;
+  onNext: (data: ApplicationDraft) => void;
+}
 
 // ==================== COMPONENTS ====================
 
 export default function SellerApplyPage() {
   const router = useRouter();
-  const { user, isAuthenticated } = useAuth();
+  const { isAuthenticated } = useAuth();
   const [step, setStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formData, setFormData] = useState<Partial<SellerApplicationData>>({});
@@ -76,7 +86,7 @@ export default function SellerApplyPage() {
     localStorage.setItem("sellerApplicationProgress", JSON.stringify(formData));
   }, [formData]);
 
-  const handleNext = (data: any) => {
+  const handleNext = (data: ApplicationDraft) => {
     setFormData((prev) => ({ ...prev, ...data }));
     setStep((prev) => prev + 1);
     window.scrollTo(0, 0);
@@ -126,8 +136,8 @@ export default function SellerApplyPage() {
           toast.error(res.message || "Failed to submit application");
         }
       }
-    } catch (error: any) {
-      toast.error(error.message || "An error occurred");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "An error occurred");
     } finally {
       setIsSubmitting(false);
     }
@@ -184,8 +194,8 @@ export default function SellerApplyPage() {
 
 // ==================== STEP 1 ====================
 
-function Step1Form({ defaultValues, onNext }: { defaultValues: any, onNext: (data: any) => void }) {
-  const { register, handleSubmit, formState: { errors } } = useForm({
+function Step1Form({ defaultValues, onNext }: Pick<StepProps, 'defaultValues' | 'onNext'>) {
+  const { register, handleSubmit, formState: { errors } } = useForm<z.infer<typeof step1Schema>>({
     resolver: zodResolver(step1Schema),
     defaultValues
   });
@@ -260,8 +270,8 @@ function Step1Form({ defaultValues, onNext }: { defaultValues: any, onNext: (dat
 
 // ==================== STEP 2 ====================
 
-function Step2Form({ defaultValues, onBack, onNext }: { defaultValues: any, onBack: () => void, onNext: (data: any) => void }) {
-  const { register, handleSubmit, formState: { errors } } = useForm({
+function Step2Form({ defaultValues, onBack, onNext }: StepProps) {
+  const { register, handleSubmit, formState: { errors } } = useForm<z.infer<typeof step2Schema>>({
     resolver: zodResolver(step2Schema),
     defaultValues
   });
@@ -317,7 +327,7 @@ function Step2Form({ defaultValues, onBack, onNext }: { defaultValues: any, onBa
 // ==================== STEP 3 ====================
 
 
-function Step3Form({ defaultValues, onBack, onNext }: { defaultValues: any, onBack: () => void, onNext: (data: any) => void }) {
+function Step3Form({ defaultValues, onBack, onNext }: StepProps) {
   const isBusiness = defaultValues.businessType === 'BUSINESS';
 
   // Ghana Card Front State
@@ -419,10 +429,12 @@ function Step3Form({ defaultValues, onBack, onNext }: { defaultValues: any, onBa
 
     if (hasError) return;
     
-    onNext({ 
-      ghanaCardImage: ghanaCardFile,
-      ghanaCardBackImage: ghanaCardBackFile,
-      businessCertificate: certFile
+    // Only freshly picked files can be sent (saved drafts cannot hold files).
+    const asFile = (f: File | string | null) => (f instanceof File ? f : undefined);
+    onNext({
+      ghanaCardImage: asFile(ghanaCardFile),
+      ghanaCardBackImage: asFile(ghanaCardBackFile),
+      businessCertificate: asFile(certFile)
     });
   };
 
@@ -533,8 +545,8 @@ function Step3Form({ defaultValues, onBack, onNext }: { defaultValues: any, onBa
 
 // ==================== STEP 4 ====================
 
-function Step4Form({ defaultValues, onBack, onNext }: { defaultValues: any, onBack: () => void, onNext: (data: any) => void }) {
-  const { register, handleSubmit, formState: { errors } } = useForm({
+function Step4Form({ defaultValues, onBack, onNext }: StepProps) {
+  const { register, handleSubmit, formState: { errors } } = useForm<z.infer<typeof step4Schema>>({
     resolver: zodResolver(step4Schema),
     defaultValues
   });
@@ -547,7 +559,7 @@ function Step4Form({ defaultValues, onBack, onNext }: { defaultValues: any, onBa
         </div>
         <div>
            <h2 className="text-xl font-bold text-slate-900">Payment Information</h2>
-           <p className="text-sm text-slate-500">Where you'll receive your payouts.</p>
+           <p className="text-sm text-slate-500">Where you&apos;ll receive your payouts.</p>
         </div>
       </div>
 
@@ -592,7 +604,7 @@ function Step4Form({ defaultValues, onBack, onNext }: { defaultValues: any, onBa
 
 // ==================== STEP 5 ====================
 
-function Step5Review({ formData, onBack, onSubmit, isSubmitting }: { formData: any, onBack: () => void, onSubmit: () => void, isSubmitting: boolean }) {
+function Step5Review({ formData, onBack, onSubmit, isSubmitting }: { formData: ApplicationDraft, onBack: () => void, onSubmit: () => void, isSubmitting: boolean }) {
   const [agreed, setAgreed] = useState(false);
 
   return (
@@ -654,7 +666,7 @@ function Step5Review({ formData, onBack, onSubmit, isSubmitting }: { formData: a
   );
 }
 
-function ReviewSection({ title, data }: { title: string, data: Record<string, any> }) {
+function ReviewSection({ title, data }: { title: string, data: Record<string, string | undefined> }) {
   return (
     <div className="border border-slate-100 rounded-lg overflow-hidden">
       <div className="bg-slate-50 px-4 py-2 border-b border-slate-100 font-medium text-sm text-slate-700">

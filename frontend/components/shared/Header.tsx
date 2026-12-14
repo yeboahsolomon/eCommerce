@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useEffect } from "react";
-import { ShoppingBag, Menu, Heart, Search as SearchIcon } from "lucide-react";
+import { useState,useEffect } from "react";
+import { ShoppingBag,Menu,Heart,Search as SearchIcon } from "lucide-react";
 import { motion } from "framer-motion";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
@@ -96,12 +96,15 @@ export default function Header() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, [lastScrollY]);
 
-  // Close menus on route change
-  useEffect(() => {
-      setIsMegaMenuOpen(false);
-      setIsMobileMenuOpen(false);
-      setIsMiniCartOpen(false);
-  }, [pathname]);
+  // Close menus on route change (adjusting state during render, as React
+  // recommends, rather than in an effect).
+  const [menusPath, setMenusPath] = useState(pathname);
+  if (menusPath !== pathname) {
+    setMenusPath(pathname);
+    setIsMegaMenuOpen(false);
+    setIsMobileMenuOpen(false);
+    setIsMiniCartOpen(false);
+  }
 
   return (
     <>
@@ -215,16 +218,6 @@ export default function Header() {
               <div 
                 className="h-full flex items-center"
                 onMouseEnter={() => setIsMegaMenuOpen(true)}
-                onMouseLeave={(e) => {
-                    // Prevent closing if moving to the menu itself. 
-                    // This is handled by the MegaMenu component wrapping itself or the parent checking relatedTarget.
-                    // But simpler: The MegaMenu is rendered OUTSIDE this div usually or absolutely positioned.
-                    // In my MegaMenu impl, it checks onMouseLeave.
-                    // Here we just set Open, and if mouse leaves this button AND does not enter menu, it closes.
-                    // Actually my MegaMenu component handles onMouseLeave to close itself.
-                    // But if I leave the button to go to the menu gap...
-                    // Standard pattern: Parent container handles hover.
-                }}
               >
                  <button 
                    onClick={() => setIsMegaMenuOpen((open) => !open)}

@@ -1,11 +1,10 @@
 "use client";
 
 import { memo } from "react";
-import Link from "next/link";
-import { ChevronRight, LucideIcon } from "lucide-react";
+import { LucideIcon } from "lucide-react";
 import {
-  Smartphone, Shirt, UtensilsCrossed, Home, Sparkles, Monitor,
-  ShoppingBag, Dumbbell, Baby, BookOpen, Car, Wrench,
+Smartphone,Shirt,UtensilsCrossed,Home,Sparkles,Monitor,
+ShoppingBag,Dumbbell,Baby,BookOpen,Car,Wrench,
 } from "lucide-react";
 import ProductCarousel from "./ProductCarousel";
 import { Product } from "@/types";

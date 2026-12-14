@@ -1,7 +1,6 @@
-import * as React from "react"
+import * as React from "react";
 
-import { Check } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { cn } from "@/lib/utils";
 
 // If radix-ui checkbox is not installed, I can use a simple implementation
 // But let's assume I can use a simpler one without radix dependency if user didn't ask for radix.

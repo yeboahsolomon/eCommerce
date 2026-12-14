@@ -2,12 +2,11 @@
 
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ChevronRight, Loader2, Package, MapPin, CreditCard, ArrowLeft, Download, XCircle, Clock, CheckCircle2, Truck } from "lucide-react";
+import { Loader2,Package,MapPin,CreditCard,ArrowLeft,Download,XCircle,Clock,CheckCircle2,Truck } from "lucide-react";
 import { toast } from "sonner";
-import { useRouter } from "next/navigation";
 
 interface OrderItem {
   id: string;
@@ -36,15 +35,6 @@ interface OrderDetail {
   items: OrderItem[];
 }
 
-const statusColors: Record<string, string> = {
-  PENDING: "bg-yellow-100 text-yellow-800",
-  CONFIRMED: "bg-blue-100 text-blue-800",
-  PROCESSING: "bg-purple-100 text-purple-800",
-  SHIPPED: "bg-indigo-100 text-indigo-800",
-  DELIVERED: "bg-green-100 text-green-800",
-  CANCELLED: "bg-red-100 text-red-800",
-};
-
 const timelineSteps = [
   { id: 'PENDING', label: 'Order Placed', icon: Clock },
   { id: 'CONFIRMED', label: 'Confirmed', icon: CheckCircle2 },
@@ -67,9 +57,7 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
   const [comment, setComment] = useState("");
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
 
-  const router = useRouter();
-
-  const fetchOrder = async () => {
+  const fetchOrder = useCallback(async () => {
     if (!isAuthenticated) return;
     try {
       const res = await api.getOrder(params.id);
@@ -81,13 +69,13 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [isAuthenticated, params.id]);
 
   useEffect(() => {
     if (!authLoading) {
       fetchOrder();
     }
-  }, [isAuthenticated, authLoading, params.id]);
+  }, [authLoading, fetchOrder]);
 
   const handleCancelOrder = async () => {
     if (!order) return;
@@ -118,7 +106,7 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
       } else {
         toast.error(res.message || "Failed to cancel order");
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to cancel order");
     } finally {
       setIsCancelling(false);
@@ -148,14 +136,14 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
         comment: comment.trim() || undefined,
       };
       
-      const res = await api.request('POST', `/reviews/product/${reviewProductId}`, payload, true);
+      const res = await api.request('POST', `/reviews/product/${reviewProductId}`, payload);
       if (res.success) {
         toast.success("Review submitted successfully!");
         setReviewModalOpen(false);
       } else {
         toast.error(res.message || "Failed to submit review. You may have already reviewed this item.");
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to submit review");
     } finally {
       setIsSubmittingReview(false);

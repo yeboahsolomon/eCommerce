@@ -8,26 +8,7 @@ import {
 
 import { useEffect } from "react";
 import { api } from "@/lib/api";
-
-export interface Dispute {
-  id: string;
-  orderNumber: string;
-  customerName: string;
-  sellerName: string;
-  reason: string;
-  status: "Open" | "Under Review" | "Resolved" | "Escalated" | string;
-  date: string;
-}
-
-export interface FlaggedProduct {
-  id: string;
-  productName: string;
-  sellerName: string;
-  reason: string;
-  reportedBy: string;
-  status: string;
-  date: string;
-}
+import type { Dispute, FlaggedProduct } from "@/types/admin";
 
 export default function DisputesPage() {
   const [activeTab, setActiveTab] = useState<"disputes" | "flagged">("disputes");
@@ -43,8 +24,8 @@ export default function DisputesPage() {
         api.getAdminFlaggedProducts()
       ]);
       
-      if (disputesRes.success) setDisputes(disputesRes.data);
-      if (flaggedRes.success) setFlaggedProducts(flaggedRes.data);
+      if (disputesRes.success) setDisputes(disputesRes.data ?? []);
+      if (flaggedRes.success) setFlaggedProducts(flaggedRes.data ?? []);
     } catch (error) {
       console.error("Failed to load disputes/flags:", error);
     } finally {

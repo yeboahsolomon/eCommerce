@@ -1,6 +1,8 @@
 "use client";
 
 import { api } from "@/lib/api";
+import type { AdminUserSummary } from "@/types/admin";
+import type { Pagination } from "@/types";
 import { useEffect, useState, useCallback } from "react";
 import {
   Loader2, Search, Users as UsersIcon, ChevronLeft, ChevronRight,
@@ -22,16 +24,16 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 export default function AdminUsersPage() {
-  const [users, setUsers] = useState<any[]>([]);
+  const [users, setUsers] = useState<AdminUserSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
-  const [pagination, setPagination] = useState<any>(null);
+  const [pagination, setPagination] = useState<Pagination | null>(null);
   const [actionId, setActionId] = useState<string | null>(null);
-  const [suspendUser, setSuspendUser] = useState<any>(null);
-  const [deleteUser, setDeleteUser] = useState<any>(null);
+  const [suspendUser, setSuspendUser] = useState<AdminUserSummary | null>(null);
+  const [deleteUser, setDeleteUser] = useState<AdminUserSummary | null>(null);
 
   const fetchUsers = useCallback(async () => {
     setIsLoading(true);
@@ -258,7 +260,7 @@ export default function AdminUsersPage() {
         title="Deactivate User"
         message={`Are you sure you want to deactivate ${deleteUser?.firstName} ${deleteUser?.lastName}? This action will permanently remove their access.`}
         confirmLabel="Deactivate User"
-        onConfirm={() => handleDelete(deleteUser?.id)}
+        onConfirm={() => deleteUser && handleDelete(deleteUser.id)}
         onCancel={() => setDeleteUser(null)}
         isDangerous={true}
       />

@@ -2,25 +2,17 @@
 
 import { useState } from "react";
 import { api } from "@/lib/api";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery,useMutation,useQueryClient } from "@tanstack/react-query";
 import {
-  Search, 
-  Filter, 
-  Eye, 
-  Loader2, 
-  ChevronDown,
-  ChevronUp,
-  Package,
-  Truck,
-  CheckCircle,
-  XCircle,
-  Clock,
-  ChevronLeft,
-  ChevronRight,
-  ShoppingBag
+Loader2,
+ChevronDown,
+ChevronUp,
+Package,
+Truck,ChevronLeft,
+ChevronRight,
+ShoppingBag
 } from "lucide-react";
 import { toast } from "sonner";
-import Link from "next/link";
 import Image from "next/image";
 
 const formatCurrency = (amountInPesewas: number | undefined) => {
@@ -63,7 +55,7 @@ export default function SellerOrdersPage() {
         queryClient.invalidateQueries({ queryKey: ['seller-orders'] });
         queryClient.invalidateQueries({ queryKey: ['seller-dashboard-stats'] });
      },
-     onError: (err: any) => {
+     onError: (err: Error) => {
         toast.error(err.message || "Failed to update order status");
      }
   });
@@ -133,7 +125,7 @@ export default function SellerOrdersPage() {
             </div>
          ) : (
             <>
-               {orders.map((order: any) => (
+               {orders.map((order) => (
                   <div key={order.id} className="bg-white rounded-xl border border-slate-100 overflow-hidden shadow-sm hover:shadow-md transition">
                      <div className="p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 cursor-pointer" onClick={() => toggleExpand(order.id)}>
                         <div className="flex items-center gap-4">
@@ -172,7 +164,7 @@ export default function SellerOrdersPage() {
                                     <Package className="w-4 h-4 text-slate-500" /> Order Items
                                  </h4>
                                  <div className="space-y-3">
-                                    {Array.isArray(order.items) ? order.items.map((item: any) => (
+                                    {Array.isArray(order.items) ? order.items.map((item) => (
                                        <div key={item.id} className="flex items-center gap-3 bg-white p-3 rounded-lg border border-slate-200">
                                           <div className="relative w-12 h-12 bg-slate-100 rounded-md overflow-hidden shrink-0">
                                              {item.product?.images?.[0] && (

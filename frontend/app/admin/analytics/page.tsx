@@ -1,24 +1,24 @@
 "use client";
 
 import { api } from "@/lib/api";
-import { useEffect, useState } from "react";
+import { useEffect,useState } from "react";
 import {
-  Loader2, BarChart3, TrendingUp, Calendar,
+Loader2,TrendingUp
 } from "lucide-react";
 import dynamic from "next/dynamic";
+import { orderStatusColor, orderStatusLabel } from "@/lib/order-status-colors";
+import type { OrdersByStatus, SalesByRegion, SalesChartPoint, TopCategory } from "@/types/admin";
 
 const DualAxisLineChart = dynamic(() => import("@/components/admin/charts/DualAxisLineChart"), { ssr: false });
 const OrderStatusPieChart = dynamic(() => import("@/components/admin/charts/OrderStatusPieChart"), { ssr: false });
 const TopCategoriesBarChart = dynamic(() => import("@/components/admin/charts/TopCategoriesBarChart"), { ssr: false });
 const SalesByRegionBarChart = dynamic(() => import("@/components/admin/charts/SalesByRegionBarChart"), { ssr: false });
 
-const PIE_COLORS = ["#3b82f6", "#8b5cf6", "#f59e0b", "#10b981", "#ef4444", "#6366f1", "#ec4899", "#14b8a6"];
-
 export default function AdminAnalyticsPage() {
-  const [salesChart, setSalesChart] = useState<any[]>([]);
-  const [ordersByStatus, setOrdersByStatus] = useState<any[]>([]);
-  const [topCategories, setTopCategories] = useState<any[]>([]);
-  const [salesByRegion, setSalesByRegion] = useState<any[]>([]);
+  const [salesChart, setSalesChart] = useState<SalesChartPoint[]>([]);
+  const [ordersByStatus, setOrdersByStatus] = useState<OrdersByStatus[]>([]);
+  const [topCategories, setTopCategories] = useState<TopCategory[]>([]);
+  const [salesByRegion, setSalesByRegion] = useState<SalesByRegion[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [period, setPeriod] = useState("30d");
 
@@ -130,10 +130,10 @@ export default function AdminAnalyticsPage() {
           </div>
           {/* Legend */}
           <div className="flex flex-wrap gap-3 mt-3 justify-center">
-            {ordersByStatus.map((item, idx) => (
+            {ordersByStatus.map((item) => (
               <div key={item.status} className="flex items-center gap-1.5 text-xs text-slate-400">
-                <div className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }} />
-                {item.status}: {item.count}
+                <div className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: orderStatusColor(item.status) }} />
+                {orderStatusLabel(item.status)}: {item.count}
               </div>
             ))}
           </div>

@@ -1,29 +1,62 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState,useEffect } from "react";
 import { api } from "@/lib/api";
-import { 
-  User, Settings, Shield, Bell, Key, Save,
-  LogOut, LogIn, Lock, EyeOff, Eye, Check, AlertTriangle, Database, Monitor, Download, X, Edit2, Settings as SettingsIcon
+import {
+User,Shield,Save,Lock,EyeOff,Eye,Check,AlertTriangle,Database,Monitor,Download,X,Edit2,Settings as SettingsIcon
 } from "lucide-react";
 
 import { SITE } from "@/lib/site";
-export interface AdminProfile {
-  name: string;
-  email: string;
-  phone: string;
-  role: string;
-  avatar: string;
+import type { AdminProfile,AdminSessionInfo,PlatformConfig } from "@/types/admin";
+
+interface ConfirmationModalProps {
+  isOpen: boolean;
+  title: string;
+  message: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+  confirmText?: string;
+  isDanger?: boolean;
 }
 
-export interface PlatformConfig {
-  platformName: string;
-  currency: string;
-  supportEmail: string;
-  supportPhone: string;
-  feePercentage: number;
-  maintenanceMode: boolean;
-  autoApproveSellers: boolean;
+function ConfirmationModal({ isOpen, title, message, onConfirm, onCancel, confirmText = "Confirm", isDanger = false }: ConfirmationModalProps) {
+  if (!isOpen) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+      <div className="bg-slate-900 border border-slate-700/50 rounded-xl p-6 max-w-md w-full shadow-2xl">
+        <h3 className="text-lg font-bold text-white mb-2">{title}</h3>
+        <p className="text-slate-400 text-sm mb-6">{message}</p>
+        <div className="flex justify-end gap-3">
+          <button onClick={onCancel} className="px-4 py-2 text-sm font-medium text-slate-300 hover:text-white transition-colors">Cancel</button>
+          <button onClick={onConfirm} className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${isDanger ? 'bg-red-500 hover:bg-red-600 text-white' : 'bg-blue-600 hover:bg-blue-700 text-white'}`}>{confirmText}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface ToggleProps {
+  enabled: boolean;
+  onChange: (value: boolean) => void;
+  label: string;
+  description: string;
+}
+
+function Toggle({ enabled, onChange, label, description }: ToggleProps) {
+  return (
+    <div className="flex items-center justify-between py-3 border-b border-slate-700/50 last:border-0">
+      <div className="pr-4">
+        <p className="text-sm font-medium text-white">{label}</p>
+        <p className="text-xs text-slate-400 mt-0.5">{description}</p>
+      </div>
+      <button
+        onClick={() => onChange(!enabled)}
+        className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${enabled ? "bg-green-500" : "bg-slate-600"}`}
+      >
+        <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${enabled ? "translate-x-6" : "translate-x-1"}`} />
+      </button>
+    </div>
+  );
 }
 
 const defaultConfig: PlatformConfig = {
@@ -59,25 +92,9 @@ export default function SettingsPage() {
   const [pendingMaintenanceMode, setPendingMaintenanceMode] = useState<boolean | null>(null);
 
   // Sessions
-  const [sessions, setSessions] = useState<any[]>([]);
+  const [sessions, setSessions] = useState<AdminSessionInfo[]>([]);
   const [sessionToLogout, setSessionToLogout] = useState<string | null>(null);
   const [showLogoutAllModal, setShowLogoutAllModal] = useState(false);
-
-  const ConfirmationModal = ({ isOpen, title, message, onConfirm, onCancel, confirmText = "Confirm", isDanger = false }: any) => {
-    if (!isOpen) return null;
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-        <div className="bg-slate-900 border border-slate-700/50 rounded-xl p-6 max-w-md w-full shadow-2xl">
-          <h3 className="text-lg font-bold text-white mb-2">{title}</h3>
-          <p className="text-slate-400 text-sm mb-6">{message}</p>
-          <div className="flex justify-end gap-3">
-            <button onClick={onCancel} className="px-4 py-2 text-sm font-medium text-slate-300 hover:text-white transition-colors">Cancel</button>
-            <button onClick={onConfirm} className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${isDanger ? 'bg-red-500 hover:bg-red-600 text-white' : 'bg-blue-600 hover:bg-blue-700 text-white'}`}>{confirmText}</button>
-          </div>
-        </div>
-      </div>
-    );
-  };
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -88,11 +105,14 @@ export default function SettingsPage() {
           api.getAdminSessions()
         ]);
         
-        if (profileRes.success) {
+        if (profileRes.success && profileRes.data) {
+          const account = profileRes.data;
           setProfile({
-            ...profileRes.data,
+            name: account.name || "",
+            email: account.email || "",
+            phone: account.phone || "",
             role: "SUPERADMIN",
-            avatar: profileRes.data.name?.substring(0, 2).toUpperCase() || "SA"
+            avatar: account.name?.substring(0, 2).toUpperCase() || "SA"
           });
         }
         
@@ -106,7 +126,7 @@ export default function SettingsPage() {
           setMaintenanceMode(configRes.data.maintenanceMode || false);
         }
 
-        if (sessionsRes.success) {
+        if (sessionsRes.success && sessionsRes.data) {
           setSessions(sessionsRes.data);
         }
       } catch (error) {
@@ -119,37 +139,35 @@ export default function SettingsPage() {
   }, []);
 
   const handleSaveConfig = async () => {
-    try {
-      await api.updateAdminConfig({
-        commissionRate: config.feePercentage,
-        maintenanceMode: maintenanceMode,
-        autoApproveSellers: config.autoApproveSellers,
-        maxProductsPerSeller: 100, // Default for now
-        payoutProcessingDays: 3,
-      });
-      alert("Configuration saved successfully");
-    } catch (error) {
-      alert("Failed to save configuration");
-    }
+    // request() reports failures in the result; it does not throw.
+    const res = await api.updateAdminConfig({
+      commissionRate: config.feePercentage,
+      maintenanceMode: maintenanceMode,
+      autoApproveSellers: config.autoApproveSellers,
+      maxProductsPerSeller: 100, // Default for now
+      payoutProcessingDays: 3,
+    });
+    alert(res.success ? "Configuration saved successfully" : `Failed to save configuration${res.message ? `: ${res.message}` : ""}`);
   };
 
   const handleUpdatePassword = async () => {
     if (newPassword !== confirmPassword) return alert("Passwords do not match");
-    try {
-      await api.updateAdminProfile({
-        name: profile.name,
-        email: profile.email,
-        phone: profile.phone,
-        currentPassword,
-        newPassword
-      });
-      alert("Password updated successfully");
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-    } catch (error: any) {
-      alert("Failed to update password: " + (error.response?.data?.error || ""));
+    // request() reports failures in the result; it does not throw.
+    const res = await api.updateAdminProfile({
+      name: profile.name,
+      email: profile.email,
+      phone: profile.phone,
+      currentPassword,
+      newPassword
+    });
+    if (!res.success) {
+      alert(`Failed to update password${res.message ? `: ${res.message}` : ""}`);
+      return;
     }
+    alert("Password updated successfully");
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
   };
 
   const handleMaintenanceToggle = (newValue: boolean) => {
@@ -173,21 +191,6 @@ export default function SettingsPage() {
   const strength = getPasswordStrength(newPassword);
   const strengthLabels = ["Weak", "Fair", "Good", "Strong", "Excellent"];
   const strengthColors = ["bg-red-500", "bg-orange-500", "bg-yellow-500", "bg-blue-500", "bg-green-500"];
-
-  const Toggle = ({ enabled, onChange, label, description }: any) => (
-    <div className="flex items-center justify-between py-3 border-b border-slate-700/50 last:border-0">
-      <div className="pr-4">
-        <p className="text-sm font-medium text-white">{label}</p>
-        <p className="text-xs text-slate-400 mt-0.5">{description}</p>
-      </div>
-      <button 
-        onClick={() => onChange(!enabled)}
-        className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${enabled ? "bg-green-500" : "bg-slate-600"}`}
-      >
-        <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${enabled ? "translate-x-6" : "translate-x-1"}`} />
-      </button>
-    </div>
-  );
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-10">
@@ -480,7 +483,7 @@ export default function SettingsPage() {
                 <th className="text-left py-3 px-4 text-slate-400 font-medium text-xs uppercase tracking-wider rounded-tl-lg">Device</th>
                 <th className="text-left py-3 px-4 text-slate-400 font-medium text-xs uppercase tracking-wider">Browser</th>
                 <th className="text-left py-3 px-4 text-slate-400 font-medium text-xs uppercase tracking-wider">IP Address</th>
-                <th className="text-left py-3 px-4 text-slate-400 font-medium text-xs uppercase tracking-wider">Location</th>
+                <th className="text-left py-3 px-4 text-slate-400 font-medium text-xs uppercase tracking-wider">OS</th>
                 <th className="text-left py-3 px-4 text-slate-400 font-medium text-xs uppercase tracking-wider">Last Active</th>
                 <th className="text-right py-3 px-4 text-slate-400 font-medium text-xs uppercase tracking-wider rounded-tr-lg">Actions</th>
               </tr>
@@ -497,8 +500,8 @@ export default function SettingsPage() {
                     </div>
                   </td>
                   <td className="py-3 px-4 text-slate-300">{session.browser || 'Unknown'}</td>
-                  <td className="py-3 px-4 text-slate-400 font-mono text-xs">{session.ipAddress || session.ip}</td>
-                  <td className="py-3 px-4 text-slate-400">{session.location || 'Unknown'}</td>
+                  <td className="py-3 px-4 text-slate-400 font-mono text-xs">{session.ipAddress || 'Unknown'}</td>
+                  <td className="py-3 px-4 text-slate-400">{session.os || 'Unknown'}</td>
                   <td className="py-3 px-4 text-slate-400">{new Date(session.lastSeenAt).toLocaleString()}</td>
                   <td className="py-3 px-4 text-right">
                     {session.id !== 'current-jwt' && (
@@ -590,7 +593,7 @@ export default function SettingsPage() {
         message="Are you sure you want to force logout this session? The user on that device will be required to log in again."
         confirmText="Force Logout"
         onConfirm={() => {
-          setSessions(sessions.filter((s: any) => s.id !== sessionToLogout));
+          setSessions(sessions.filter((s) => s.id !== sessionToLogout));
           setSessionToLogout(null);
         }}
         onCancel={() => setSessionToLogout(null)}
@@ -603,7 +606,7 @@ export default function SettingsPage() {
         message="This will immediately invalidate all other active sessions across all devices. You will remain logged in on this device."
         confirmText="Sign Out All"
         onConfirm={() => {
-          setSessions(sessions.filter((s: any) => s.isCurrent));
+          setSessions(sessions.filter((s) => s.isCurrent));
           setShowLogoutAllModal(false);
         }}
         onCancel={() => setShowLogoutAllModal(false)}
@@ -614,6 +617,6 @@ export default function SettingsPage() {
   );
 }
 
-function Globe(props: any) {
+function Globe(props: React.SVGProps<SVGSVGElement>) {
   return <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
 }

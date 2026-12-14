@@ -2,12 +2,12 @@
 
 import { api } from "@/lib/api";
 import { Product } from "@/types";
-import { useEffect, useState } from "react";
+import { useEffect,useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { 
-  Loader2, Plus, Search, Edit2, Trash2, 
-  ImageOff, Eye, Package 
+import {
+Loader2,Plus,Search,Edit2,Trash2,
+ImageOff,Eye,Package
 } from "lucide-react";
 import { toast } from "sonner";
 import ConfirmationModal from "@/components/admin/ConfirmationModal";
@@ -46,7 +46,7 @@ export default function AdminProductsPage() {
       await api.deleteProduct(productId);
       setProducts(products.filter((p) => p.id !== productId));
       toast.success("Product deleted");
-    } catch (err) {
+    } catch {
       toast.error("Failed to delete product");
     } finally {
       setDeletingId(null);

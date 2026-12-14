@@ -1,18 +1,18 @@
 "use client";
 
 import { api } from "@/lib/api";
-import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useParams } from "next/navigation";
+import { useEffect,useState } from "react";
 import Link from "next/link";
 import {
-  Loader2, ArrowLeft, Check, X, MessageSquare, Save,
-  Download, ZoomIn, ExternalLink, User, MapPin, Phone,
-  Mail, Calendar, Building2, CreditCard, FileText,
-  Shield, Clock, ChevronDown,
+Loader2,ArrowLeft,Check,X,MessageSquare,Save,
+Download,ZoomIn,User,MapPin,Building2,CreditCard,FileText,
+Shield,Clock
 } from "lucide-react";
 import { toast } from "sonner";
 import Image from "next/image";
 import ConfirmationModal from "@/components/admin/ConfirmationModal";
+import type { AdminLogEntry,AdminSellerApplication,ApplicationStatus } from "@/types/admin";
 
 const STATUS_STYLES: Record<string, string> = {
   PENDING: "bg-yellow-500/15 text-yellow-400 border-yellow-500/30",
@@ -33,9 +33,8 @@ const REJECTION_REASONS = [
 
 export default function ApplicationReviewPage() {
   const { id } = useParams();
-  const router = useRouter();
-  const [application, setApplication] = useState<any>(null);
-  const [activityLogs, setActivityLogs] = useState<any[]>([]);
+  const [application, setApplication] = useState<AdminSellerApplication | null>(null);
+  const [activityLogs, setActivityLogs] = useState<AdminLogEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [adminNotes, setAdminNotes] = useState("");
   const [savingNotes, setSavingNotes] = useState(false);
@@ -70,18 +69,21 @@ export default function ApplicationReviewPage() {
     fetchApplication();
   }, [id]);
 
+  const setStatus = (status: ApplicationStatus) =>
+    setApplication((prev) => (prev ? { ...prev, status } : prev));
+
   const handleApprove = async () => {
     setActionLoading(true);
     try {
       const res = await api.approveSellerApplication(id as string);
       if (res.success) {
         toast.success(res.message || "Application approved!");
-        setApplication({ ...application, status: "APPROVED" });
+        setStatus("APPROVED");
         setShowApproveModal(false);
       } else {
         toast.error(res.message || "Failed to approve");
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to approve application");
     } finally {
       setActionLoading(false);
@@ -99,12 +101,12 @@ export default function ApplicationReviewPage() {
       const res = await api.rejectSellerApplication(id as string, reason);
       if (res.success) {
         toast.success("Application rejected");
-        setApplication({ ...application, status: "REJECTED" });
+        setStatus("REJECTED");
         setShowRejectModal(false);
       } else {
         toast.error(res.message || "Failed to reject");
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to reject application");
     } finally {
       setActionLoading(false);
@@ -121,12 +123,12 @@ export default function ApplicationReviewPage() {
       const res = await api.requestApplicationInfo(id as string, infoMessage);
       if (res.success) {
         toast.success("Info requested from applicant");
-        setApplication({ ...application, status: "INFO_REQUESTED" });
+        setStatus("INFO_REQUESTED");
         setShowInfoModal(false);
       } else {
         toast.error(res.message || "Failed to request info");
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to request info");
     } finally {
       setActionLoading(false);
@@ -136,8 +138,9 @@ export default function ApplicationReviewPage() {
   const saveNotes = async () => {
     setSavingNotes(true);
     try {
-      await api.updateApplicationNotes(id as string, adminNotes);
-      toast.success("Notes saved");
+      const res = await api.updateApplicationNotes(id as string, adminNotes);
+      if (res.success) toast.success("Notes saved");
+      else toast.error(res.message || "Failed to save notes");
     } catch {
       toast.error("Failed to save notes");
     } finally {
@@ -315,14 +318,14 @@ export default function ApplicationReviewPage() {
                 Activity Log
               </h2>
               <div className="space-y-2">
-                {activityLogs.map((log: any) => (
+                {activityLogs.map((log) => (
                   <div key={log.id} className="flex items-start gap-3 text-xs">
                     <div className="h-1.5 w-1.5 bg-slate-500 rounded-full mt-1.5 flex-shrink-0" />
                     <div>
                       <span className="text-slate-300">{log.action.replace(/_/g, " ")}</span>
                       <span className="text-slate-600 ml-2">by {log.adminEmail}</span>
                       <span className="text-slate-600 ml-2">
-                        {new Date(log.createdAt).toLocaleString("en-GB")}
+                        {new Date(log.timestamp).toLocaleString("en-GB")}
                       </span>
                     </div>
                   </div>

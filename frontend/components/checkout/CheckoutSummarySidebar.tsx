@@ -1,11 +1,11 @@
-import { Lock, Truck } from "lucide-react";
-import { CartItem } from "@/types"; // Make sure CartItem is imported correctly
+import { Lock,Truck } from "lucide-react";
 import Image from "next/image";
+import type { CartItem, SellerPackageQuote } from "@/types";
 
 interface OrderSummarySidebarProps {
   itemCount: number;
-  groupedItemsMap: Map<string, { name: string; items: any[] }>;
-  sellerPackages: any[];
+  groupedItemsMap: Map<string, { name: string; items: CartItem[] }>;
+  sellerPackages: SellerPackageQuote[];
   isCalculatingShipping: boolean;
   watchRegion: string;
   totalPrice: number;
@@ -27,7 +27,7 @@ export default function CheckoutSummarySidebar({
 }: OrderSummarySidebarProps) {
   // Determine the longest estimated delivery window from all seller packages
   const maxEstimatedDays = sellerPackages.length > 0
-    ? sellerPackages.reduce((max: string, p: any) => {
+    ? sellerPackages.reduce((max: string, p) => {
         if (!p.estimatedDays) return max;
         // Compare by the last number in "X–Y business days"
         const maxNum = parseInt(max.split('–').pop() || '0');
@@ -44,7 +44,6 @@ export default function CheckoutSummarySidebar({
         {Array.from(groupedItemsMap).map(([sellerId, group], index) => {
           // Find dynamic package shipping info from API if available
           const pkgInfo = sellerPackages.find(p => p.sellerId === sellerId);
-          const pkgShipping = pkgInfo ? pkgInfo.shipping / 100 : 0;
           
           return (
             <div key={sellerId} className="bg-slate-50 border border-slate-100 rounded-lg p-3">

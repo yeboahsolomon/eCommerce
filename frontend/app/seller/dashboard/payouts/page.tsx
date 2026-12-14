@@ -1,29 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect,useState } from "react";
 import { api } from "@/lib/api";
-import Link from "next/link";
+import type { SellerProfile, SellerWallet, WalletHistoryItem } from "@/types/seller";
 
-const formatCurrency = (amountInPesewas: number) => {
-  return typeof amountInPesewas === 'number' 
-    ? `₵${(amountInPesewas / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-    : `₵0.00`;
-};
+// The wallet endpoint already returns cedis.
+const formatCurrency = (amountInCedis: number) =>
+  `₵${amountInCedis.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-import { 
-  Wallet, 
-  ArrowUpRight, 
-  History, 
-  CreditCard,
-  Loader2,
-  AlertCircle 
+import {
+Wallet,
+ArrowUpRight,
+History,
+CreditCard,
+Loader2,
+AlertCircle
 } from "lucide-react";
 import { toast } from "sonner";
 
 export default function SellerPayoutsPage() {
-  const [wallet, setWallet] = useState<any>(null);
-  const [history, setHistory] = useState<any[]>([]);
-  const [sellerProfile, setSellerProfile] = useState<any>(null);
+  const [wallet, setWallet] = useState<SellerWallet | null>(null);
+  const [history, setHistory] = useState<WalletHistoryItem[]>([]);
+  const [sellerProfile, setSellerProfile] = useState<SellerProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [requesting, setRequesting] = useState(false);
   const [amount, setAmount] = useState("");
@@ -44,7 +42,7 @@ export default function SellerPayoutsPage() {
       if (profileRes.success && profileRes.data) {
         setSellerProfile(profileRes.data.profile);
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to load wallet data");
     } finally {
       setLoading(false);
@@ -69,7 +67,10 @@ export default function SellerPayoutsPage() {
 
     setRequesting(true);
     try {
-      // Send the whole profile so api.ts can extract necessary fields for payout.routes.ts
+      if (!sellerProfile) {
+        toast.error("Could not load your seller profile. Please refresh and try again.");
+        return;
+      }
       const res = await api.requestPayout(Number(amount), sellerProfile);
       if (res.success) {
         toast.success("Payout request submitted successfully");
@@ -78,7 +79,7 @@ export default function SellerPayoutsPage() {
       } else {
         toast.error(res.message || "Failed to request payout");
       }
-    } catch (error) {
+    } catch {
       toast.error("An error occurred");
     } finally {
       setRequesting(false);

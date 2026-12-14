@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { Bell, Check, X } from "lucide-react";
+import { useState,useEffect,useRef } from "react";
+import { Bell,Check } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
@@ -34,24 +34,22 @@ export function NotificationBell() {
   }, []);
 
   useEffect(() => {
-    if (isAuthenticated) {
-      fetchNotifications();
-      const interval = setInterval(fetchNotifications, 60000);
-      return () => clearInterval(interval);
-    }
-  }, [isAuthenticated]);
-
-  const fetchNotifications = async () => {
-    try {
-      const res = await api.request<any>("GET", "/notifications?limit=10");
-      if (res.success) {
-        setNotifications(res.data.notifications);
-        setUnreadCount(res.data.unreadCount);
+    if (!isAuthenticated) return;
+    const fetchNotifications = async () => {
+      try {
+        const res = await api.request<{ notifications: Notification[]; unreadCount: number }>("GET", "/notifications?limit=10");
+        if (res.success && res.data) {
+          setNotifications(res.data.notifications);
+          setUnreadCount(res.data.unreadCount);
+        }
+      } catch (error) {
+        console.error("Failed to fetch notifications:", error);
       }
-    } catch (error) {
-      console.error("Failed to fetch notifications:", error);
-    }
-  };
+    };
+    fetchNotifications();
+    const interval = setInterval(fetchNotifications, 60000);
+    return () => clearInterval(interval);
+  }, [isAuthenticated]);
 
   const markAsRead = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -61,7 +59,7 @@ export function NotificationBell() {
         prev.map((n) => (n.id === id ? { ...n, read: true } : n))
       );
       setUnreadCount((prev) => Math.max(0, prev - 1));
-    } catch (error) {
+    } catch {
       toast.error("Failed to mark notification as read");
     }
   };
@@ -72,7 +70,7 @@ export function NotificationBell() {
       setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
       setUnreadCount(0);
       toast.success("All notifications marked as read");
-    } catch (error) {
+    } catch {
       toast.error("Failed to mark all as read");
     }
   };

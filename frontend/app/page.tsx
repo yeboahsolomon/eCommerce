@@ -1,21 +1,17 @@
 "use client";
 
-import ProductCard from "@/components/ui/ProductCard";
 import ProductCarousel from "@/components/ui/ProductCarousel";
 import CategoryProductRow from "@/components/ui/CategoryProductRow";
 import CategoryCard from "@/components/ui/CategoryCard";
-import CountdownTimer from "@/components/ui/CountdownTimer";
 import FlashSalesBanner from "@/components/ui/FlashSalesBanner";
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
-import { Product, Category, HomepageFeeds } from "@/types";
+import { Product } from "@/types";
 import Link from "next/link";
 import {
-  ShieldCheck, Truck, BadgePercent,
-  RotateCcw, ChevronRight, Flame,
-  TrendingUp, Trophy, Tag, Sparkles, Star,
+ShieldCheck,TrendingUp,Trophy,Tag,Sparkles,Star
 } from "lucide-react";
-import { PLATFORM_FEATURES, SELLER_PERKS } from "@/lib/constants";
+import { PLATFORM_FEATURES,SELLER_PERKS } from "@/lib/constants";
 import HeroCarousel from "@/components/shared/hero/HeroCarousel";
 import Greeting from "@/components/shared/hero/Greeting";
 import DealOfTheDay from "@/components/shared/hero/DealOfTheDay";

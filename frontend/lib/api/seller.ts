@@ -1,39 +1,43 @@
 import { request } from './client';
-import type { Order, Product, Pagination, ProductQueryParams } from '../../types';
+import type { Product, Pagination, ProductQueryParams } from '../../types';
+import type {
+  MySellerApplication,
+  PayoutRequestResult,
+  PublicSellerProfile,
+  SellerDashboardStats,
+  SellerOrderSummary,
+  SellerProfile,
+  SellerProfileBase,
+  SellerProfileUpdate,
+  SellerWallet,
+  WalletHistoryItem,
+} from '../../types/seller';
 
 export const sellerApi = {
   // Application
   /** Multipart: text fields plus ghanaCardImage, ghanaCardBackImage and optional businessRegImage files. */
   async createSellerApplication(data: FormData) {
-    return request<{ application: any }>('POST', '/seller/apply', data, {
+    return request<{ application: { id: string; status: string } }>('POST', '/seller/apply', data, {
       headers: { 'Content-Type': undefined },
     });
   },
 
   async getMySellerApplication() {
-    return request<{ application: any }>('GET', '/seller/application-status');
+    return request<{ application: MySellerApplication | null; applications: MySellerApplication[] }>('GET', '/seller/application-status');
   },
 
   // Dashboard
   async getSellerProfile() {
-    return request<{ profile: any }>('GET', '/seller/me');
+    return request<{ profile: SellerProfile }>('GET', '/seller/me');
+  },
+
+  /** PUT /seller/me: only the fields given are changed. */
+  async updateSellerProfile(data: SellerProfileUpdate) {
+    return request<{ profile: SellerProfileBase }>('PUT', '/seller/me', data);
   },
 
   async getSellerStats() {
-    return request<{
-      stats: {
-        totalSales: number;
-        salesGrowth: number;
-        totalOrders: number;
-        ordersGrowth: number;
-        activeProducts: number;
-        productsGrowth: number;
-        rating: number;
-        ratingCount: number;
-      };
-      recentOrders: Order[];
-      salesChart: { name: string; sales: number }[];
-    }>('GET', '/seller/stats');
+    return request<SellerDashboardStats>('GET', '/seller/stats');
   },
 
   async getSellerProducts(params?: ProductQueryParams) {
@@ -41,34 +45,43 @@ export const sellerApi = {
   },
 
   async getSellerOrders(params?: { page?: number; limit?: number; status?: string }) {
-    return request<{ orders: Order[]; pagination: Pagination }>('GET', '/seller/orders', undefined, { params });
+    return request<{ orders: SellerOrderSummary[]; pagination: Pagination }>('GET', '/seller/orders', undefined, { params });
   },
 
   async updateSellerOrderStatus(orderId: string, status: string) {
-    return request<{ order: Order }>('PATCH', `/seller/orders/${orderId}/status`, { status });
+    return request<{ order: { id: string; status: string } }>('PATCH', `/seller/orders/${orderId}/status`, { status });
   },
 
   // Wallet & Payouts
   async getSellerWallet() {
-    return request<{ wallet: any; history: any[] }>('GET', '/seller/wallet');
+    return request<{ wallet: SellerWallet; history: WalletHistoryItem[] }>('GET', '/seller/wallet');
   },
 
-  async requestPayout(amountInCedis: number, profile: any) {
-    return request<{ payout: any }>('POST', '/payouts/request', {
+  /**
+   * Pays out to the Mobile Money account on the seller's profile. Refuses when
+   * no account is set, rather than sending the money to a placeholder number.
+   */
+  async requestPayout(
+    amountInCedis: number,
+    profile: Pick<SellerProfile, 'mobileMoneyProvider' | 'mobileMoneyNumber' | 'businessName'>
+  ) {
+    if (!profile.mobileMoneyNumber || !profile.mobileMoneyProvider) {
+      return {
+        success: false,
+        message: 'Add your Mobile Money number in Settings before requesting a payout.',
+      } as const;
+    }
+    return request<PayoutRequestResult>('POST', '/payouts/request', {
       amount: Math.round(amountInCedis * 100),
-      mobileMoneyProvider: profile.mobileMoneyProvider || 'MTN',
-      mobileMoneyNumber: profile.mobileMoneyNumber || '0000000000',
-      mobileMoneyName: profile.businessName || 'Seller'
+      mobileMoneyProvider: profile.mobileMoneyProvider,
+      mobileMoneyNumber: profile.mobileMoneyNumber,
+      mobileMoneyName: profile.businessName,
     });
-  },
-
-  async getPayouts(params?: { page?: number; limit?: number; status?: string }) {
-    return request<any>('GET', `/seller/payouts`, undefined, { params });
   },
 
   // Public Shop
   async getSellerBySlug(slug: string) {
-    return request<{ profile: any }>('GET', `/seller/${slug}`);
+    return request<{ profile: PublicSellerProfile }>('GET', `/seller/${slug}`);
   },
 
   async getSellerShopProducts(slug: string, params?: { page?: number; limit?: number; sort?: string; search?: string; category?: string }) {

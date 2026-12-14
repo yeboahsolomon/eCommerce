@@ -1,20 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect,useState } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { useRouter, usePathname } from "next/navigation";
+import { useRouter,usePathname } from "next/navigation";
 import Link from "next/link";
-import { 
-  LayoutDashboard, 
-  Package, 
-  ShoppingBag, 
-  Wallet, 
-  Settings, 
-  LogOut, 
-  Menu, 
-  X,
-  Store,
-  ChevronRight
+import {
+LayoutDashboard,
+Package,
+ShoppingBag,
+Wallet,
+Settings,
+LogOut,
+Menu,Store,
+ChevronRight
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NotificationBell } from "@/components/dashboard/NotificationBell";
@@ -34,7 +32,7 @@ export default function SellerDashboardLayout({ children }: { children: React.Re
         router.push("/seller/apply");
       }
     }
-  }, [isLoading, isAuthenticated, user, router]);
+  }, [isLoading, isAuthenticated, user, router, pathname]);
 
   if (isLoading) {
     return (

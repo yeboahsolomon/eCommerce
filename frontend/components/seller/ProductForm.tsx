@@ -1,30 +1,35 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState,useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useForm, Controller } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { useDropzone } from "react-dropzone";
-import { 
-  X, 
-  Upload, 
-  Loader2, 
-  ChevronLeft,
-  Save, 
-  Image as ImageIcon 
+import {
+X,
+Upload,
+Loader2,
+ChevronLeft,
+Save
 } from "lucide-react";
-import { Category } from "@/types";
+import type { Category, Product } from "@/types";
 import Image from "next/image";
 
 const productSchema = z.object({
   name: z.string().min(3, "Product name is required"),
   description: z.string().min(10, "Description is required"),
-  price: z.any().transform(v => Number(v)),
-  compareAtPrice: z.any().transform(v => v ? Number(v) : undefined),
-  stockQuantity: z.any().transform(v => Number(v)),
+  price: z
+    .union([z.string(), z.number()])
+    .refine((v) => v !== "" && Number(v) > 0, { message: "Enter a price greater than 0" })
+    .transform(Number),
+  compareAtPrice: z
+    .union([z.string(), z.number()])
+    .optional()
+    .transform((v) => (v === undefined || v === "" ? undefined : Number(v))),
+  stockQuantity: z.union([z.string(), z.number()]).transform((v) => Number(v) || 0),
   categoryId: z.string().min(1, "Category is required"),
   isActive: z.boolean(),
   images: z.array(z.string()).min(1, "At least one image is required"),
@@ -37,31 +42,33 @@ const productSchema = z.object({
     }),
 });
 
-type ProductFormData = z.infer<typeof productSchema>;
+// The schema converts text inputs to numbers, so form values and submitted data differ.
+type ProductFormInput = z.input<typeof productSchema>;
+type ProductFormData = z.output<typeof productSchema>;
 
 interface ProductFormProps {
-  initialData?: any;
+  initialData?: Product;
   categories?: Category[];
   isEditing?: boolean;
 }
 
 export default function ProductForm({ initialData, categories: initialCategories, isEditing = false }: ProductFormProps) {
   const router = useRouter();
-  const [categories, setCategories] = useState<any[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploading, setUploading] = useState(false);
 
-  const { register, control, handleSubmit, setValue, watch, formState: { errors } } = useForm<ProductFormData>({
+  const { register, handleSubmit, setValue, watch, formState: { errors } } = useForm<ProductFormInput, unknown, ProductFormData>({
     resolver: zodResolver(productSchema),
     defaultValues: {
       name: initialData?.name || "",
       description: initialData?.description || "",
-      price: initialData?.priceInCedis || initialData?.price || "",
-      compareAtPrice: initialData?.comparePriceInCedis || initialData?.compareAtPrice || "",
+      price: initialData?.priceInCedis ?? (initialData ? initialData.priceInPesewas / 100 : ""),
+      compareAtPrice: initialData?.comparePriceInCedis ?? (initialData?.comparePriceInPesewas ? initialData.comparePriceInPesewas / 100 : ""),
       stockQuantity: initialData?.stockQuantity || 0,
       categoryId: initialData?.categoryId || "",
       isActive: initialData?.isActive ?? true,
-      images: initialData?.images?.map((img: any) => typeof img === 'string' ? img : img.url) || [],
+      images: initialData?.images?.map((img) => img.url) || [],
       deliveryFee:
         initialData?.deliveryFeeInPesewas !== null && initialData?.deliveryFeeInPesewas !== undefined
           ? String(initialData.deliveryFeeInPesewas / 100)
@@ -82,7 +89,7 @@ export default function ProductForm({ initialData, categories: initialCategories
         if (res.success && res.data) {
           setCategories(res.data.categories);
         }
-      } catch (error) {
+      } catch {
         toast.error("Failed to load categories");
       }
     };
@@ -96,8 +103,7 @@ export default function ProductForm({ initialData, categories: initialCategories
       const results = await Promise.all(uploadPromises);
       
       const newImages = results
-        .filter((res: any) => res.success && res.data)
-        .map((res: any) => res.data!.url);
+        .flatMap((res) => (res.success && res.data ? [res.data.url] : []));
 
       if (newImages.length > 0) {
         setValue("images", [...images, ...newImages], { shouldValidate: true });
@@ -105,7 +111,7 @@ export default function ProductForm({ initialData, categories: initialCategories
       } else {
         toast.error("Failed to upload images");
       }
-    } catch (error) {
+    } catch {
       toast.error("Error uploading images");
     } finally {
       setUploading(false);
@@ -125,7 +131,7 @@ export default function ProductForm({ initialData, categories: initialCategories
     setValue("images", newImages, { shouldValidate: true });
   };
 
-  const onSubmit = async (data: any) => {
+  const onSubmit = async (data: ProductFormData) => {
     setIsSubmitting(true);
     try {
       // Transform data for backend
@@ -152,8 +158,8 @@ export default function ProductForm({ initialData, categories: initialCategories
       } else {
         toast.error(res.message || "Operation failed");
       }
-    } catch (error: any) {
-      toast.error(error.message || "An error occurred");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "An error occurred");
     } finally {
       setIsSubmitting(false);
     }

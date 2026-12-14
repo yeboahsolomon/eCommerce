@@ -2,25 +2,22 @@
 
 import { useState } from "react";
 import { api } from "@/lib/api";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Product } from "@/types";
+import type { Product } from "@/types";
+import { useQuery,useMutation,useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import Image from "next/image";
 import { useDebounce } from "use-debounce";
 import { toast } from "sonner";
-import { 
-  Plus, 
-  Search, 
-  Filter, 
-  MoreHorizontal, 
-  Edit, 
-  Trash2, 
-  Eye, 
-  EyeOff,
-  Loader2,
-  Package,
-  ChevronLeft,
-  ChevronRight
+import {
+Plus,
+Search,Edit,
+Trash2,
+Eye,
+EyeOff,
+Loader2,
+Package,
+ChevronLeft,
+ChevronRight
 } from "lucide-react";
 
 const formatCurrency = (amountInPesewas: number | undefined) => {
@@ -59,15 +56,15 @@ export default function SellerProductsPage() {
   // or assume the API handles it if we pass it dynamically. Actually, we'll just filter client side for now.
   let filteredProducts = products;
   if (statusFilter === "ACTIVE") {
-     filteredProducts = products.filter((p: any) => p.isActive);
+     filteredProducts = products.filter((p) => p.isActive);
   } else if (statusFilter === "DRAFT") {
-     filteredProducts = products.filter((p: any) => !p.isActive);
+     filteredProducts = products.filter((p) => !p.isActive);
   }
 
   const deleteMutation = useMutation({
      mutationFn: async (id: string) => {
         const res = await api.deleteProduct(id);
-        // api.deleteProduct resolves to void on success
+        if (!res.success) throw new Error(res.message);
         return res;
      },
      onSuccess: () => {
@@ -75,13 +72,13 @@ export default function SellerProductsPage() {
         queryClient.invalidateQueries({ queryKey: ['seller-products'] });
         queryClient.invalidateQueries({ queryKey: ['seller-dashboard-stats'] });
      },
-     onError: () => {
-        toast.error("Failed to delete product");
+     onError: (err: Error) => {
+        toast.error(err.message || "Failed to delete product");
      }
   });
 
   const toggleStatusMutation = useMutation({
-     mutationFn: async (product: any) => {
+     mutationFn: async (product: Product) => {
         const newStatus = !product.isActive;
         const res = await api.updateProduct(product.id, { isActive: newStatus });
         if (!res.success) throw new Error(res.message);
@@ -103,7 +100,7 @@ export default function SellerProductsPage() {
     }
   };
 
-  const handleToggleStatus = (product: any) => {
+  const handleToggleStatus = (product: Product) => {
      toggleStatusMutation.mutate(product);
   };
 
@@ -170,12 +167,12 @@ export default function SellerProductsPage() {
          <>
             {/* Mobile Card Layout (visible < md) */}
             <div className="block md:hidden space-y-4">
-               {filteredProducts.map((product: any) => (
+               {filteredProducts.map((product) => (
                   <div key={product.id} className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm flex flex-col gap-4">
                      <div className="flex items-start gap-4">
                         <div className="relative w-16 h-16 rounded-lg bg-slate-100 overflow-hidden shrink-0">
-                           {product.images?.[0] ? (
-                              <Image src={product.images[0]} alt={product.name} fill sizes="64px" className="object-cover" />
+                           {product.image ? (
+                              <Image src={product.image} alt={product.name} fill sizes="64px" className="object-cover" />
                            ) : (
                               <div className="w-full h-full flex items-center justify-center text-slate-300">
                                  <Package className="w-6 h-6" />
@@ -191,8 +188,8 @@ export default function SellerProductsPage() {
                      
                      <div className="flex items-center justify-between border-t border-slate-100 pt-4">
                         <div className="flex flex-col gap-1">
-                           <span className={`text-xs ${product.stockQuantity <= 5 ? 'text-red-500 font-bold' : 'text-slate-600'}`}>
-                              {product.stockQuantity} in stock
+                           <span className={`text-xs ${(product.stockQuantity ?? 0) <= 5 ? 'text-red-500 font-bold' : 'text-slate-600'}`}>
+                              {product.stockQuantity ?? 0} in stock
                            </span>
                            <span className={`w-fit px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${
                               product.isActive 
@@ -240,13 +237,13 @@ export default function SellerProductsPage() {
                         </tr>
                      </thead>
                      <tbody className="divide-y divide-slate-100">
-                        {filteredProducts.map((product: any) => (
+                        {filteredProducts.map((product) => (
                            <tr key={product.id} className="hover:bg-slate-50 transition">
                               <td className="px-6 py-4">
                                  <div className="flex items-center gap-3">
                                     <div className="relative w-12 h-12 rounded-lg bg-slate-100 overflow-hidden flex-shrink-0">
-                                       {product.images?.[0] ? (
-                                          <Image src={product.images[0]} alt={product.name} fill sizes="48px" className="object-cover" />
+                                       {product.image ? (
+                                          <Image src={product.image} alt={product.name} fill sizes="48px" className="object-cover" />
                                        ) : (
                                           <div className="w-full h-full flex items-center justify-center text-slate-300">
                                              <Package className="w-5 h-5" />
@@ -263,8 +260,8 @@ export default function SellerProductsPage() {
                                  {formatCurrency(product.priceInPesewas)}
                               </td>
                               <td className="px-6 py-4">
-                                 <span className={`text-sm ${product.stockQuantity <= 5 ? 'text-red-500 font-bold' : 'text-slate-600'}`}>
-                                    {product.stockQuantity} in stock
+                                 <span className={`text-sm ${(product.stockQuantity ?? 0) <= 5 ? 'text-red-500 font-bold' : 'text-slate-600'}`}>
+                                    {product.stockQuantity ?? 0} in stock
                                  </span>
                               </td>
                               <td className="px-6 py-4">

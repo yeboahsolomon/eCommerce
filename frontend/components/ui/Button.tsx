@@ -5,14 +5,10 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: "default" | "destructive" | "outline" | "secondary" | "ghost" | "link"
   size?: "default" | "sm" | "lg" | "icon"
-  asChild?: boolean
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = "default", size = "default", asChild = false, ...props }, ref) => {
-    // If asChild is true, valid implementation would need Slot but we don't have it.
-    // Ignoring asChild for now or falling back to button.
-    
+  ({ className, variant = "default", size = "default", ...props }, ref) => {    
     const variants = {
         default: "bg-black text-white hover:bg-black/90", // tailored to premium vibe, better than primary generic
         destructive: "bg-red-500 text-white hover:bg-red-500/90",

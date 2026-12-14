@@ -1,11 +1,12 @@
 "use client";
 
 import { api } from "@/lib/api";
-import { useEffect, useState, useCallback } from "react";
+import type { AdminSellerApplication } from "@/types/admin";
+import type { Pagination } from "@/types";
+import { useEffect,useState,useCallback } from "react";
 import Link from "next/link";
 import {
-  Loader2, Search, Eye, Check, X, Clock, Filter,
-  ChevronLeft, ChevronRight, FileText,
+Loader2,Search,Eye,ChevronLeft,ChevronRight,FileText
 } from "lucide-react";
 
 const STATUS_OPTIONS = [
@@ -26,12 +27,12 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 export default function SellerApplicationsPage() {
-  const [applications, setApplications] = useState<any[]>([]);
+  const [applications, setApplications] = useState<AdminSellerApplication[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
-  const [pagination, setPagination] = useState<any>(null);
+  const [pagination, setPagination] = useState<Pagination | null>(null);
 
   const fetchApplications = useCallback(async () => {
     setIsLoading(true);

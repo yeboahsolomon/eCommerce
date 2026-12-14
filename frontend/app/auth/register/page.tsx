@@ -1,19 +1,19 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense,useState } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { Loader2, Check, X } from "lucide-react";
+import { Loader2,Check,X } from "lucide-react";
 import { Input } from "@/components/ui/Input";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { toast } from "sonner";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter,useSearchParams } from "next/navigation";
 import { getSafeRedirect } from "@/lib/auth-redirect";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
-import { GoogleLogin, CredentialResponse } from "@react-oauth/google";
+import { GoogleLogin,CredentialResponse } from "@react-oauth/google";
 
 import { SITE } from "@/lib/site";
 // Define the Validation Schema
@@ -193,7 +193,7 @@ function RegisterForm() {
                     } else {
                       toast.error(response.message || "Google signup failed");
                     }
-                  } catch(e) {
+                  } catch {
                       toast.error("Unexpected error occurred with Google login");
                   } finally {
                       setIsLoading(false);

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, LayoutGrid, ShoppingCart, User, Heart } from "lucide-react";
+import { Home, LayoutGrid, ShoppingCart, User, Heart, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCart } from "@/context/CartContext";
 
@@ -10,7 +10,7 @@ export default function MobileNav() {
   const pathname = usePathname();
   const { itemCount } = useCart();
 
-  const navItems: { href: string; label: string; icon: any; badge?: number }[] = [
+  const navItems: { href: string; label: string; icon: LucideIcon; badge?: number }[] = [
     { href: "/", label: "Home", icon: Home },
     { href: "/products", label: "Shop", icon: LayoutGrid },
     { href: "/cart", label: "Cart", icon: ShoppingCart, badge: itemCount },

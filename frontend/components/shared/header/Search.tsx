@@ -18,7 +18,17 @@ export default function Search({ className }: SearchProps) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [isFocused, setIsFocused] = useState(false);
-  const [recentSearches, setRecentSearches] = useState<string[]>([]);
+  // Read once from localStorage. The list only shows in the focused dropdown,
+  // which is never part of the server render, so this cannot mismatch.
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const saved = localStorage.getItem("recent_searches");
+      return saved ? (JSON.parse(saved) as string[]).slice(0, 5) : [];
+    } catch {
+      return []; // Ignore malformed data
+    }
+  });
   const containerRef = useRef<HTMLDivElement>(null);
   
   const [debouncedQuery] = useDebounce(query, 300);
@@ -40,18 +50,6 @@ export default function Search({ className }: SearchProps) {
     staleTime: 30 * 1000, // Cache for 30s
   });
   const suggestions: SearchSuggestion[] = suggestionsData?.data?.suggestions || [];
-
-  // Load recent searches from local storage
-  useEffect(() => {
-    const saved = localStorage.getItem("recent_searches");
-    if (saved) {
-      try {
-        setRecentSearches(JSON.parse(saved).slice(0, 5));
-      } catch {
-        // Ignore malformed data
-      }
-    }
-  }, []);
 
   // Handle click outside to close suggestions
   useEffect(() => {

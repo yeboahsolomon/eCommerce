@@ -1,0 +1,158 @@
+// Response shapes of the seller API (backend/src/routes/seller.routes.ts,
+// payout.routes.ts, reviews.routes.ts). Dates arrive as ISO strings.
+
+import type { ApplicationStatus } from './admin';
+
+export type MobileMoneyProvider = 'MTN' | 'TELECEL' | 'AIRTELTIGO';
+
+/** GET /seller/application-status (the applicant's latest application). */
+export interface MySellerApplication {
+  id: string;
+  status: ApplicationStatus;
+  storeName: string;
+  businessType: 'INDIVIDUAL' | 'BUSINESS';
+  ghanaRegion: string;
+  rejectionReason: string | null;
+  adminNotes: string | null;
+  createdAt: string;
+  updatedAt: string;
+  reviewedAt: string | null;
+}
+
+/** Seller profile fields shared by the private and public views. */
+export interface SellerProfileBase {
+  id: string;
+  userId: string;
+  businessName: string;
+  slug: string;
+  businessPhone: string;
+  businessEmail: string | null;
+  description: string | null;
+  logoUrl: string | null;
+  bannerUrl: string | null;
+  businessAddress: string | null;
+  ghanaRegion: string | null;
+  isVerified: boolean;
+  verifiedAt: string | null;
+  mobileMoneyNumber: string | null;
+  mobileMoneyProvider: MobileMoneyProvider | string | null;
+  website: string | null;
+  instagram: string | null;
+  facebook: string | null;
+  twitter: string | null;
+  /** Prisma Decimal: serialised as a string */
+  commissionRate: number | string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Body of PUT /seller/me */
+export type SellerProfileUpdate = Partial<{
+  businessName: string;
+  businessPhone: string;
+  businessEmail: string;
+  description: string;
+  logoUrl: string;
+  bannerUrl: string;
+  mobileMoneyProvider: MobileMoneyProvider;
+  mobileMoneyNumber: string;
+}>;
+
+/** GET /seller/me */
+export interface SellerProfile extends SellerProfileBase {
+  /** Pesewas */
+  wallet: { currentBalance: number; pendingBalance: number; totalEarned: number; totalWithdrawn: number } | null;
+}
+
+/** GET /seller/:slug */
+export interface PublicSellerProfile extends SellerProfileBase {
+  _count: { products: number; reviews: number };
+}
+
+/** GET /seller/wallet. Amounts in cedis. */
+export interface SellerWallet {
+  currentBalance: number;
+  pendingBalance: number;
+  totalEarned: number;
+  totalWithdrawn: number;
+}
+
+export interface WalletHistoryItem {
+  id: string;
+  type: string;
+  /** Cedis */
+  amount: number;
+  description: string | null;
+  status: string;
+  createdAt: string;
+}
+
+/** POST /payouts/request */
+export interface PayoutRequestResult {
+  payoutId: string;
+  /** Cedis */
+  amount: number;
+  destination: string;
+  status: string;
+}
+
+/** GET /reviews/seller/:sellerId */
+export interface SellerReview {
+  id: string;
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+  user: { id: string; name: string; avatar: string | null };
+}
+
+export interface SellerReviewSummary {
+  averageRating: number;
+  totalReviews: number;
+}
+
+// ==================== SELLER ORDERS ====================
+
+export interface SellerOrderItem {
+  id: string;
+  quantity: number;
+  /** Unit price, pesewas */
+  price: number;
+  product?: { name: string; images: string[] };
+}
+
+/** One seller's part of a customer order (GET /seller/orders, /seller/stats). */
+export interface SellerOrderSummary {
+  /** SellerOrder id */
+  id: string;
+  orderNumber: string;
+  status: string;
+  createdAt: string;
+  /** Pesewas */
+  totalAmount: number;
+  items: SellerOrderItem[];
+  address?: {
+    fullName: string;
+    phone: string;
+    streetAddress: string;
+    city: string;
+    region: string;
+  };
+}
+
+export interface SellerDashboardStats {
+  stats: {
+    /** Pesewas */
+    totalSales: number;
+    salesGrowth: number;
+    totalOrders: number;
+    ordersGrowth: number;
+    activeProducts: number;
+    productsGrowth: number;
+    rating: number;
+    ratingCount: number;
+  };
+  recentOrders: SellerOrderSummary[];
+  /** Sales per weekday, pesewas */
+  salesChart: { name: string; sales: number }[];
+}

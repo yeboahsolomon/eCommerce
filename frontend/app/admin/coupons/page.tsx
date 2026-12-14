@@ -1,13 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery,useMutation,useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
-import type { Coupon, Pagination } from '@/types';
+import type { Coupon } from '@/types';
 import {
-  Tag, Plus, Search, Edit2, Trash2, Check, X,
-  Percent, DollarSign, Calendar, Copy, ChevronLeft, ChevronRight,
+Tag,Plus,Search,Edit2,Trash2,Check,X,
+Percent,DollarSign,Copy,ChevronLeft,ChevronRight
 } from 'lucide-react';
 
 interface CouponForm {
@@ -355,7 +355,7 @@ export default function AdminCouponsPage() {
                   <label className="block text-sm font-medium text-gray-700 mb-1">Type</label>
                   <select
                     value={form.discountType}
-                    onChange={(e) => setForm({ ...form, discountType: e.target.value as any })}
+                    onChange={(e) => setForm({ ...form, discountType: e.target.value as CouponForm['discountType'] })}
                     className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
                     <option value="percentage">Percentage (%)</option>

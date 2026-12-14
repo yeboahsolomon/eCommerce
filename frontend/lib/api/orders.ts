@@ -1,9 +1,28 @@
 import { request } from './client';
-import type { Order, Address, Pagination, CreateOrderInput, CreateAddressInput, TrackingOrder } from '../../types';
+import type { Order, Address, Pagination, CreateOrderInput, CreateAddressInput, TrackingOrder, CheckoutQuote } from '../../types';
+
+export interface PaystackVerification {
+  status: string;
+  orderNumber?: string;
+  channel?: string;
+  cardLast4?: string;
+  message?: string;
+}
+
+export interface PaymentMethodOption {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  paymentMethod: string;
+  provider: string;
+  subOptions?: { id: string; name: string }[];
+}
 
 export const ordersApi = {
-  async calculateCheckout(data: { shippingRegion?: string; shippingCity?: string; currentCart: any }) {
-    return request<{ subtotal: number; shipping: number; total: number; sellers: any[]; shippingInCedis: number; subtotalInCedis: number; totalInCedis: number }>('POST', '/checkout/calculate', data);
+  /** Prices the signed-in buyer's server cart for delivery to the given address. */
+  async calculateCheckout(data: { shippingRegion?: string; shippingCity?: string }) {
+    return request<CheckoutQuote>('POST', '/checkout/calculate', data);
   },
 
   async createOrder(data: CreateOrderInput) {
@@ -41,11 +60,11 @@ export const paymentsApi = {
   },
 
   async verifyPaystackPayment(reference: string) {
-    return request<{ status: string; orderNumber: string; channel?: string; message?: string }>('GET', `/payments/paystack/verify/${reference}`);
+    return request<PaystackVerification>('GET', `/payments/paystack/verify/${reference}`);
   },
 
   async getPaymentMethods() {
-    return request<{ methods: any[]; defaultMethod: string; currency: string }>('GET', '/payments/methods');
+    return request<{ methods: PaymentMethodOption[]; defaultMethod: string; currency: string }>('GET', '/payments/methods');
   },
 };
 

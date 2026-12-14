@@ -5,20 +5,18 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
-import { Input } from "@/components/ui/Input";
-import { checkoutSchema, CheckoutFormValues } from "@/lib/validations/schema";
-import { CreateOrderInput } from "@/types";
+import { checkoutSchema,CheckoutFormValues } from "@/lib/validations/schema";
+import type { CreateOrderInput, SellerPackageQuote } from "@/types";
 import PaymentMethodSelector from "@/components/checkout/PaymentMethodSelector";
 import CheckoutDeliveryForm from "@/components/checkout/CheckoutDeliveryForm";
 import CheckoutSummarySidebar from "@/components/checkout/CheckoutSummarySidebar";
 import { api } from "@/lib/api";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect,useState,useMemo } from "react";
 import Link from "next/link";
-import { ChevronLeft, Lock, AlertCircle } from "lucide-react";
+import { ChevronLeft,AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import PhoneVerificationModal from "@/components/auth/PhoneVerificationModal";
 
-import { GHANA_REGIONS } from "@/lib/constants";
 
 import { SITE } from "@/lib/site";
 import { loginHref } from "@/lib/auth-redirect";
@@ -87,13 +85,13 @@ export default function CheckoutPage() {
 function CheckoutContent() {
   const { cart, subtotal, clearCart, isLoading: isCartLoading } = useCart();
   const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth();
-  const items = cart?.items || [];
+  const items = useMemo(() => cart?.items || [], [cart?.items]);
   const totalPrice = subtotal;
   const router = useRouter();
   const [orderError, setOrderError] = useState<string | null>(null);
   const [deliveryFee, setDeliveryFee] = useState<number>(0);
   const [isCalculatingShipping, setIsCalculatingShipping] = useState(false);
-  const [sellerPackages, setSellerPackages] = useState<any[]>([]);
+  const [sellerPackages, setSellerPackages] = useState<SellerPackageQuote[]>([]);
   const [showOtpModal, setShowOtpModal] = useState(false);
   const [pendingOrderData, setPendingOrderData] = useState<CheckoutFormValues | null>(null);
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
@@ -185,7 +183,6 @@ function CheckoutContent() {
         const res = await api.calculateCheckout({
           shippingRegion: watchRegion,
           shippingCity: watchCity || undefined,
-          currentCart: { items: cart?.items || [] }
         });
         
         if (res.success && res.data && isMounted) {
@@ -302,7 +299,7 @@ function CheckoutContent() {
       } else {
         toast.error("Failed to verify phone on server.");
       }
-    } catch (err) {
+    } catch {
       toast.error("An error occurred confirming verification.");
     } finally {
       setIsPlacingOrder(false);

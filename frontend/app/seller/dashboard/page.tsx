@@ -1,14 +1,13 @@
 "use client";
 
-import { useState } from "react";
 import { api } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
-import { DollarSign, ShoppingBag, Package, Star, Loader2 } from "lucide-react";
+import { DollarSign,ShoppingBag,Package,Star,Loader2 } from "lucide-react";
 import Link from "next/link";
 import { StatsCard } from "./components/StatsCard";
 import dynamic from "next/dynamic";
-const SalesChart = dynamic(() => import("./components/SalesChart").then(mod => ({ default: mod.SalesChart })), { ssr: false });
 import { RecentOrders } from "./components/RecentOrders";
+const SalesChart = dynamic(() => import("./components/SalesChart").then(mod => ({ default: mod.SalesChart })), { ssr: false });
 
 const formatCurrency = (amountInPesewas: number) => {
   return typeof amountInPesewas === 'number' 
@@ -17,9 +16,7 @@ const formatCurrency = (amountInPesewas: number) => {
 };
 
 export default function SellerDashboardPage() {
-  const [chartFilter, setChartFilter] = useState("7D");
-  
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ['seller-dashboard-stats'],
     queryFn: async () => {
       const res = await api.getSellerStats();
@@ -57,9 +54,7 @@ export default function SellerDashboardPage() {
      { name: 'Sun', sales: 0 },
   ];
   
-  // Note: True filtering would require backend support or date-rich records.
-  // Passing chartFilter to let components react if extended later.
-  const chartData = dbChartData; 
+  const chartData = dbChartData;
 
   const recentOrders = data?.recentOrders || [];
 
@@ -69,7 +64,7 @@ export default function SellerDashboardPage() {
       <div className="flex items-center justify-between">
          <div>
             <h1 className="text-2xl font-bold text-slate-900">Dashboard Overview</h1>
-            <p className="text-slate-500">Welcome back! Here's what's happening today.</p>
+            <p className="text-slate-500">Welcome back! Here&apos;s what&apos;s happening today.</p>
          </div>
          <div className="flex gap-3">
              <Link href="/seller/dashboard/products/new" className="bg-blue-600 text-white px-4 py-2 rounded-lg font-medium hover:bg-blue-700 transition flex items-center gap-2 shadow-sm">
@@ -111,7 +106,7 @@ export default function SellerDashboardPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-         <SalesChart chartData={chartData} onFilterChange={setChartFilter} />
+         <SalesChart chartData={chartData} />
          <RecentOrders orders={recentOrders} />
       </div>
     </div>

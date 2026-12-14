@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { api } from '@/lib/api';
-import { User, RegisterData } from '@/types';
+import { User,RegisterData } from '@/types';
 
 interface AuthState {
   user: User | null;
@@ -10,7 +10,7 @@ interface AuthState {
   sessionExpired: boolean;
   
   // Actions
-  login: (email: string, password: string, rememberMe?: boolean) => Promise<{ success: boolean; message?: string; otpRequired?: boolean; preAuthToken?: string; user?: any }>;
+  login: (email: string, password: string, rememberMe?: boolean) => Promise<{ success: boolean; message?: string; otpRequired?: boolean; preAuthToken?: string; user?: User }>;
   verifyAdminOtp: (preAuthToken: string, firebaseIdToken: string) => Promise<{ success: boolean; message?: string }>;
   googleLogin: (credential: string) => Promise<{ success: boolean; message?: string }>;
   register: (data: RegisterData) => Promise<{ success: boolean; message?: string }>;
@@ -69,8 +69,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return { success: true };
       }
       return { success: false, message: response.message || 'Login failed' };
-    } catch (error: any) {
-      return { success: false, message: error.message || 'An error occurred' };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'An error occurred' };
     }
   },
 
@@ -82,8 +82,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return { success: true };
       }
       return { success: false, message: response.message || 'OTP verification failed' };
-    } catch (error: any) {
-      return { success: false, message: error.message || 'An error occurred' };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'An error occurred' };
     }
   },
 
@@ -95,8 +95,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return { success: true };
       }
       return { success: false, message: response.message || 'Google login failed' };
-    } catch (error: any) {
-      return { success: false, message: error.message || 'An error occurred' };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'An error occurred' };
     }
   },
 
@@ -108,8 +108,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return { success: true };
       }
       return { success: false, message: response.message || 'Registration failed' };
-    } catch (error: any) {
-      return { success: false, message: error.message || 'An error occurred' };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'An error occurred' };
     }
   },
 
@@ -132,7 +132,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return { success: true };
       }
       return { success: false, message: response.message };
-    } catch (error) {
+    } catch {
       return { success: false };
     }
   },

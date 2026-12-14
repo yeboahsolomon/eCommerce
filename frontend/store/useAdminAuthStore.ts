@@ -1,11 +1,6 @@
 import { create } from 'zustand';
 import { adminAuthApi } from '@/lib/api/adminAuth';
-
-interface AdminUser {
-  name: string;
-  email: string;
-  role: string;
-}
+import type { AdminUser } from '@/types/admin';
 
 interface AdminAuthState {
   admin: AdminUser | null;
@@ -26,15 +21,13 @@ export const useAdminAuthStore = create<AdminAuthState>((set) => ({
   checkAuth: async () => {
     set({ isLoading: true });
     try {
-      const response = (await adminAuthApi.getMe()) as any;
+      const response = await adminAuthApi.getMe();
       if (response.success && response.admin) {
         set({ admin: response.admin, isAuthenticated: true });
-      } else if (response.success && response.data?.admin) {
-        set({ admin: response.data.admin, isAuthenticated: true });
       } else {
         set({ admin: null, isAuthenticated: false });
       }
-    } catch (error) {
+    } catch {
       set({ admin: null, isAuthenticated: false });
     } finally {
       set({ isLoading: false });
@@ -43,18 +36,14 @@ export const useAdminAuthStore = create<AdminAuthState>((set) => ({
 
   login: async (email, password) => {
     try {
-      const response = (await adminAuthApi.login({ email, password })) as any;
+      const response = await adminAuthApi.login({ email, password });
       if (response.success && response.admin) {
         set({ admin: response.admin, isAuthenticated: true });
         return { success: true };
       }
-      if (response.success && response.data?.admin) {
-        set({ admin: response.data.admin, isAuthenticated: true });
-        return { success: true };
-      }
       return { success: false, message: response.message || 'Login failed' };
-    } catch (error: any) {
-      return { success: false, message: error.message || 'An error occurred' };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'An error occurred' };
     }
   },
 

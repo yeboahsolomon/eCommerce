@@ -1,26 +1,23 @@
 "use client";
 
-import { useSearchParams, useRouter } from "next/navigation";
-import { useEffect, useState, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect,useState,Suspense } from "react";
 import { api } from "@/lib/api";
-import { CheckCircle, XCircle, Loader2 } from "lucide-react";
+import type { PaystackVerification } from "@/lib/api/orders";
+import { CheckCircle,XCircle,Loader2 } from "lucide-react";
 import Link from "next/link";
 
 function PaymentCallbackContent() {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const reference = searchParams.get("reference") || searchParams.get("trxref");
 
-  const [status, setStatus] = useState<"verifying" | "success" | "failed">("verifying");
-  const [orderData, setOrderData] = useState<any>(null);
-  const [errorMessage, setErrorMessage] = useState("");
+  // Without a reference there is nothing to verify, so start in the failed state.
+  const [status, setStatus] = useState<"verifying" | "success" | "failed">(reference ? "verifying" : "failed");
+  const [orderData, setOrderData] = useState<PaystackVerification | null>(null);
+  const [errorMessage, setErrorMessage] = useState(reference ? "" : "No payment reference found.");
 
   useEffect(() => {
-    if (!reference) {
-      setStatus("failed");
-      setErrorMessage("No payment reference found.");
-      return;
-    }
+    if (!reference) return;
 
     async function verifyPayment() {
       try {
@@ -33,7 +30,7 @@ function PaymentCallbackContent() {
           setStatus("failed");
           setErrorMessage(res.data?.message || res.message || "Payment verification failed.");
         }
-      } catch (error: any) {
+      } catch {
         setStatus("failed");
         setErrorMessage("Could not verify payment. Please check your orders page.");
       }
@@ -121,7 +118,7 @@ function PaymentCallbackContent() {
           {errorMessage || "Your payment could not be completed."}
         </p>
         <p className="text-sm text-slate-400 mb-6">
-          Don't worry — your order is saved. You can retry payment from your orders page.
+          Don&apos;t worry — your order is saved. You can retry payment from your orders page.
         </p>
 
         <div className="space-y-3">

@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
+import { useNow } from "@/lib/client-hooks";
 
 interface CountdownTimerProps {
   /** Target date as ISO string or Date */
@@ -17,38 +18,21 @@ interface TimeLeft {
 }
 
 export default function CountdownTimer({ targetDate, hoursFromNow = 12, variant = 'dark' }: CountdownTimerProps) {
-  const [timeLeft, setTimeLeft] = useState<TimeLeft>({ hours: 0, minutes: 0, seconds: 0 });
-  const [isMounted, setIsMounted] = useState(false);
+  // The relative target is fixed when the timer first renders in the browser
+  // (the initializer runs again on the client, so it uses the client's clock).
+  const [relativeTarget] = useState(() => Date.now() + hoursFromNow * 60 * 60 * 1000);
+  const targetTime = targetDate ? new Date(targetDate).getTime() : relativeTarget;
 
-  useEffect(() => {
-    setIsMounted(true);
-    
-    let targetTime: number;
-    if (targetDate) {
-      targetTime = new Date(targetDate).getTime();
-    } else {
-      // Set target based on client time to avoid hydration mismatch
-      const now = new Date();
-      targetTime = now.getTime() + hoursFromNow * 60 * 60 * 1000;
-    }
+  // Null until hydrated, then ticks every second.
+  const now = useNow(1000);
+  const isMounted = now !== null;
 
-    const calculate = () => {
-      const diff = Math.max(0, targetTime - Date.now());
-      return {
-        hours: Math.floor(diff / (1000 * 60 * 60)),
-        minutes: Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60)),
-        seconds: Math.floor((diff % (1000 * 60)) / 1000),
-      };
-    };
-
-    setTimeLeft(calculate()); // Initial set
-
-    const timer = setInterval(() => {
-      setTimeLeft(calculate());
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [targetDate, hoursFromNow]);
+  const diff = now === null ? 0 : Math.max(0, targetTime - now);
+  const timeLeft: TimeLeft = {
+    hours: Math.floor(diff / (1000 * 60 * 60)),
+    minutes: Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60)),
+    seconds: Math.floor((diff % (1000 * 60)) / 1000),
+  };
 
   if (!isMounted) {
     // Return a stable initial render (e.g., zeroes) to match server if needed, 

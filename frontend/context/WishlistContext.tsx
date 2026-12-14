@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, ReactNode, useRef } from "react";
+import { createContext,useContext,useEffect,useState,ReactNode,useRef } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
@@ -99,7 +99,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
         // Fetch the definitive list from the backend
         const res = await api.getWishlist();
         if (res.success && res.data?.items) {
-          const normalizedItems = (res.data.items as any[]).map(item => ({
+          const normalizedItems = res.data.items.map(item => ({
             ...item,
             product: {
               ...item.product,
@@ -190,9 +190,9 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
             setItems((prev) => prev.map(item => item.id === tempId ? { ...item, id: res.data!.id } : item));
         }
       }
-    } catch (err: any) {
+    } catch (err) {
       // Rollback on failure
-      toast.error(err.message || "Failed to update wishlist");
+      toast.error(err instanceof Error ? err.message : "Failed to update wishlist");
       const res = await api.getWishlist();
       if (res.success && res.data?.items) {
         setItems(res.data.items as unknown as WishlistItem[]);
@@ -220,7 +220,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
     try {
       await api.removeFromWishlist(itemToRemove.product?.id || itemToRemove.productId);
       toast.success("Removed from wishlist");
-    } catch (err) {
+    } catch {
       toast.error("Failed to remove item");
       // Rollback
       const res = await api.getWishlist();

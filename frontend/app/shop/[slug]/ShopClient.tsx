@@ -1,14 +1,16 @@
 'use client';
 
-import { useParams, useSearchParams, useRouter } from 'next/navigation';
+import { useParams,useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { Product } from '@/types';
+import type { SellerReview, SellerReviewSummary } from '@/types/seller';
+import Image from 'next/image';
 import {
-  MapPin, Star, Package, ArrowLeft, Search, SlidersHorizontal,
-  ShoppingCart, Heart, Store, ChevronLeft, ChevronRight, BadgeCheck
+MapPin,Star,Package,ArrowLeft,Search,SlidersHorizontal,
+ShoppingCart,Store,ChevronLeft,ChevronRight,BadgeCheck
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { toast } from 'sonner';
@@ -25,7 +27,6 @@ const SORT_OPTIONS = [
 export default function ShopClient() {
   const { slug } = useParams<{ slug: string }>();
   const searchParams = useSearchParams();
-  const router = useRouter();
   const { addItem } = useCart();
 
   const [sort, setSort] = useState(searchParams.get('sort') || 'newest');
@@ -46,14 +47,16 @@ export default function ShopClient() {
     enabled: !!slug,
   });
 
-  // Fetch seller reviews
+  const profile = sellerData?.data?.profile;
+  const sellerId = profile?.id;
+
+  // Fetch seller reviews (the endpoint is keyed by seller id, not slug)
   const { data: reviewsData } = useQuery({
-    queryKey: ['seller-reviews', slug],
-    queryFn: () => api.request<{ reviews: any[], summary: any }>('GET', `/reviews/seller/${slug}`),
-    enabled: !!slug,
+    queryKey: ['seller-reviews', sellerId],
+    queryFn: () => api.request<{ reviews: SellerReview[]; summary: SellerReviewSummary }>('GET', `/reviews/seller/${sellerId}`),
+    enabled: !!sellerId,
   });
 
-  const profile = sellerData?.data?.profile;
   const products = productsData?.data?.products || [];
   const pagination = productsData?.data?.pagination;
   const reviews = reviewsData?.data?.reviews || [];
@@ -82,7 +85,7 @@ export default function ShopClient() {
         <div className="text-center space-y-4">
           <Store className="h-16 w-16 text-gray-300 mx-auto" />
           <h1 className="text-2xl font-bold text-gray-900">Shop Not Found</h1>
-          <p className="text-gray-500">This seller doesn't exist or has been deactivated.</p>
+          <p className="text-gray-500">This seller doesn&apos;t exist or has been deactivated.</p>
           <Link href="/products" className="inline-flex items-center gap-2 text-blue-600 hover:underline">
             <ArrowLeft className="h-4 w-4" /> Browse all products
           </Link>
@@ -131,10 +134,10 @@ export default function ShopClient() {
                     {profile.ghanaRegion}
                   </span>
                 )}
-                {profile.averageRating > 0 && (
+                {reviewsSummary && reviewsSummary.totalReviews > 0 && (
                   <span className="flex items-center gap-1.5">
                     <Star className="h-4 w-4 text-yellow-400 fill-yellow-400" />
-                    {profile.averageRating.toFixed(1)} ({profile.totalReviews || 0} reviews)
+                    {reviewsSummary.averageRating.toFixed(1)} ({reviewsSummary.totalReviews} review{reviewsSummary.totalReviews !== 1 ? 's' : ''})
                   </span>
                 )}
                 <span className="flex items-center gap-1.5">
@@ -211,10 +214,12 @@ export default function ShopClient() {
                   <Link href={`/product/${product.slug}`} className="block relative">
                     <div className="aspect-square bg-gray-100 relative overflow-hidden">
                       {product.image ? (
-                        <img
+                        <Image
                           src={product.image}
                           alt={product.name}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          fill
+                          sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw"
+                          className="object-cover group-hover:scale-105 transition-transform duration-300"
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center text-gray-300">
@@ -321,7 +326,7 @@ export default function ShopClient() {
           <div className="p-6 lg:p-8">
             {reviews.length > 0 ? (
               <div className="space-y-6">
-                {reviews.map((review: any) => (
+                {reviews.map((review) => (
                   <div key={review.id} className="flex gap-4 border-b border-slate-100 last:border-0 pb-6 last:pb-0">
                     <div className="h-10 w-10 sm:h-12 sm:w-12 flex-shrink-0 rounded-full bg-slate-100 flex items-center justify-center font-bold text-slate-500 text-lg">
                       {review.user?.name?.charAt(0).toUpperCase() || '?'}
@@ -360,7 +365,7 @@ export default function ShopClient() {
               <div className="text-center py-12 px-4 rounded-xl border border-dashed border-slate-200">
                 <Star className="h-12 w-12 text-slate-300 mx-auto mb-3" />
                 <h4 className="text-lg font-medium text-slate-900 mb-2">No reviews yet</h4>
-                <p className="text-slate-500 text-sm">Customers haven't reviewed this seller yet.</p>
+                <p className="text-slate-500 text-sm">Customers haven&apos;t reviewed this seller yet.</p>
               </div>
             )}
           </div>
