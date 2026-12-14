@@ -30,13 +30,15 @@ router.get('/dashboard/stats', async (req: Request, res: Response, next: NextFun
 
     // Flatten the nested overview into the flat shape the frontend expects
     const flat = {
-      totalRevenue: overview.revenue.thisMonth + overview.revenue.lastMonth,
+      totalRevenue: overview.revenue.allTime,
       monthlyRevenue: overview.revenue.thisMonth,
       revenueChangePercent: overview.revenue.growth,
       totalOrders: overview.orders.total,
-      ordersThisMonth: overview.orders.today, // best available proxy
-      ordersChangePercent: 0,
-      activeSellers: overview.sellers.total,
+      ordersThisMonth: overview.orders.thisMonth,
+      ordersToday: overview.orders.today,
+      pendingOrders: overview.orders.pending,
+      ordersChangePercent: overview.orders.growth,
+      activeSellers: overview.sellers.active,
       activeProducts: overview.products.active,
       totalUsers: overview.users.total,
       pendingApplications: overview.sellers.pendingApplications,
@@ -494,6 +496,61 @@ router.put('/inventory/:productId', async (req: Request, res: Response, next: Ne
       res.status(404).json({ success: false, message: error.message });
       return;
     }
+    next(error);
+  }
+});
+
+// ==================== PRODUCTS (moderation) ====================
+
+router.get('/products', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const statuses = ['all', 'active', 'hidden', 'out-of-stock', 'low-stock'] as const;
+    const status = statuses.find((s) => s === req.query.status) ?? 'all';
+    const data = await adminInventoryService.listProducts({
+      page: parseInt(req.query.page as string) || 1,
+      limit: parseInt(req.query.limit as string) || 20,
+      search: typeof req.query.search === 'string' && req.query.search.trim() ? req.query.search.trim() : undefined,
+      status,
+    });
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put('/products/:productId/status', logAdminAction('UPDATE_PRODUCT_VISIBILITY', 'product', 'productId'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    if (typeof req.body?.isActive !== 'boolean') {
+      res.status(400).json({ success: false, message: 'isActive (true or false) is required' });
+      return;
+    }
+    const product = await adminInventoryService.setProductActive(req.params.productId, req.body.isActive);
+    if (!product) {
+      res.status(404).json({ success: false, message: 'Product not found' });
+      return;
+    }
+    res.json({
+      success: true,
+      message: product.isActive ? 'Product is visible in the store again' : 'Product hidden from the store',
+      data: product,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ==================== SIDEBAR BADGES ====================
+
+// Three cheap counts for the admin navigation, fetched on every admin page.
+router.get('/badges', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const [pendingApplications, openDisputes, pendingPayouts] = await Promise.all([
+      prisma.sellerApplication.count({ where: { status: { in: ['PENDING', 'REVIEWING'] } } }),
+      prisma.dispute.count({ where: { status: { in: ['OPEN', 'UNDER_REVIEW'] } } }),
+      prisma.payout.count({ where: { status: 'PENDING' } }),
+    ]);
+    res.json({ success: true, data: { pendingApplications, openDisputes, pendingPayouts } });
+  } catch (error) {
     next(error);
   }
 });

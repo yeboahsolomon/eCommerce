@@ -1,7 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { useQuery,useMutation,useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useDebouncedValue } from '@/lib/admin-queries';
+import ConfirmationModal from '@/components/admin/ConfirmationModal';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
 import type { Coupon } from '@/types';
@@ -50,11 +52,14 @@ export default function AdminCouponsPage() {
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<CouponForm>(DEFAULT_FORM);
+  const [toDeactivate, setToDeactivate] = useState<Coupon | null>(null);
+  const debouncedSearch = useDebouncedValue(search.trim());
 
   // Fetch coupons
   const { data, isLoading } = useQuery({
-    queryKey: ['admin-coupons', page, search, filter],
-    queryFn: () => api.getAdminCoupons({ page, limit: 15, search: search || undefined, status: filter !== 'all' ? filter : undefined }),
+    queryKey: ['admin', 'coupons', page, debouncedSearch, filter],
+    queryFn: () => api.getAdminCoupons({ page, limit: 15, search: debouncedSearch || undefined, status: filter !== 'all' ? filter : undefined }),
+    placeholderData: keepPreviousData,
   });
 
   const coupons = data?.data?.coupons || [];
@@ -66,7 +71,7 @@ export default function AdminCouponsPage() {
     onSuccess: (res) => {
       if (res.success) {
         toast.success('Coupon created!');
-        queryClient.invalidateQueries({ queryKey: ['admin-coupons'] });
+        queryClient.invalidateQueries({ queryKey: ['admin', 'coupons'] });
         closeModal();
       } else {
         toast.error(res.message || 'Failed to create coupon');
@@ -80,7 +85,7 @@ export default function AdminCouponsPage() {
     onSuccess: (res) => {
       if (res.success) {
         toast.success('Coupon updated!');
-        queryClient.invalidateQueries({ queryKey: ['admin-coupons'] });
+        queryClient.invalidateQueries({ queryKey: ['admin', 'coupons'] });
         closeModal();
       } else {
         toast.error(res.message || 'Failed to update coupon');
@@ -91,9 +96,13 @@ export default function AdminCouponsPage() {
   // Delete mutation
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.deleteCoupon(id),
-    onSuccess: () => {
+    onSuccess: (res) => {
+      if (!res.success) {
+        toast.error(res.message || 'Failed to deactivate coupon');
+        return;
+      }
       toast.success('Coupon deactivated');
-      queryClient.invalidateQueries({ queryKey: ['admin-coupons'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'coupons'] });
     },
   });
 
@@ -149,11 +158,11 @@ export default function AdminCouponsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-            <Tag className="h-6 w-6 text-blue-600" />
+          <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+            <Tag className="h-6 w-6 text-blue-400" />
             Coupon Management
           </h1>
-          <p className="text-gray-500 text-sm mt-1">Create and manage discount codes</p>
+          <p className="text-slate-400 text-sm mt-1">Create and manage discount codes</p>
         </div>
         <button
           onClick={openCreateModal}
@@ -167,13 +176,13 @@ export default function AdminCouponsPage() {
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
           <input
             type="text"
             placeholder="Search by code..."
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-            className="w-full bg-white border border-gray-200 rounded-lg py-2 pl-10 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full bg-slate-800 border border-slate-700 text-white placeholder-slate-500 rounded-lg py-2 pl-10 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
         <div className="flex gap-2">
@@ -182,7 +191,7 @@ export default function AdminCouponsPage() {
               key={f}
               onClick={() => { setFilter(f); setPage(1); }}
               className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                filter === f ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                filter === f ? 'bg-blue-600 text-white' : 'bg-slate-700 text-slate-400 hover:bg-slate-600'
               }`}
             >
               {f.charAt(0).toUpperCase() + f.slice(1)}
@@ -192,38 +201,38 @@ export default function AdminCouponsPage() {
       </div>
 
       {/* Coupons Table */}
-      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+      <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
         {isLoading ? (
-          <div className="p-8 text-center text-gray-400">Loading coupons...</div>
+          <div className="p-8 text-center text-slate-500">Loading coupons...</div>
         ) : coupons.length === 0 ? (
           <div className="p-12 text-center space-y-2">
-            <Tag className="h-10 w-10 text-gray-300 mx-auto" />
-            <p className="text-gray-500 font-medium">No coupons found</p>
-            <p className="text-gray-400 text-sm">Create your first coupon to get started.</p>
+            <Tag className="h-10 w-10 text-slate-600 mx-auto" />
+            <p className="text-slate-400 font-medium">No coupons found</p>
+            <p className="text-slate-500 text-sm">Create your first coupon to get started.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-gray-50 border-b">
+              <thead className="bg-slate-900/40 border-b">
                 <tr>
-                  <th className="text-left py-3 px-4 font-semibold text-gray-600">Code</th>
-                  <th className="text-left py-3 px-4 font-semibold text-gray-600">Discount</th>
-                  <th className="text-left py-3 px-4 font-semibold text-gray-600 hidden md:table-cell">Min Order</th>
-                  <th className="text-left py-3 px-4 font-semibold text-gray-600 hidden md:table-cell">Usage</th>
-                  <th className="text-left py-3 px-4 font-semibold text-gray-600 hidden lg:table-cell">Expires</th>
-                  <th className="text-left py-3 px-4 font-semibold text-gray-600">Status</th>
-                  <th className="text-right py-3 px-4 font-semibold text-gray-600">Actions</th>
+                  <th className="text-left py-3 px-4 font-semibold text-slate-400">Code</th>
+                  <th className="text-left py-3 px-4 font-semibold text-slate-400">Discount</th>
+                  <th className="text-left py-3 px-4 font-semibold text-slate-400 hidden md:table-cell">Min Order</th>
+                  <th className="text-left py-3 px-4 font-semibold text-slate-400 hidden md:table-cell">Usage</th>
+                  <th className="text-left py-3 px-4 font-semibold text-slate-400 hidden lg:table-cell">Expires</th>
+                  <th className="text-left py-3 px-4 font-semibold text-slate-400">Status</th>
+                  <th className="text-right py-3 px-4 font-semibold text-slate-400">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
+              <tbody className="divide-y divide-slate-700/50">
                 {coupons.map((coupon: Coupon) => {
                   const expired = isExpired(coupon);
                   return (
-                    <tr key={coupon.id} className="hover:bg-gray-50 transition-colors">
+                    <tr key={coupon.id} className="hover:bg-slate-700/30 transition-colors">
                       <td className="py-3 px-4">
                         <button
                           onClick={() => { navigator.clipboard.writeText(coupon.code); toast.success('Code copied!'); }}
-                          className="flex items-center gap-1.5 font-mono font-bold text-blue-700 hover:text-blue-900 bg-blue-50 px-2 py-1 rounded"
+                          className="flex items-center gap-1.5 font-mono font-bold text-blue-400 hover:text-blue-900 bg-blue-500/10 px-2 py-1 rounded"
                         >
                           {coupon.code} <Copy className="h-3 w-3 text-blue-400" />
                         </button>
@@ -243,26 +252,26 @@ export default function AdminCouponsPage() {
                           )}
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-gray-500 hidden md:table-cell">
+                      <td className="py-3 px-4 text-slate-400 hidden md:table-cell">
                         {coupon.minOrderInPesewas ? `GH₵${(coupon.minOrderInPesewas / 100).toFixed(0)}` : '—'}
                       </td>
-                      <td className="py-3 px-4 text-gray-500 hidden md:table-cell">
+                      <td className="py-3 px-4 text-slate-400 hidden md:table-cell">
                         {coupon.usageCount}/{coupon.usageLimit || '∞'}
                       </td>
-                      <td className="py-3 px-4 text-gray-500 hidden lg:table-cell">
+                      <td className="py-3 px-4 text-slate-400 hidden lg:table-cell">
                         {coupon.expiresAt ? formatDate(coupon.expiresAt) : 'Never'}
                       </td>
                       <td className="py-3 px-4">
                         {expired ? (
-                          <span className="inline-flex items-center gap-1 text-xs font-medium bg-red-50 text-red-600 px-2 py-1 rounded-full">
+                          <span className="inline-flex items-center gap-1 text-xs font-medium bg-red-500/10 text-red-400 px-2 py-1 rounded-full">
                             <X className="h-3 w-3" /> Expired
                           </span>
                         ) : coupon.isActive ? (
-                          <span className="inline-flex items-center gap-1 text-xs font-medium bg-green-50 text-green-600 px-2 py-1 rounded-full">
+                          <span className="inline-flex items-center gap-1 text-xs font-medium bg-green-500/10 text-green-400 px-2 py-1 rounded-full">
                             <Check className="h-3 w-3" /> Active
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-xs font-medium bg-gray-100 text-gray-500 px-2 py-1 rounded-full">
+                          <span className="inline-flex items-center gap-1 text-xs font-medium bg-slate-700 text-slate-400 px-2 py-1 rounded-full">
                             Inactive
                           </span>
                         )}
@@ -271,15 +280,16 @@ export default function AdminCouponsPage() {
                         <div className="flex items-center justify-end gap-1">
                           <button
                             onClick={() => openEditModal(coupon)}
-                            className="p-1.5 rounded-lg hover:bg-blue-50 text-gray-500 hover:text-blue-600 transition-colors"
+                            className="p-1.5 rounded-lg hover:bg-blue-500/10 text-slate-400 hover:text-blue-400 transition-colors"
                             title="Edit"
                           >
                             <Edit2 className="h-4 w-4" />
                           </button>
                           {coupon.isActive && (
                             <button
-                              onClick={() => { if (confirm('Deactivate this coupon?')) deleteMutation.mutate(coupon.id); }}
-                              className="p-1.5 rounded-lg hover:bg-red-50 text-gray-500 hover:text-red-600 transition-colors"
+                              onClick={() => setToDeactivate(coupon)}
+                              aria-label={`Deactivate coupon ${coupon.code}`}
+                              className="p-1.5 rounded-lg hover:bg-red-500/10 text-slate-400 hover:text-red-400 transition-colors"
                               title="Deactivate"
                             >
                               <Trash2 className="h-4 w-4" />
@@ -297,23 +307,23 @@ export default function AdminCouponsPage() {
 
         {/* Pagination */}
         {pagination && pagination.pages > 1 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t bg-gray-50">
-            <p className="text-sm text-gray-500">{pagination.total} total coupons</p>
+          <div className="flex items-center justify-between px-4 py-3 border-t bg-slate-900/40">
+            <p className="text-sm text-slate-400">{pagination.total} total coupons</p>
             <div className="flex items-center gap-1">
               <button
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 disabled={page === 1}
-                className="p-1.5 rounded hover:bg-gray-200 disabled:opacity-40"
+                className="p-1.5 rounded hover:bg-slate-600 disabled:opacity-40"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
-              <span className="text-sm text-gray-600 px-2">
+              <span className="text-sm text-slate-400 px-2">
                 Page {page} of {pagination.pages}
               </span>
               <button
                 onClick={() => setPage((p) => Math.min(pagination.pages, p + 1))}
                 disabled={page === pagination.pages}
-                className="p-1.5 rounded hover:bg-gray-200 disabled:opacity-40"
+                className="p-1.5 rounded hover:bg-slate-600 disabled:opacity-40"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
@@ -326,11 +336,11 @@ export default function AdminCouponsPage() {
       {showModal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={closeModal}>
           <div
-            className="bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto"
+            className="bg-slate-800 rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="p-6 border-b">
-              <h2 className="text-lg font-bold text-gray-900">
+              <h2 className="text-lg font-bold text-white">
                 {editingId ? 'Edit Coupon' : 'Create New Coupon'}
               </h2>
             </div>
@@ -338,41 +348,41 @@ export default function AdminCouponsPage() {
             <form onSubmit={handleSubmit} className="p-6 space-y-4">
               {/* Code */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Coupon Code</label>
+                <label className="block text-sm font-medium text-slate-300 mb-1">Coupon Code</label>
                 <input
                   type="text"
                   value={form.code}
                   onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
                   placeholder="SAVE20"
                   required
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full bg-slate-900 border border-slate-600 text-white rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
 
               {/* Discount Type + Value */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Type</label>
+                  <label className="block text-sm font-medium text-slate-300 mb-1">Type</label>
                   <select
                     value={form.discountType}
                     onChange={(e) => setForm({ ...form, discountType: e.target.value as CouponForm['discountType'] })}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full bg-slate-900 border border-slate-600 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
                     <option value="percentage">Percentage (%)</option>
                     <option value="fixed">Fixed Amount (₵)</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Value</label>
+                  <label className="block text-sm font-medium text-slate-300 mb-1">Value</label>
                   <input
                     type="number"
                     value={form.discountValue}
                     onChange={(e) => setForm({ ...form, discountValue: Number(e.target.value) })}
                     min={1}
                     required
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full bg-slate-900 border border-slate-600 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
-                  <p className="text-xs text-gray-400 mt-0.5">
+                  <p className="text-xs text-slate-500 mt-0.5">
                     {form.discountType === 'percentage' ? 'e.g. 10 = 10% off' : 'In pesewas (1000 = GH₵10)'}
                   </p>
                 </div>
@@ -381,38 +391,38 @@ export default function AdminCouponsPage() {
               {/* Min order + Max discount */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Min Order (₵)</label>
+                  <label className="block text-sm font-medium text-slate-300 mb-1">Min Order (₵)</label>
                   <input
                     type="number"
                     value={form.minOrderInPesewas / 100}
                     onChange={(e) => setForm({ ...form, minOrderInPesewas: Number(e.target.value) * 100 })}
                     min={0}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full bg-slate-900 border border-slate-600 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Usage Limit</label>
+                  <label className="block text-sm font-medium text-slate-300 mb-1">Usage Limit</label>
                   <input
                     type="number"
                     value={form.usageLimit}
                     onChange={(e) => setForm({ ...form, usageLimit: e.target.value ? Number(e.target.value) : '' })}
                     min={1}
                     placeholder="Unlimited"
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full bg-slate-900 border border-slate-600 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
               </div>
 
               {/* Expiry */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Expires At</label>
+                <label className="block text-sm font-medium text-slate-300 mb-1">Expires At</label>
                 <input
                   type="datetime-local"
                   value={form.expiresAt}
                   onChange={(e) => setForm({ ...form, expiresAt: e.target.value })}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full bg-slate-900 border border-slate-600 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
-                <p className="text-xs text-gray-400 mt-0.5">Leave empty for no expiry</p>
+                <p className="text-xs text-slate-500 mt-0.5">Leave empty for no expiry</p>
               </div>
 
               {/* Active toggle */}
@@ -421,9 +431,9 @@ export default function AdminCouponsPage() {
                   type="checkbox"
                   checked={form.isActive}
                   onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-                  className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                  className="h-4 w-4 rounded border-slate-600 bg-slate-900 text-blue-400 focus:ring-blue-500"
                 />
-                <span className="text-sm font-medium text-gray-700">Active</span>
+                <span className="text-sm font-medium text-slate-300">Active</span>
               </label>
 
               {/* Actions */}
@@ -431,7 +441,7 @@ export default function AdminCouponsPage() {
                 <button
                   type="button"
                   onClick={closeModal}
-                  className="px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                  className="px-4 py-2 text-sm font-medium text-slate-400 hover:bg-slate-700 rounded-lg transition-colors"
                 >
                   Cancel
                 </button>
@@ -449,6 +459,19 @@ export default function AdminCouponsPage() {
           </div>
         </div>
       )}
+
+      <ConfirmationModal
+        isOpen={!!toDeactivate}
+        title="Deactivate coupon"
+        message={`Deactivate ${toDeactivate?.code}? Shoppers can't use it any more; orders that already used it are unchanged.`}
+        confirmLabel="Deactivate"
+        onConfirm={() => {
+          if (toDeactivate) deleteMutation.mutate(toDeactivate.id);
+          setToDeactivate(null);
+        }}
+        onCancel={() => setToDeactivate(null)}
+        isDangerous
+      />
     </div>
   );
 }

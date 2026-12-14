@@ -2,8 +2,10 @@
 
 import { api } from "@/lib/api";
 import type { AdminUserSummary } from "@/types/admin";
-import type { Pagination } from "@/types";
-import { useEffect, useState, useCallback } from "react";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { adminQueries, useDebouncedValue, useResetPageOn } from "@/lib/admin-queries";
+import { FetchingBar, QueryErrorBanner, TableSkeleton } from "@/components/admin/AdminUI";
 import {
   Loader2, Search, Users as UsersIcon, ChevronLeft, ChevronRight,
   Ban, CheckCircle, Trash2,
@@ -24,40 +26,25 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 export default function AdminUsersPage() {
-  const [users, setUsers] = useState<AdminUserSummary[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
-  const [pagination, setPagination] = useState<Pagination | null>(null);
+  const queryClient = useQueryClient();
   const [actionId, setActionId] = useState<string | null>(null);
   const [suspendUser, setSuspendUser] = useState<AdminUserSummary | null>(null);
   const [deleteUser, setDeleteUser] = useState<AdminUserSummary | null>(null);
 
-  const fetchUsers = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const res = await api.getAdminUsers({
-        page,
-        limit: 20,
-        role: roleFilter || undefined,
-        status: statusFilter || undefined,
-        search: searchQuery || undefined,
-      });
-      if (res.success && res.data) {
-        setUsers(res.data.users || []);
-        setPagination(res.data.pagination);
-      }
-    } catch (err) {
-      console.error("Error:", err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [page, roleFilter, statusFilter, searchQuery]);
-
-  useEffect(() => { fetchUsers(); }, [fetchUsers]);
-  useEffect(() => { setPage(1); }, [roleFilter, statusFilter, searchQuery]);
+  const debouncedSearch = useDebouncedValue(searchQuery.trim());
+  useResetPageOn([roleFilter, statusFilter, debouncedSearch].join("|"), setPage);
+  const listQuery = useQuery(adminQueries.users({ page, limit: 20, role: roleFilter || undefined, status: statusFilter || undefined, search: debouncedSearch || undefined }));
+  const users = listQuery.data?.users ?? [];
+  const pagination = listQuery.data?.pagination ?? null;
+  const isLoading = listQuery.isPending;
+  const fetchUsers = () => {
+    void listQuery.refetch();
+    void queryClient.invalidateQueries({ queryKey: ["admin", "badges"] });
+  };
 
   const handleStatusChange = async (userId: string, newStatus: string) => {
     setActionId(userId);
@@ -129,12 +116,13 @@ export default function AdminUsersPage() {
         </select>
       </div>
 
+      {listQuery.isError && <QueryErrorBanner error={listQuery.error} onRetry={() => listQuery.refetch()} />}
+
       {/* Table */}
       <div className="bg-slate-800 rounded-xl border border-slate-700/50 overflow-hidden">
+        <FetchingBar active={listQuery.isFetching && !isLoading} />
         {isLoading ? (
-          <div className="flex justify-center items-center py-16">
-            <Loader2 className="h-6 w-6 animate-spin text-blue-500" />
-          </div>
+          <TableSkeleton cols={6} />
         ) : users.length > 0 ? (
           <>
             <div className="overflow-x-auto">

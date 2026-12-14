@@ -9,6 +9,7 @@ User,Shield,Save,Lock,EyeOff,Eye,Check,AlertTriangle,Database,Monitor,Download,X
 import { SITE } from "@/lib/site";
 import type { AdminProfile,AdminSessionInfo,PlatformConfig } from "@/types/admin";
 import TwoFactorCard from "@/components/admin/TwoFactorCard";
+import { toast } from "sonner";
 
 interface ConfirmationModalProps {
   isOpen: boolean;
@@ -148,11 +149,15 @@ export default function SettingsPage() {
       maxProductsPerSeller: 100, // Default for now
       payoutProcessingDays: 3,
     });
-    alert(res.success ? "Configuration saved successfully" : `Failed to save configuration${res.message ? `: ${res.message}` : ""}`);
+    if (res.success) toast.success("Configuration saved");
+    else toast.error(`Failed to save configuration${res.message ? `: ${res.message}` : ""}`);
   };
 
   const handleUpdatePassword = async () => {
-    if (newPassword !== confirmPassword) return alert("Passwords do not match");
+    if (newPassword !== confirmPassword) {
+      toast.error("The new passwords don't match");
+      return;
+    }
     // request() reports failures in the result; it does not throw.
     const res = await api.updateAdminProfile({
       name: profile.name,
@@ -162,10 +167,10 @@ export default function SettingsPage() {
       newPassword
     });
     if (!res.success) {
-      alert(`Failed to update password${res.message ? `: ${res.message}` : ""}`);
+      toast.error(`Failed to update password${res.message ? `: ${res.message}` : ""}`);
       return;
     }
-    alert("Password updated successfully");
+    toast.success("Password updated");
     setCurrentPassword("");
     setNewPassword("");
     setConfirmPassword("");
@@ -357,7 +362,7 @@ export default function SettingsPage() {
           </div>
 
           {/* Security & Password */}
-          <div className="lg:col-span-2">
+          <div id="security" className="lg:col-span-2 scroll-mt-24">
             <div className="bg-slate-800 rounded-xl border border-slate-700/50 p-6 shadow-sm flex flex-col h-full">
               <h2 className="text-lg font-semibold text-white mb-5 flex items-center gap-2">
                 <Lock className="w-5 h-5 text-green-400" />

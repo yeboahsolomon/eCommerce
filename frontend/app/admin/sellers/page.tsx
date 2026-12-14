@@ -1,50 +1,40 @@
 "use client";
 
 import { api } from "@/lib/api";
-import type { AdminSellerSummary } from "@/types/admin";
-import type { Pagination } from "@/types";
-import { useEffect, useState, useCallback } from "react";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { adminQueries, useDebouncedValue, useResetPageOn } from "@/lib/admin-queries";
+import { FetchingBar, QueryErrorBanner, TableSkeleton } from "@/components/admin/AdminUI";
 import Link from "next/link";
 import {
   Loader2, Search, ShoppingBag, Eye, ChevronLeft, ChevronRight,
   Ban, CheckCircle, MapPin,
 } from "lucide-react";
 import { toast } from "sonner";
+import ConfirmationModal from "@/components/admin/ConfirmationModal";
 
 export default function AdminSellersPage() {
-  const [sellers, setSellers] = useState<AdminSellerSummary[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
-  const [pagination, setPagination] = useState<Pagination | null>(null);
+  const queryClient = useQueryClient();
   const [actionId, setActionId] = useState<string | null>(null);
 
-  const fetchSellers = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const res = await api.getAdminSellers({
-        page,
-        limit: 15,
-        status: statusFilter || undefined,
-        search: searchQuery || undefined,
-      });
-      if (res.success && res.data) {
-        setSellers(res.data.sellers || []);
-        setPagination(res.data.pagination);
-      }
-    } catch (err) {
-      console.error("Error:", err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [page, statusFilter, searchQuery]);
+  const debouncedSearch = useDebouncedValue(searchQuery.trim());
+  useResetPageOn([statusFilter, debouncedSearch].join("|"), setPage);
+  const listQuery = useQuery(adminQueries.sellers({ page, limit: 15, status: statusFilter || undefined, search: debouncedSearch || undefined }));
+  const sellers = listQuery.data?.sellers ?? [];
+  const pagination = listQuery.data?.pagination ?? null;
+  const isLoading = listQuery.isPending;
+  const fetchSellers = () => {
+    void listQuery.refetch();
+    void queryClient.invalidateQueries({ queryKey: ["admin", "badges"] });
+  };
 
-  useEffect(() => { fetchSellers(); }, [fetchSellers]);
-  useEffect(() => { setPage(1); }, [statusFilter, searchQuery]);
+  const [sellerToSuspend, setSellerToSuspend] = useState<{ id: string; name: string } | null>(null);
 
   const handleSuspend = async (sellerId: string) => {
-    if (!confirm("Suspend this seller?")) return;
+    setSellerToSuspend(null);
     setActionId(sellerId);
     try {
       const res = await api.suspendSeller(sellerId);
@@ -102,12 +92,13 @@ export default function AdminSellersPage() {
         </select>
       </div>
 
+      {listQuery.isError && <QueryErrorBanner error={listQuery.error} onRetry={() => listQuery.refetch()} />}
+
       {/* Table */}
       <div className="bg-slate-800 rounded-xl border border-slate-700/50 overflow-hidden">
+        <FetchingBar active={listQuery.isFetching && !isLoading} />
         {isLoading ? (
-          <div className="flex justify-center items-center py-16">
-            <Loader2 className="h-6 w-6 animate-spin text-blue-500" />
-          </div>
+          <TableSkeleton cols={6} />
         ) : sellers.length > 0 ? (
           <>
             <div className="overflow-x-auto">
@@ -158,7 +149,7 @@ export default function AdminSellersPage() {
                           </Link>
                           {seller.isActive && seller.status !== "SUSPENDED" ? (
                             <button
-                              onClick={() => handleSuspend(seller.sellerId || seller.id)}
+                              onClick={() => setSellerToSuspend({ id: seller.sellerId || seller.id, name: seller.businessName || seller.name })}
                               disabled={actionId === (seller.sellerId || seller.id)}
                               className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition disabled:opacity-30"
                               title="Suspend"
@@ -206,6 +197,16 @@ export default function AdminSellersPage() {
           </div>
         )}
       </div>
+
+      <ConfirmationModal
+        isOpen={!!sellerToSuspend}
+        title="Suspend seller"
+        message={`Suspend "${sellerToSuspend?.name}"? Their account is blocked and their store is marked inactive until you activate them again.`}
+        confirmLabel="Suspend seller"
+        onConfirm={() => sellerToSuspend && handleSuspend(sellerToSuspend.id)}
+        onCancel={() => setSellerToSuspend(null)}
+        isDangerous
+      />
     </div>
   );
 }

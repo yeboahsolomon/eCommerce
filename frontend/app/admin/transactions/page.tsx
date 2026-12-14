@@ -1,8 +1,10 @@
 "use client";
 
-import { useState,useEffect } from "react";
-import { api } from "@/lib/api";
-import type { Transaction, TransactionsSummary } from "@/types/admin";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { adminQueries, useDebouncedValue } from "@/lib/admin-queries";
+import { QueryErrorBanner, TableSkeleton } from "@/components/admin/AdminUI";
+import type { Transaction } from "@/types/admin";
 import {
 CreditCard,Search,Download,
 CheckCircle2,Clock,XCircle,Wallet,TrendingUp,AlertTriangle
@@ -12,42 +14,29 @@ export default function TransactionsPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [methodFilter, setMethodFilter] = useState("All");
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [summary, setSummary] = useState<TransactionsSummary | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchData = async () => {
-      setIsLoading(true);
-      try {
-        const [txnRes, summaryRes] = await Promise.all([
-          api.getAdminTransactions({ status: statusFilter, method: methodFilter, search: searchTerm }),
-          api.getAdminTransactionsSummary()
-        ]);
-        if (txnRes.success) setTransactions(txnRes.data ?? []);
-        if (summaryRes.success && summaryRes.data) setSummary(summaryRes.data);
-      } catch (err) {
-        console.error("Failed to load transactions", err);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    
-    // Simple debounce for search
-    const timer = setTimeout(() => {
-      fetchData();
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchTerm, statusFilter, methodFilter]);
+  const debouncedSearch = useDebouncedValue(searchTerm.trim());
+  // The list follows the filters; the summary doesn't depend on them, so it
+  // is fetched once and cached rather than again on every keystroke.
+  const txnQuery = useQuery(
+    adminQueries.transactions({ status: statusFilter, method: methodFilter, search: debouncedSearch })
+  );
+  const summaryQuery = useQuery(adminQueries.transactionsSummary());
+  const transactions = txnQuery.data ?? [];
+  const summary = summaryQuery.data ?? null;
+  const isLoading = txnQuery.isPending;
 
   const handleExportCSV = () => {
     // Basic CSV Export logic
     const headers = ["Reference ID", "Customer", "Phone", "Amount (GHS)", "Method", "Status", "Date"];
+    // Quote every field and double any quotes inside it, as CSV requires.
+    const cell = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
     const csvContent = [
-      headers.join(","),
-      ...transactions.map(t => 
-        `"${t.referenceId}","${t.customerName}","${t.customerPhone}",${t.amount},"${t.method}","${t.status}","${new Date(t.date).toLocaleString()}"`
-      )
+      headers.map(cell).join(","),
+      ...transactions.map((t) =>
+        [t.referenceId, t.customerName, t.customerPhone, t.amount, t.method, t.status, new Date(t.date).toLocaleString()]
+          .map(cell)
+          .join(",")
+      ),
     ].join("\n");
 
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
@@ -55,6 +44,7 @@ export default function TransactionsPage() {
     link.href = URL.createObjectURL(blob);
     link.download = `transactions_export_${new Date().getTime()}.csv`;
     link.click();
+    URL.revokeObjectURL(link.href);
   };
 
   const filteredTransactions = transactions; // API already filters
@@ -76,12 +66,23 @@ export default function TransactionsPage() {
         </div>
         <button 
           onClick={handleExportCSV}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg transition-colors shadow-lg shadow-blue-600/20"
+          disabled={transactions.length === 0}
+          className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg transition-colors shadow-lg shadow-blue-600/20 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Download className="w-4 h-4" />
           Export to CSV
         </button>
       </div>
+
+      {(txnQuery.isError || summaryQuery.isError) && (
+        <QueryErrorBanner
+          error={txnQuery.error ?? summaryQuery.error}
+          onRetry={() => {
+            void txnQuery.refetch();
+            void summaryQuery.refetch();
+          }}
+        />
+      )}
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
@@ -158,8 +159,8 @@ export default function TransactionsPage() {
             <tbody className="divide-y divide-slate-700/50">
               {isLoading ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-slate-500">
-                    Loading transactions...
+                  <td colSpan={7} className="p-0">
+                    <TableSkeleton cols={7} rows={6} />
                   </td>
                 </tr>
               ) : filteredTransactions.length > 0 ? filteredTransactions.map((txn) => (

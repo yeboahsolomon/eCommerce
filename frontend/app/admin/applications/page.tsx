@@ -1,12 +1,12 @@
 "use client";
 
-import { api } from "@/lib/api";
-import type { AdminSellerApplication } from "@/types/admin";
-import type { Pagination } from "@/types";
-import { useEffect,useState,useCallback } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { adminQueries, useDebouncedValue, useResetPageOn } from "@/lib/admin-queries";
+import { FetchingBar, QueryErrorBanner, TableSkeleton } from "@/components/admin/AdminUI";
 import Link from "next/link";
 import {
-Loader2,Search,Eye,ChevronLeft,ChevronRight,FileText
+Search,Eye,ChevronLeft,ChevronRight,FileText
 } from "lucide-react";
 
 const STATUS_OPTIONS = [
@@ -27,40 +27,16 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 export default function SellerApplicationsPage() {
-  const [applications, setApplications] = useState<AdminSellerApplication[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
-  const [pagination, setPagination] = useState<Pagination | null>(null);
 
-  const fetchApplications = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const res = await api.getAdminSellerApplications({
-        page,
-        limit: 15,
-        status: statusFilter || undefined,
-        search: searchQuery || undefined,
-      });
-      if (res.success && res.data) {
-        setApplications(res.data.applications || []);
-        setPagination(res.data.pagination);
-      }
-    } catch (err) {
-      console.error("Failed to fetch applications:", err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [page, statusFilter, searchQuery]);
-
-  useEffect(() => {
-    fetchApplications();
-  }, [fetchApplications]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [statusFilter, searchQuery]);
+  const debouncedSearch = useDebouncedValue(searchQuery.trim());
+  useResetPageOn([statusFilter, debouncedSearch].join("|"), setPage);
+  const listQuery = useQuery(adminQueries.applications({ page, limit: 15, status: statusFilter || undefined, search: debouncedSearch || undefined }));
+  const applications = listQuery.data?.applications ?? [];
+  const pagination = listQuery.data?.pagination ?? null;
+  const isLoading = listQuery.isPending;
 
   return (
     <div>
@@ -96,12 +72,13 @@ export default function SellerApplicationsPage() {
         </select>
       </div>
 
+      {listQuery.isError && <QueryErrorBanner error={listQuery.error} onRetry={() => listQuery.refetch()} />}
+
       {/* Table */}
       <div className="bg-slate-800 rounded-xl border border-slate-700/50 overflow-hidden">
+        <FetchingBar active={listQuery.isFetching && !isLoading} />
         {isLoading ? (
-          <div className="flex justify-center items-center py-16">
-            <Loader2 className="h-6 w-6 animate-spin text-blue-500" />
-          </div>
+          <TableSkeleton cols={6} />
         ) : applications.length > 0 ? (
           <>
             <div className="overflow-x-auto">

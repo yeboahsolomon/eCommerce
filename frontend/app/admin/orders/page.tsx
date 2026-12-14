@@ -1,57 +1,94 @@
 "use client";
 
-import { api } from "@/lib/api";
-import type { AdminOrderSummary as Order } from "@/types/admin";
-import { useEffect,useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { Loader2,Search,Eye,Package } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Search, ExternalLink, Package, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { api } from "@/lib/api";
+import { adminQueries, useDebouncedValue, useResetPageOn } from "@/lib/admin-queries";
+import { orderStatusLabel } from "@/lib/order-status-colors";
+import { AdminPagination, FetchingBar, QueryErrorBanner, TableSkeleton } from "@/components/admin/AdminUI";
+import ConfirmationModal from "@/components/admin/ConfirmationModal";
+import type { AdminOrderSummary as Order } from "@/types/admin";
 
 const statusColors: Record<string, string> = {
-  PENDING: "bg-yellow-500/20 text-yellow-400",
-  CONFIRMED: "bg-blue-500/20 text-blue-400",
-  PROCESSING: "bg-purple-500/20 text-purple-400",
-  SHIPPED: "bg-indigo-500/20 text-indigo-400",
-  DELIVERED: "bg-green-500/20 text-green-400",
-  CANCELLED: "bg-red-500/20 text-red-400",
+  PENDING: "text-yellow-400",
+  PAYMENT_PENDING: "text-slate-300",
+  CONFIRMED: "text-blue-400",
+  PROCESSING: "text-purple-400",
+  SHIPPED: "text-indigo-400",
+  OUT_FOR_DELIVERY: "text-violet-400",
+  DELIVERED: "text-green-400",
+  CANCELLED: "text-red-400",
+  REFUNDED: "text-pink-400",
+  FAILED: "text-red-500",
 };
 
-const statusOptions = ["PENDING", "CONFIRMED", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED"];
+// Every status the backend accepts, in the order an order moves through them.
+const statusOptions = [
+  "PENDING",
+  "PAYMENT_PENDING",
+  "CONFIRMED",
+  "PROCESSING",
+  "SHIPPED",
+  "OUT_FOR_DELIVERY",
+  "DELIVERED",
+  "CANCELLED",
+  "REFUNDED",
+  "FAILED",
+];
 
-export default function AdminOrdersPage() {
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
+// Changes with lasting effects are confirmed first; the rest apply at once.
+// What each one does (or doesn't do) on the server, in admin-order.service.ts:
+const CONFIRM_STATUSES: Record<string, string> = {
+  DELIVERED: "This releases the sellers' earnings for this order into their withdrawable balance, and can't be undone.",
+  CANCELLED: "This only changes the status: no refund is issued and stock isn't put back.",
+  REFUNDED: "This only changes the status: no money is sent back to the customer by this action.",
+  FAILED: "This only changes the status.",
+};
+
+const PAGE_SIZE = 20;
+
+function AdminOrders() {
+  const queryClient = useQueryClient();
+  // The dashboard links here with ?search=<order number>.
+  const searchParams = useSearchParams();
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("search") ?? "");
   const [statusFilter, setStatusFilter] = useState("");
+  const [page, setPage] = useState(1);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [pendingChange, setPendingChange] = useState<{ order: Order; status: string } | null>(null);
 
-  useEffect(() => {
-    const fetchOrders = async () => {
-      try {
-        const res = await api.getAdminOrders();
-        if (res.success && res.data?.orders) {
-          setOrders(res.data.orders as unknown as Order[]);
-        }
-      } catch (err) {
-        console.error("Failed to fetch orders:", err);
-      } finally {
-        setIsLoading(false);
-      }
-    };
+  const debouncedSearch = useDebouncedValue(searchQuery.trim());
+  useResetPageOn(`${statusFilter}|${debouncedSearch}`, setPage);
 
-    fetchOrders();
-  }, []);
+  // Filtering, searching and paging happen on the server, so every order is reachable.
+  const ordersQuery = useQuery(
+    adminQueries.orders({
+      page,
+      limit: PAGE_SIZE,
+      status: statusFilter || undefined,
+      search: debouncedSearch || undefined,
+    })
+  );
+  const orders = ordersQuery.data?.orders ?? [];
+  const pagination = ordersQuery.data?.pagination;
 
-  const handleStatusChange = async (orderId: string, newStatus: string) => {
-    setUpdatingId(orderId);
+  const applyStatus = async (order: Order, newStatus: string) => {
+    setPendingChange(null);
+    setUpdatingId(order.id);
     try {
-      const res = await api.updateAdminOrderStatus(orderId, newStatus);
+      const res = await api.updateAdminOrderStatus(order.id, newStatus);
       if (!res.success) {
         toast.error(res.message || "Failed to update status");
         return;
       }
-      setOrders(orders.map((o) => o.id === orderId ? { ...o, status: newStatus } : o));
-      toast.success("Order status updated");
+      toast.success(`Order #${order.orderNumber} is now ${orderStatusLabel(newStatus).toLowerCase()}`);
+      void queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "analytics"] });
     } catch {
       toast.error("Failed to update status");
     } finally {
@@ -59,114 +96,176 @@ export default function AdminOrdersPage() {
     }
   };
 
-  const filteredOrders = orders.filter((o) => {
-    const matchesSearch = o.orderNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          o.customerName?.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesStatus = !statusFilter || o.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
+  const handleStatusChange = (order: Order, newStatus: string) => {
+    if (newStatus === order.status) return;
+    if (CONFIRM_STATUSES[newStatus]) {
+      setPendingChange({ order, status: newStatus });
+    } else {
+      void applyStatus(order, newStatus);
+    }
+  };
 
-  if (isLoading) {
-    return (
-      <div className="flex justify-center items-center py-20">
-        <Loader2 className="h-8 w-8 animate-spin text-blue-500" />
-      </div>
-    );
-  }
+  const hasFilters = !!(statusFilter || searchQuery);
 
   return (
     <div>
       {/* Header */}
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-white">Orders</h1>
-        <p className="text-slate-400 text-sm">{orders.length} total orders</p>
+        <p className="text-slate-400 text-sm">
+          {pagination
+            ? `${pagination.total.toLocaleString()} ${hasFilters ? "matching" : "total"} order${pagination.total === 1 ? "" : "s"}`
+            : "Loading orders…"}
+        </p>
       </div>
 
       {/* Filters */}
-      <div className="flex items-center gap-4 mb-6">
-        <div className="relative flex-1 max-w-md">
+      <div className="flex flex-wrap items-center gap-3 mb-6">
+        <div className="relative flex-1 min-w-[220px] max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
           <input
-            type="text"
-            placeholder="Search orders..."
+            type="search"
+            placeholder="Order number, customer name or email"
+            aria-label="Search orders"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 bg-slate-800 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full pl-10 pr-4 py-2.5 bg-slate-800 border border-slate-700 rounded-lg text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="px-4 py-2.5 bg-slate-800 border border-slate-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+          aria-label="Filter by status"
+          className="px-4 py-2.5 bg-slate-800 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
         >
-          <option value="">All Status</option>
+          <option value="">All statuses</option>
           {statusOptions.map((status) => (
-            <option key={status} value={status}>{status}</option>
+            <option key={status} value={status}>
+              {orderStatusLabel(status)}
+            </option>
           ))}
         </select>
+        {hasFilters && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery("");
+              setStatusFilter("");
+            }}
+            className="text-sm text-blue-400 hover:text-blue-300"
+          >
+            Clear filters
+          </button>
+        )}
       </div>
+
+      {ordersQuery.isError && <QueryErrorBanner error={ordersQuery.error} onRetry={() => ordersQuery.refetch()} />}
 
       {/* Orders Table */}
       <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-700/50">
-            <tr>
-              <th className="text-left py-3 px-4 text-slate-400 font-medium">Order</th>
-              <th className="text-left py-3 px-4 text-slate-400 font-medium">Customer</th>
-              <th className="text-left py-3 px-4 text-slate-400 font-medium">Date</th>
-              <th className="text-left py-3 px-4 text-slate-400 font-medium">Items</th>
-              <th className="text-left py-3 px-4 text-slate-400 font-medium">Total</th>
-              <th className="text-left py-3 px-4 text-slate-400 font-medium">Status</th>
-              <th className="text-right py-3 px-4 text-slate-400 font-medium">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredOrders.map((order) => (
-              <tr key={order.id} className="border-t border-slate-700/50 hover:bg-slate-700/30 transition">
-                <td className="py-3 px-4 font-medium text-white">#{order.orderNumber}</td>
-                <td className="py-3 px-4">
-                  <p className="text-white">{order.customerName || 'N/A'}</p>
-                  <p className="text-xs text-slate-500">{order.customerEmail}</p>
-                </td>
-                <td className="py-3 px-4 text-slate-400">
-                  {new Date(order.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
-                </td>
-                <td className="py-3 px-4 text-slate-300">{order.itemCount}</td>
-                <td className="py-3 px-4 text-white font-medium">
-                  ₵{((order.totalInPesewas || 0) / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                </td>
-                <td className="py-3 px-4">
-                  <select
-                    value={order.status}
-                    onChange={(e) => handleStatusChange(order.id, e.target.value)}
-                    disabled={updatingId === order.id}
-                    className={`px-2 py-1 rounded text-xs font-medium border-0 cursor-pointer bg-slate-700 ${statusColors[order.status] || "text-slate-400"}`}
-                  >
-                    {statusOptions.map((status) => (
-                      <option key={status} value={status} className="bg-slate-800 text-white">{status}</option>
-                    ))}
-                  </select>
-                </td>
-                <td className="py-3 px-4">
-                  <div className="flex items-center justify-end">
-                    <Link href={`/account/orders/${order.id}`} target="_blank" className="p-2 text-slate-500 hover:text-blue-400 hover:bg-blue-500/10 rounded-lg transition">
-                      <Eye className="h-4 w-4" />
-                    </Link>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        {filteredOrders.length === 0 && (
+        <FetchingBar active={ordersQuery.isFetching && !ordersQuery.isPending} />
+        {ordersQuery.isPending ? (
+          <TableSkeleton cols={7} />
+        ) : orders.length === 0 ? (
           <div className="text-center py-12">
             <Package className="h-10 w-10 text-slate-600 mx-auto mb-3" />
-            <p className="text-slate-400">No orders found</p>
+            <p className="text-slate-400">{hasFilters ? "No orders match these filters" : "No orders yet"}</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-700/50">
+                <tr>
+                  <th className="text-left py-3 px-4 text-slate-400 font-medium">Order</th>
+                  <th className="text-left py-3 px-4 text-slate-400 font-medium">Customer</th>
+                  <th className="text-left py-3 px-4 text-slate-400 font-medium">Date</th>
+                  <th className="text-left py-3 px-4 text-slate-400 font-medium">Items</th>
+                  <th className="text-left py-3 px-4 text-slate-400 font-medium">Total</th>
+                  <th className="text-left py-3 px-4 text-slate-400 font-medium">Status</th>
+                  <th className="text-right py-3 px-4 text-slate-400 font-medium">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.map((order) => (
+                  <tr key={order.id} className="border-t border-slate-700/50 hover:bg-slate-700/30 transition">
+                    <td className="py-3 px-4 font-medium text-white whitespace-nowrap">#{order.orderNumber}</td>
+                    <td className="py-3 px-4">
+                      <p className="text-white">{order.customerName || "N/A"}</p>
+                      <p className="text-xs text-slate-500">{order.customerEmail}</p>
+                    </td>
+                    <td className="py-3 px-4 text-slate-400 whitespace-nowrap">
+                      {new Date(order.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                    </td>
+                    <td className="py-3 px-4 text-slate-300">{order.itemCount}</td>
+                    <td className="py-3 px-4 text-white font-medium whitespace-nowrap">
+                      ₵{((order.totalInPesewas || 0) / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={order.status}
+                          onChange={(e) => handleStatusChange(order, e.target.value)}
+                          disabled={updatingId === order.id}
+                          aria-label={`Status of order ${order.orderNumber}`}
+                          className={`px-2 py-1 rounded text-xs font-medium border-0 cursor-pointer bg-slate-700 disabled:opacity-50 ${statusColors[order.status] || "text-slate-400"}`}
+                        >
+                          {statusOptions.map((status) => (
+                            <option key={status} value={status} className="bg-slate-800 text-white">
+                              {orderStatusLabel(status)}
+                            </option>
+                          ))}
+                        </select>
+                        {updatingId === order.id && <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />}
+                      </div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="flex items-center justify-end">
+                        <Link
+                          href={`/track/${encodeURIComponent(order.orderNumber)}`}
+                          target="_blank"
+                          className="inline-flex items-center gap-1 px-2 py-1.5 text-xs text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 rounded-lg transition"
+                          title="Open the public tracking page in a new tab"
+                        >
+                          Track <ExternalLink className="h-3.5 w-3.5" />
+                        </Link>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
+
+        {pagination && (
+          <AdminPagination page={pagination.page} pages={pagination.pages} total={pagination.total} onPageChange={setPage} />
+        )}
       </div>
+
+      <ConfirmationModal
+        isOpen={!!pendingChange}
+        title={`Mark order as ${pendingChange ? orderStatusLabel(pendingChange.status).toLowerCase() : ""}?`}
+        message={
+          pendingChange
+            ? `Order #${pendingChange.order.orderNumber} (${pendingChange.order.customerName || pendingChange.order.customerEmail}) will be marked ${orderStatusLabel(pendingChange.status).toLowerCase()}. ${CONFIRM_STATUSES[pendingChange.status]}`
+            : ""
+        }
+        confirmLabel="Change status"
+        onConfirm={() => pendingChange && applyStatus(pendingChange.order, pendingChange.status)}
+        onCancel={() => setPendingChange(null)}
+        isDangerous={pendingChange?.status !== "DELIVERED"}
+      />
     </div>
   );
 }
 
+// useSearchParams needs a Suspense boundary so the rest of the page can prerender.
+export default function AdminOrdersPage() {
+  return (
+    <Suspense fallback={<TableSkeleton cols={7} />}>
+      <AdminOrders />
+    </Suspense>
+  );
+}

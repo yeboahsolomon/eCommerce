@@ -23,6 +23,8 @@ export interface AdminDashboardStats {
   revenueChangePercent: number;
   totalOrders: number;
   ordersThisMonth: number;
+  ordersToday: number;
+  pendingOrders: number;
   ordersChangePercent: number;
   activeSellers: number;
   activeProducts: number;
@@ -30,6 +32,31 @@ export interface AdminDashboardStats {
   pendingApplications: number;
   lowStockProducts: number;
   recentApplications: RecentApplicationSummary[];
+}
+
+/** Counts for the admin navigation badges. */
+export interface AdminBadges {
+  pendingApplications: number;
+  openDisputes: number;
+  pendingPayouts: number;
+}
+
+/** A product as the admin products list shows it (hidden ones included). */
+export interface AdminProduct {
+  id: string;
+  name: string;
+  slug: string;
+  sku: string | null;
+  priceInPesewas: number;
+  priceInCedis: number;
+  stockQuantity: number;
+  lowStockThreshold: number;
+  trackInventory: boolean;
+  isActive: boolean;
+  createdAt: string;
+  image: string | null;
+  category: { name: string } | null;
+  seller: { id: string; businessName: string; slug: string } | null;
 }
 
 export interface AdminRecentOrder {

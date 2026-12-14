@@ -1,15 +1,15 @@
 "use client";
 
-import { api } from "@/lib/api";
-import { useEffect,useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { adminQueries } from "@/lib/admin-queries";
+import { CardSkeleton, QueryErrorBanner, TableSkeleton } from "@/components/admin/AdminUI";
 import Link from "next/link";
 import {
-Loader2,Package,ShoppingCart,Users,DollarSign,
+Package,ShoppingCart,Users,DollarSign,
 TrendingUp,TrendingDown,ArrowUpRight,FileText,ShoppingBag,Eye
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import type { LucideIcon } from "lucide-react";
-import type { AdminDashboardStats, AdminRecentOrder, OrdersByStatus, SalesChartPoint, TopCategory } from "@/types/admin";
 
 const RevenueLineChart = dynamic(() => import("@/components/admin/charts/RevenueLineChart"), { ssr: false });
 const OrderStatusPieChart = dynamic(() => import("@/components/admin/charts/OrderStatusPieChart"), { ssr: false });
@@ -41,55 +41,21 @@ export interface StatCardData {
   link: string;
 }
 
-export interface MockOrder {
-  id: string;
-  orderNumber: string;
-  customerName: string;
-  status: string;
-  totalInCedis: number;
-}
-
 export default function AdminDashboard() {
-  const [stats, setStats] = useState<AdminDashboardStats | null>(null);
-  const [recentOrders, setRecentOrders] = useState<AdminRecentOrder[]>([]);
-  const [topCategories, setTopCategories] = useState<TopCategory[]>([]);
-  const [salesChart, setSalesChart] = useState<SalesChartPoint[]>([]);
-  const [ordersByStatus, setOrdersByStatus] = useState<OrdersByStatus[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  // Each section has its own query, so it appears as soon as its own data
+  // arrives instead of the whole page waiting for the slowest request.
+  const statsQuery = useQuery(adminQueries.dashboardStats());
+  const recentOrdersQuery = useQuery(adminQueries.recentOrders());
+  const categoriesQuery = useQuery(adminQueries.topCategories(6));
+  const salesQuery = useQuery(adminQueries.salesChart('90d'));
+  const statusQuery = useQuery(adminQueries.ordersByStatus());
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [statsRes, ordersRes, catRes, salesRes, statusRes] = await Promise.all([
-          api.getAdminDashboardStats(),
-          api.getAdminDashboardRecentOrders(),
-          api.getAdminTopCategories(6),
-          api.getAdminSalesChart('90d'),
-          api.getAdminOrdersByStatus(),
-        ]);
-
-        if (statsRes.success && statsRes.data) setStats(statsRes.data);
-        if (ordersRes.success) setRecentOrders(ordersRes.data || []);
-        if (catRes.success) setTopCategories(catRes.data || []);
-        if (salesRes.success) setSalesChart(salesRes.data?.chartData || []);
-        if (statusRes.success) setOrdersByStatus(statusRes.data || []);
-      } catch (err) {
-        console.error("Failed to load dashboard:", err);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchData();
-  }, []);
-
-  if (isLoading) {
-    return (
-      <div className="flex justify-center items-center py-20">
-        <Loader2 className="h-8 w-8 animate-spin text-blue-500" />
-      </div>
-    );
-  }
+  const stats = statsQuery.data;
+  const recentOrders = recentOrdersQuery.data ?? [];
+  const topCategories = categoriesQuery.data ?? [];
+  const salesChart = salesQuery.data?.chartData ?? [];
+  const ordersByStatus = statusQuery.data ?? [];
+  const failed = [statsQuery, recentOrdersQuery, categoriesQuery, salesQuery, statusQuery].find((q) => q.isError);
 
   const statCards: StatCardData[] = [
     {
@@ -106,7 +72,7 @@ export default function AdminDashboard() {
       value: stats?.totalOrders || 0,
       icon: ShoppingCart,
       color: "blue",
-      trendText: `${(stats?.ordersChangePercent ?? 0) >= 0 ? '+' : ''}${stats?.ordersChangePercent ?? 0}% vs last month`,
+      trendText: `${stats?.ordersThisMonth ?? 0} this month (${(stats?.ordersChangePercent ?? 0) >= 0 ? '+' : ''}${stats?.ordersChangePercent ?? 0}%)`,
       trendPositive: (stats?.ordersChangePercent || 0) >= 0,
       link: "/admin/orders",
     },
@@ -142,8 +108,8 @@ export default function AdminDashboard() {
       value: stats?.pendingApplications || 0,
       icon: FileText,
       color: "red",
-      trendText: "Awaiting review",
-      trendPositive: false,
+      trendText: (stats?.pendingApplications ?? 0) > 0 ? "Awaiting review" : "All caught up",
+      trendPositive: (stats?.pendingApplications ?? 0) === 0,
       link: "/admin/applications",
     },
   ];
@@ -165,13 +131,16 @@ export default function AdminDashboard() {
         <p className="text-slate-400 mt-1 text-sm">Overview of your platform performance</p>
       </div>
 
+      {failed && <QueryErrorBanner error={failed.error} onRetry={() => failed.refetch()} />}
+
       {/* Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-6">
-        {statCards.map((card) => (
+        {statsQuery.isPending && Array.from({ length: 6 }, (_, i) => <CardSkeleton key={i} className="h-36" />)}
+        {!statsQuery.isPending && statCards.map((card) => (
           <Link 
             key={card.label} 
             href={card.link}
-            className="group block bg-slate-800 rounded-xl border border-slate-700/50 p-4 hover:border-slate-500 hover:scale-105 hover:shadow-xl hover:shadow-black/20 transition-all duration-300"
+            className="group block bg-slate-800 rounded-xl border border-slate-700/50 p-4 hover:border-slate-500 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-black/20 transition-all duration-200"
           >
             <div className="flex items-center justify-between mb-3">
               <div className={`h-10 w-10 ${colorMap[card.color]} rounded-xl flex items-center justify-center transition-transform group-hover:scale-110`}>
@@ -207,7 +176,7 @@ export default function AdminDashboard() {
             </div>
           </div>
           <div className="h-72">
-            <RevenueLineChart data={salesChart} />
+            {salesQuery.isPending ? <CardSkeleton className="h-full" /> : <RevenueLineChart data={salesChart} />}
           </div>
         </div>
 
@@ -218,7 +187,7 @@ export default function AdminDashboard() {
             <p className="text-xs text-slate-400 mt-0.5">Distribution of all active orders</p>
           </div>
           <div className="h-72">
-            <OrderStatusPieChart data={ordersByStatus} />
+            {statusQuery.isPending ? <CardSkeleton className="h-full" /> : <OrderStatusPieChart data={ordersByStatus} />}
           </div>
         </div>
       </div>
@@ -228,7 +197,9 @@ export default function AdminDashboard() {
         <div className="bg-slate-800 rounded-xl border border-slate-700/50 p-5 shadow-sm">
           <h2 className="font-semibold text-white mb-4">Top Selling Categories</h2>
           <div className="h-56">
-            {topCategories.length > 0 ? (
+            {categoriesQuery.isPending ? (
+              <CardSkeleton className="h-full" />
+            ) : topCategories.length > 0 ? (
               <TopCategoriesBarChart data={topCategories} />
             ) : (
               <div className="h-full flex items-center justify-center text-slate-500">No category data</div>
@@ -244,7 +215,9 @@ export default function AdminDashboard() {
               View All <ArrowUpRight className="h-3 w-3" />
             </Link>
           </div>
-          {stats && stats.recentApplications.length > 0 ? (
+          {statsQuery.isPending ? (
+            <TableSkeleton rows={4} cols={2} />
+          ) : stats && stats.recentApplications.length > 0 ? (
             <div className="divide-y divide-slate-700/50">
               {stats.recentApplications.slice(0, 5).map((app) => (
                 <Link
@@ -297,7 +270,13 @@ export default function AdminDashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-700/50">
-              {recentOrders.length > 0 ? recentOrders.map((order) => (
+              {recentOrdersQuery.isPending ? (
+                <tr>
+                  <td colSpan={5} className="p-0">
+                    <TableSkeleton rows={5} cols={5} />
+                  </td>
+                </tr>
+              ) : recentOrders.length > 0 ? recentOrders.map((order) => (
                 <tr key={order.id} className="hover:bg-slate-700/20 transition-colors group">
                   <td className="py-3.5 px-5 font-medium text-white whitespace-nowrap">
                     {order.orderNumber}
@@ -315,7 +294,7 @@ export default function AdminDashboard() {
                   </td>
                   <td className="py-3.5 px-5 text-right">
                     <Link
-                      href={`/admin/orders/${order.id}`}
+                      href={`/admin/orders?search=${encodeURIComponent(order.orderNumber)}`}
                       className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-slate-700/50 hover:bg-slate-600 text-slate-300 hover:text-white rounded-lg text-xs font-medium transition-colors"
                     >
                       <Eye className="h-3.5 w-3.5" />

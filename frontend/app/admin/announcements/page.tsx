@@ -6,8 +6,12 @@ import {
   Edit2, Trash2, PowerOff, Power, Eye, AlertCircle
 } from "lucide-react";
 
-import { useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { api } from "@/lib/api";
+import { adminQueries } from "@/lib/admin-queries";
+import { QueryErrorBanner } from "@/components/admin/AdminUI";
+import ConfirmationModal from "@/components/admin/ConfirmationModal";
 import type { Announcement } from "@/types/admin";
 
 export default function AnnouncementsPage() {
@@ -15,65 +19,62 @@ export default function AnnouncementsPage() {
   const [message, setMessage] = useState("");
   const [target, setTarget] = useState<Announcement["target"]>("ALL");
   const [schedule, setSchedule] = useState("Post Now");
-  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const announcementsQuery = useQuery(adminQueries.announcements());
+  const announcements = announcementsQuery.data ?? [];
+  const isLoading = announcementsQuery.isPending;
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [toDelete, setToDelete] = useState<Announcement | null>(null);
 
-  const fetchAnnouncements = async () => {
-    setIsLoading(true);
-    try {
-      const res = await api.getAdminAnnouncements();
-      if (res.success) {
-        setAnnouncements(res.data ?? []);
-      }
-    } catch (error) {
-      console.error("Failed to load announcements:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchAnnouncements();
-  }, []);
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["admin", "announcements"] });
 
   const handleCreate = async () => {
-    if (!title || !message) return alert("Please fill all required fields");
+    if (!title.trim() || !message.trim()) {
+      toast.error("Add a title and a message first");
+      return;
+    }
+    setIsSubmitting(true);
     try {
-      await api.createAdminAnnouncement({
-        title,
-        message,
+      const res = await api.createAdminAnnouncement({
+        title: title.trim(),
+        message: message.trim(),
         target,
-        status: schedule === "Post Now" ? "ACTIVE" : "SCHEDULED"
+        status: schedule === "Post Now" ? "ACTIVE" : "SCHEDULED",
       });
+      if (!res.success) {
+        // Keep what was typed so nothing is lost.
+        toast.error(res.message || "Failed to create announcement");
+        return;
+      }
+      toast.success(schedule === "Post Now" ? "Announcement published" : "Announcement scheduled");
       setTitle("");
       setMessage("");
-      fetchAnnouncements();
-    } catch (error) {
-      console.error("Failed to create announcement:", error);
-      alert("Failed to create announcement");
+      refresh();
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const handleToggleStatus = async (id: string, currentStatus: string) => {
     const newStatus = currentStatus === "INACTIVE" ? "ACTIVE" : "INACTIVE";
-    try {
-      await api.updateAdminAnnouncement(id, { status: newStatus });
-      fetchAnnouncements();
-    } catch (error) {
-      console.error("Failed to update status:", error);
-      alert("Failed to update status");
+    const res = await api.updateAdminAnnouncement(id, { status: newStatus });
+    if (!res.success) {
+      toast.error(res.message || "Failed to update status");
+      return;
     }
+    toast.success(newStatus === "ACTIVE" ? "Announcement turned on" : "Announcement turned off");
+    refresh();
   };
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm("Are you sure you want to delete this announcement?")) return;
-    try {
-      await api.deleteAdminAnnouncement(id);
-      fetchAnnouncements();
-    } catch (error) {
-      console.error("Failed to delete announcement:", error);
-      alert("Failed to delete announcement");
+  const handleDelete = async (announcement: Announcement) => {
+    setToDelete(null);
+    const res = await api.deleteAdminAnnouncement(announcement.id);
+    if (!res.success) {
+      toast.error(res.message || "Failed to delete announcement");
+      return;
     }
+    toast.success("Announcement deleted");
+    refresh();
   };
 
   const getStatusBadge = (status: Announcement["status"]) => {
@@ -99,6 +100,10 @@ export default function AnnouncementsPage() {
         <h1 className="text-2xl font-bold text-white tracking-tight">Announcements</h1>
         <p className="text-sm text-slate-400 mt-1">Broadcast messages to buyers, sellers, or all users.</p>
       </div>
+
+      {announcementsQuery.isError && (
+        <QueryErrorBanner error={announcementsQuery.error} onRetry={() => announcementsQuery.refetch()} />
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Create Form */}
@@ -169,7 +174,7 @@ export default function AnnouncementsPage() {
               )}
 
               <div className="pt-2 flex justify-end">
-                <button onClick={handleCreate} className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg transition-colors shadow-lg shadow-blue-600/20">
+                <button onClick={handleCreate} disabled={isSubmitting} className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors shadow-lg shadow-blue-600/20">
                   {schedule === "Post Now" ? <Send className="w-4 h-4" /> : <Calendar className="w-4 h-4" />}
                   {schedule === "Post Now" ? "Publish Announcement" : "Schedule Announcement"}
                 </button>
@@ -260,7 +265,7 @@ export default function AnnouncementsPage() {
                       <button onClick={() => handleToggleStatus(announcement.id, announcement.status)} className="p-1.5 text-orange-400 hover:bg-orange-500/10 rounded-lg transition-colors" title={announcement.status === "INACTIVE" ? "Activate" : "Deactivate"}>
                         {announcement.status === "INACTIVE" ? <Power className="w-4 h-4" /> : <PowerOff className="w-4 h-4" />}
                       </button>
-                      <button onClick={() => handleDelete(announcement.id)} className="p-1.5 text-red-400 hover:bg-red-500/10 rounded-lg transition-colors" title="Delete">
+                      <button onClick={() => setToDelete(announcement)} className="p-1.5 text-red-400 hover:bg-red-500/10 rounded-lg transition-colors" title="Delete" aria-label={`Delete "${announcement.title}"`}>
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
@@ -271,6 +276,16 @@ export default function AnnouncementsPage() {
           </table>
         </div>
       </div>
+
+      <ConfirmationModal
+        isOpen={!!toDelete}
+        title="Delete announcement"
+        message={`Delete "${toDelete?.title}"? It stops showing straight away and can't be restored.`}
+        confirmLabel="Delete"
+        onConfirm={() => toDelete && handleDelete(toDelete)}
+        onCancel={() => setToDelete(null)}
+        isDangerous
+      />
     </div>
   );
 }

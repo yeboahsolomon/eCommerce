@@ -129,13 +129,6 @@ export default function AdminNotificationCenter() {
     return () => clearInterval(interval);
   }, [fetchBadgeCount]);
 
-  // Fetch full alerts when dropdown opens
-  useEffect(() => {
-    if (isOpen && !alerts) {
-      fetchAlerts();
-    }
-  }, [isOpen, alerts, fetchAlerts]);
-
   // Close dropdown on outside click
   useEffect(() => {
     function handleClick(e: MouseEvent) {
@@ -216,8 +209,11 @@ export default function AdminNotificationCenter() {
       <button
         onClick={() => {
           setIsOpen(!isOpen);
-          if (!isOpen) fetchAlerts();
+          // Every open shows current alerts; after the first, the old list stays up while it refreshes.
+          if (!isOpen) fetchAlerts(!!alerts);
         }}
+        aria-label={badgeCount > 0 ? `Notifications (${badgeCount})` : "Notifications"}
+        aria-expanded={isOpen}
         className={`relative p-2 rounded-lg transition-all ${
           isOpen
             ? "bg-slate-700 text-white"
@@ -240,7 +236,7 @@ export default function AdminNotificationCenter() {
       {/* Dropdown */}
       {isOpen && (
         <div
-          className="absolute right-0 top-full mt-2 w-[380px] bg-slate-800 border border-slate-700 rounded-xl shadow-2xl shadow-black/30 z-50 overflow-hidden"
+          className="absolute right-0 top-full mt-2 w-[min(380px,calc(100vw-2rem))] bg-slate-800 border border-slate-700 rounded-xl shadow-2xl shadow-black/30 z-50 overflow-hidden"
           style={{ maxHeight: "calc(100vh - 120px)" }}
         >
           {/* Header */}
@@ -259,12 +255,14 @@ export default function AdminNotificationCenter() {
                 disabled={isRefreshing}
                 className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition disabled:opacity-50"
                 title="Refresh"
+                aria-label="Refresh notifications"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
               </button>
               <button
                 onClick={() => setIsOpen(false)}
                 className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition"
+                aria-label="Close notifications"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -296,7 +294,7 @@ export default function AdminNotificationCenter() {
           {hasAlerts && (
             <div className="border-t border-slate-700/50 px-4 py-2.5 bg-slate-800/50">
               <p className="text-[10px] text-slate-500 text-center">
-                Alerts refresh automatically every 60 seconds
+                The badge updates every minute; reopen or refresh for the latest list
               </p>
             </div>
           )}

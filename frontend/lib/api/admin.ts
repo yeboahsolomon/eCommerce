@@ -3,10 +3,12 @@ import type { Coupon, Pagination } from '../../types';
 import type {
   AdminAccount,
   AdminAlertsSummary,
+  AdminBadges,
   AdminApplicationDetail,
   AdminDashboardStats,
   AdminOrderSummary,
   AdminPayout,
+  AdminProduct,
   AdminRecentOrder,
   AdminSellerApplication,
   AdminSellerDetail,
@@ -39,6 +41,19 @@ export const adminApi = {
   },
   async getAdminDashboardRecentOrders() {
     return request<AdminRecentOrder[]>('GET', '/admin/dashboard/recent-orders');
+  },
+
+  async getAdminBadges() {
+    return request<AdminBadges>('GET', '/admin/badges');
+  },
+
+  // Products (moderation: every product, hidden ones included)
+  async getAdminProducts(params?: { page?: number; limit?: number; status?: string; search?: string }) {
+    return request<{ products: AdminProduct[]; pagination: Pagination }>('GET', '/admin/products', undefined, { params });
+  },
+
+  async setAdminProductActive(id: string, isActive: boolean) {
+    return request<{ id: string; name: string; isActive: boolean }>('PUT', `/admin/products/${id}/status`, { isActive });
   },
 
   // Alerts (Smart Notification Center)

@@ -1,5 +1,33 @@
 import { prisma } from '../config/database.js';
 
+/**
+ * Orders and revenue per UTC day since `startDate`, counted in the database
+ * (one GROUP BY instead of loading every order into Node). Days without
+ * orders are filled in with zeros. Revenue is in cedis.
+ */
+async function dailySales(startDate: Date, days: number) {
+  const rows = await prisma.$queryRaw<{ day: string; orders: number; revenue: number }[]>`
+    SELECT to_char("createdAt", 'YYYY-MM-DD') AS day,
+           COUNT(*)::int AS orders,
+           COALESCE(SUM("totalInPesewas"), 0)::float8 AS revenue
+    FROM "Order"
+    WHERE "createdAt" >= ${startDate}
+      AND "status" NOT IN ('CANCELLED', 'FAILED')
+    GROUP BY 1
+  `;
+  const byDay = new Map(rows.map((r) => [r.day, r]));
+
+  const chartData: { date: string; orders: number; revenue: number }[] = [];
+  for (let i = 0; i < days; i++) {
+    const d = new Date(startDate);
+    d.setDate(d.getDate() + i);
+    const key = d.toISOString().split('T')[0];
+    const row = byDay.get(key);
+    chartData.push({ date: key, orders: row?.orders ?? 0, revenue: (row ? Number(row.revenue) : 0) / 100 });
+  }
+  return chartData;
+}
+
 export class AdminDashboardService {
   /**
    * Get the main dashboard overview metrics
@@ -24,6 +52,10 @@ export class AdminDashboardService {
       monthlyRevenue,
       lastMonthRevenue,
       recentApplications,
+      allTimeRevenue,
+      ordersThisMonth,
+      ordersLastMonth,
+      activeSellers,
     ] = await Promise.all([
       prisma.user.count(),
       prisma.user.count({ where: { createdAt: { gte: startOfToday } } }),
@@ -57,6 +89,13 @@ export class AdminDashboardService {
         orderBy: { createdAt: 'desc' },
         take: 5,
       }),
+      prisma.order.aggregate({
+        _sum: { totalInPesewas: true },
+        where: { status: { notIn: ['CANCELLED', 'FAILED'] } },
+      }),
+      prisma.order.count({ where: { createdAt: { gte: startOfMonth } } }),
+      prisma.order.count({ where: { createdAt: { gte: startOfLastMonth, lt: startOfMonth } } }),
+      prisma.sellerProfile.count({ where: { isActive: true } }),
     ]);
 
     const currentRevenue = monthlyRevenue._sum.totalInPesewas || 0;
@@ -66,17 +105,28 @@ export class AdminDashboardService {
         ? ((currentRevenue - previousRevenue) / previousRevenue) * 100
         : 0;
 
+    const ordersGrowth =
+      ordersLastMonth > 0 ? ((ordersThisMonth - ordersLastMonth) / ordersLastMonth) * 100 : 0;
+
     const lowStockCount = Array.isArray(lowStockProducts) ? lowStockProducts[0]?.count || 0 : 0;
 
     return {
       users: { total: totalUsers, newToday: newUsersToday },
-      sellers: { total: totalSellers, pendingApplications },
+      sellers: { total: totalSellers, active: activeSellers, pendingApplications },
       products: { total: totalProducts, active: activeProducts, lowStock: lowStockCount },
-      orders: { total: totalOrders, today: ordersToday, pending: pendingOrders },
+      orders: {
+        total: totalOrders,
+        today: ordersToday,
+        pending: pendingOrders,
+        thisMonth: ordersThisMonth,
+        lastMonth: ordersLastMonth,
+        growth: Math.round(ordersGrowth * 10) / 10,
+      },
       revenue: {
         thisMonth: currentRevenue / 100,
         lastMonth: previousRevenue / 100,
         growth: Math.round(revenueGrowth * 10) / 10,
+        allTime: (allTimeRevenue._sum.totalInPesewas || 0) / 100,
         currency: 'GHS',
       },
       recentApplications: recentApplications.map((app) => ({
@@ -100,53 +150,10 @@ export class AdminDashboardService {
     if (periodStr === '90d') days = 90;
 
     const startDate = new Date();
-    startDate.setDate(startDate.getDate() - days);
+    startDate.setDate(startDate.getDate() - (days - 1)); // the window ends with today
     startDate.setHours(0, 0, 0, 0);
 
-    // Build day-by-day map
-    const salesByDate: Record<string, { orders: number; revenue: number }> = {};
-    for (let i = 0; i < days; i++) {
-      const d = new Date(startDate);
-      d.setDate(d.getDate() + i);
-      const key = d.toISOString().split('T')[0];
-      salesByDate[key] = { orders: 0, revenue: 0 };
-    }
-
-    let skip = 0;
-    const limit = 5000;
-    let hasMore = true;
-
-    while (hasMore) {
-      const batch = await prisma.order.findMany({
-        where: {
-          createdAt: { gte: startDate },
-          status: { notIn: ['CANCELLED', 'FAILED'] },
-        },
-        select: { createdAt: true, totalInPesewas: true },
-        orderBy: { createdAt: 'asc' },
-        take: limit,
-        skip,
-      });
-
-      batch.forEach((order) => {
-        const key = order.createdAt.toISOString().split('T')[0];
-        if (salesByDate[key]) {
-          salesByDate[key].orders++;
-          salesByDate[key].revenue += order.totalInPesewas;
-        }
-      });
-
-      if (batch.length < limit) hasMore = false;
-      else skip += limit;
-    }
-
-    const chartData = Object.entries(salesByDate)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([date, data]) => ({
-        date,
-        orders: data.orders,
-        revenue: data.revenue / 100,
-      }));
+    const chartData = await dailySales(startDate, days);
 
     return { period: periodStr, days, chartData };
   }
@@ -269,58 +276,18 @@ export class AdminDashboardService {
     if (periodStr === 'month') days = 30;
 
     const startDate = new Date();
-    startDate.setDate(startDate.getDate() - days);
+    startDate.setDate(startDate.getDate() - (days - 1)); // the window ends with today
     startDate.setHours(0, 0, 0, 0);
 
-    const salesByDate: Record<string, { orders: number; revenue: number }> = {};
-    for (let i = 0; i < days; i++) {
-      const d = new Date(startDate);
-      d.setDate(d.getDate() + i);
-      salesByDate[d.toISOString().split('T')[0]] = { orders: 0, revenue: 0 };
-    }
-
-    let skip = 0;
-    const limit = 5000;
-    let hasMore = true;
-
-    while (hasMore) {
-      const batch = await prisma.order.findMany({
-        where: {
-          createdAt: { gte: startDate },
-          status: { notIn: ['CANCELLED', 'FAILED'] },
-        },
-        select: { createdAt: true, totalInPesewas: true },
-        take: limit,
-        skip,
-      });
-
-      batch.forEach((order) => {
-        const dateKey = order.createdAt.toISOString().split('T')[0];
-        if (salesByDate[dateKey]) {
-          salesByDate[dateKey].orders++;
-          salesByDate[dateKey].revenue += order.totalInPesewas;
-        }
-      });
-
-      if (batch.length < limit) hasMore = false;
-      else skip += limit;
-    }
-
-    const chartData = Object.entries(salesByDate)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([date, data]) => ({
-        date,
-        orders: data.orders,
-        revenue: data.revenue / 100,
-      }));
+    const chartData = await dailySales(startDate, days);
 
     return {
       period: periodStr,
       days,
       chartData,
       totals: {
-        orders: Object.values(salesByDate).reduce((sum, val) => sum + val.orders, 0),
-        revenue: Object.values(salesByDate).reduce((sum, val) => sum + val.revenue, 0) / 100,
+        orders: chartData.reduce((sum, d) => sum + d.orders, 0),
+        revenue: chartData.reduce((sum, d) => sum + d.revenue, 0),
       },
     };
   }

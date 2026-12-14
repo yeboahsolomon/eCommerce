@@ -1,6 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { adminQueries } from "@/lib/admin-queries";
+import { AdminPagination, FetchingBar, QueryErrorBanner, TableSkeleton } from "@/components/admin/AdminUI";
+import ConfirmationModal from "@/components/admin/ConfirmationModal";
 import { api } from "@/lib/api";
 import type { AdminPayout } from "@/types/admin";
 import {
@@ -12,45 +16,32 @@ Loader2
 import { toast } from "sonner";
 
 export default function AdminPayoutsPage() {
-  const [payouts, setPayouts] = useState<AdminPayout[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
+  const [toApprove, setToApprove] = useState<AdminPayout | null>(null);
+  const [toCancel, setToCancel] = useState<AdminPayout | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
 
-  const fetchPayouts = useCallback(async () => {
-    setLoading(true);
+  const payoutsQuery = useQuery(adminQueries.payouts({ page, limit: 20, status: statusFilter || undefined }));
+  const payouts = payoutsQuery.data?.payouts ?? [];
+  const totalPages = payoutsQuery.data?.pagination?.pages ?? 1;
+  const total = payoutsQuery.data?.pagination?.total ?? 0;
+
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["admin", "payouts"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin", "badges"] });
+  };
+
+  const handleApprove = async (payout: AdminPayout) => {
+    setToApprove(null);
+    setActionLoading(payout.id);
     try {
-      const res = await api.getAdminPayouts({ page, limit: 20, status: statusFilter });
-      if (res.success && res.data) {
-        setPayouts(res.data.payouts || []);
-        setTotalPages(res.data.pagination?.pages || 1);
-      } else {
-        toast.error("Failed to load payouts");
-      }
-    } catch {
-      toast.error("An error occurred while loading payouts");
-    } finally {
-      setLoading(false);
-    }
-  }, [page, statusFilter]);
-
-  useEffect(() => {
-    fetchPayouts();
-  }, [fetchPayouts]);
-
-  const handleApprove = async (id: string, sellerName: string) => {
-    if (!confirm(`Are you sure you want to approve and transfer funds to ${sellerName}? This action cannot be undone.`)) {
-      return;
-    }
-    
-    setActionLoading(id);
-    try {
-      const res = await api.approvePayout(id);
+      const res = await api.approvePayout(payout.id);
       if (res.success) {
-        toast.success(`Payout to ${sellerName} approved and transfer initiated.`);
-        fetchPayouts();
+        toast.success(`Payout to ${payout.businessName} approved and transfer initiated.`);
+        refresh();
       } else {
         toast.error(res.message || "Failed to approve payout");
       }
@@ -61,16 +52,15 @@ export default function AdminPayoutsPage() {
     }
   };
 
-  const handleCancel = async (id: string, sellerName: string) => {
-    const reason = prompt(`Enter reason for cancelling payout for ${sellerName}:`);
-    if (reason === null) return; // User cancelled prompt
-    
-    setActionLoading(id);
+  const handleCancel = async (payout: AdminPayout, reason: string) => {
+    setToCancel(null);
+    setCancelReason("");
+    setActionLoading(payout.id);
     try {
-      const res = await api.cancelPayout(id, reason);
+      const res = await api.cancelPayout(payout.id, reason || undefined);
       if (res.success) {
-        toast.success(`Payout to ${sellerName} cancelled.`);
-        fetchPayouts();
+        toast.success(`Payout to ${payout.businessName} cancelled.`);
+        refresh();
       } else {
         toast.error(res.message || "Failed to cancel payout");
       }
@@ -84,8 +74,9 @@ export default function AdminPayoutsPage() {
   const statusColors: Record<string, string> = {
     PENDING: "bg-yellow-500/10 text-yellow-500 border-yellow-500/20",
     PROCESSING: "bg-blue-500/10 text-blue-500 border-blue-500/20",
-    COMPLETED: "bg-green-500/10 text-green-500 border-green-500/20",
-    CANCELLED: "bg-red-500/10 text-red-500 border-red-500/20",
+    PAID: "bg-green-500/10 text-green-500 border-green-500/20",
+    FAILED: "bg-red-500/10 text-red-500 border-red-500/20",
+    CANCELLED: "bg-slate-500/10 text-slate-400 border-slate-500/20",
   };
 
   return (
@@ -93,7 +84,9 @@ export default function AdminPayoutsPage() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight">Payout Requests</h1>
-          <p className="text-sm text-slate-400 mt-1">Manage and approve seller withdrawals.</p>
+          <p className="text-sm text-slate-400 mt-1">
+            Manage and approve seller withdrawals{payoutsQuery.data ? ` · ${total.toLocaleString()} total` : ""}.
+          </p>
         </div>
         
         <div className="flex items-center gap-3">
@@ -104,12 +97,14 @@ export default function AdminPayoutsPage() {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
+              aria-label="Filter by status"
               className="appearance-none bg-slate-800 border border-slate-700 text-sm text-white rounded-lg pl-4 pr-10 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <option value="">All Statuses</option>
               <option value="PENDING">Pending</option>
               <option value="PROCESSING">Processing</option>
-              <option value="COMPLETED">Completed</option>
+              <option value="PAID">Paid</option>
+              <option value="FAILED">Failed</option>
               <option value="CANCELLED">Cancelled</option>
             </select>
             <Filter className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -117,11 +112,12 @@ export default function AdminPayoutsPage() {
         </div>
       </div>
 
+      {payoutsQuery.isError && <QueryErrorBanner error={payoutsQuery.error} onRetry={() => payoutsQuery.refetch()} />}
+
       <div className="bg-slate-800/50 rounded-xl border border-slate-700 overflow-hidden">
-        {loading && payouts.length === 0 ? (
-          <div className="h-64 flex items-center justify-center">
-            <Loader2 className="w-8 h-8 animate-spin text-blue-500" />
-          </div>
+        <FetchingBar active={payoutsQuery.isFetching && !payoutsQuery.isPending} />
+        {payoutsQuery.isPending ? (
+          <TableSkeleton cols={6} />
         ) : payouts.length === 0 ? (
           <div className="h-64 flex flex-col items-center justify-center text-slate-400">
             <Wallet className="w-12 h-12 mb-3 text-slate-600" />
@@ -168,7 +164,7 @@ export default function AdminPayoutsPage() {
                       </div>
                     </td>
                     <td className="px-6 py-4">
-                      <span className={`inline-flex px-2.5 py-1 rounded-full text-[10px] font-bold uppercase border ${statusColors[payout.status]}`}>
+                      <span className={`inline-flex px-2.5 py-1 rounded-full text-[10px] font-bold uppercase border ${statusColors[payout.status] ?? "bg-slate-700 text-slate-300 border-slate-600"}`}>
                         {payout.status}
                       </span>
                     </td>
@@ -179,9 +175,10 @@ export default function AdminPayoutsPage() {
                     </td>
                     <td className="px-6 py-4 text-right">
                       {payout.status === 'PENDING' ? (
-                        <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <div className="flex items-center justify-end gap-2">
                           <button
-                            onClick={() => handleApprove(payout.id, payout.businessName)}
+                            onClick={() => setToApprove(payout)}
+                            aria-label={`Approve payout to ${payout.businessName}`}
                             disabled={actionLoading === payout.id}
                             className="p-1.5 text-green-400 hover:text-green-300 hover:bg-green-400/10 rounded-lg transition disabled:opacity-50"
                             title="Approve & Transfer Funds"
@@ -193,7 +190,8 @@ export default function AdminPayoutsPage() {
                             )}
                           </button>
                           <button
-                            onClick={() => handleCancel(payout.id, payout.businessName)}
+                            onClick={() => setToCancel(payout)}
+                            aria-label={`Cancel payout to ${payout.businessName}`}
                             disabled={actionLoading === payout.id}
                             className="p-1.5 text-red-400 hover:text-red-300 hover:bg-red-400/10 rounded-lg transition disabled:opacity-50"
                             title="Cancel Request"
@@ -214,29 +212,42 @@ export default function AdminPayoutsPage() {
           </div>
         )}
 
-        {/* Pagination placeholder */}
-        {totalPages > 1 && (
-          <div className="px-6 py-4 border-t border-slate-700 flex items-center justify-between">
-            <button 
-              disabled={page === 1}
-              onClick={() => setPage(p => p - 1)}
-              className="px-3 py-1.5 text-sm text-slate-300 bg-slate-800 border border-slate-700 rounded-lg hover:bg-slate-700 transition disabled:opacity-50"
-            >
-              Previous
-            </button>
-            <span className="text-sm text-slate-400">
-              Page {page} of {totalPages}
-            </span>
-            <button 
-              disabled={page === totalPages}
-              onClick={() => setPage(p => p + 1)}
-              className="px-3 py-1.5 text-sm text-slate-300 bg-slate-800 border border-slate-700 rounded-lg hover:bg-slate-700 transition disabled:opacity-50"
-            >
-              Next
-            </button>
-          </div>
-        )}
+        <AdminPagination page={page} pages={totalPages} total={total} onPageChange={setPage} />
       </div>
+
+      <ConfirmationModal
+        isOpen={!!toApprove}
+        title="Approve payout"
+        message={toApprove ? `Send ₵${toApprove.amount.toLocaleString("en-US", { minimumFractionDigits: 2 })} to ${toApprove.businessName} (${toApprove.destinationNetwork} ${toApprove.destinationNumber})? The transfer starts straight away and cannot be undone.` : ""}
+        confirmLabel="Approve & transfer"
+        onConfirm={() => toApprove && handleApprove(toApprove)}
+        onCancel={() => setToApprove(null)}
+      />
+
+      <ConfirmationModal
+        isOpen={!!toCancel}
+        title="Cancel payout"
+        message={toCancel ? `Cancel the payout request from ${toCancel.businessName}? Their wallet balance isn't changed, so they can request again.` : ""}
+        confirmLabel="Cancel payout"
+        onConfirm={() => toCancel && handleCancel(toCancel, cancelReason.trim())}
+        onCancel={() => {
+          setToCancel(null);
+          setCancelReason("");
+        }}
+        isDangerous
+      >
+        <label htmlFor="cancel-reason" className="block text-sm font-medium text-slate-300 mt-4 mb-1.5">
+          Reason (saved with the payout)
+        </label>
+        <textarea
+          id="cancel-reason"
+          value={cancelReason}
+          onChange={(e) => setCancelReason(e.target.value)}
+          rows={3}
+          className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+          placeholder="e.g. Mobile Money number doesn't match the account name"
+        />
+      </ConfirmationModal>
     </div>
   );
 }

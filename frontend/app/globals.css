@@ -225,3 +225,8 @@ body {
   }
 }
 
+/* Admin: the thin "loading newer data" bar (components/admin/AdminUI.tsx) */
+@keyframes admin-progress {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}

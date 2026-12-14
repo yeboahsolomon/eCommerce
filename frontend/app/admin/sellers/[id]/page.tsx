@@ -11,6 +11,7 @@ DollarSign,Star,MapPin,Mail,Phone,Calendar,
 Ban,CheckCircle,Edit3,Save,
 } from "lucide-react";
 import { toast } from "sonner";
+import ConfirmationModal from "@/components/admin/ConfirmationModal";
 
 export default function SellerDetailPage() {
   const { id } = useParams();
@@ -38,8 +39,10 @@ export default function SellerDetailPage() {
     fetchSeller();
   }, [id]);
 
+  const [confirmSuspend, setConfirmSuspend] = useState(false);
+
   const handleSuspend = async () => {
-    if (!confirm("Suspend this seller?")) return;
+    setConfirmSuspend(false);
     setActionLoading(true);
     try {
       const res = await api.suspendSeller(id as string);
@@ -127,7 +130,7 @@ export default function SellerDetailPage() {
         </div>
         <div>
           {seller.isActive ? (
-            <button onClick={handleSuspend} disabled={actionLoading}
+            <button onClick={() => setConfirmSuspend(true)} disabled={actionLoading}
               className="flex items-center gap-1.5 px-4 py-2 bg-red-600/80 hover:bg-red-600 text-white rounded-lg text-sm font-medium transition disabled:opacity-50">
               {actionLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ban className="h-4 w-4" />}
               Suspend
@@ -265,6 +268,16 @@ export default function SellerDetailPage() {
           )}
         </div>
       </div>
+
+      <ConfirmationModal
+        isOpen={confirmSuspend}
+        title="Suspend seller"
+        message={`Suspend ${seller?.businessName ?? "this seller"}? Their account is blocked and their store is marked inactive until you activate them again.`}
+        confirmLabel="Suspend seller"
+        onConfirm={handleSuspend}
+        onCancel={() => setConfirmSuspend(false)}
+        isDangerous
+      />
     </div>
   );
 }

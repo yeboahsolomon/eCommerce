@@ -6,55 +6,46 @@ import {
   XCircle, Clock, Shield, X, Eye
 } from "lucide-react";
 
-import { useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { api } from "@/lib/api";
-import type { Dispute, FlaggedProduct } from "@/types/admin";
+import { adminQueries } from "@/lib/admin-queries";
+import { QueryErrorBanner } from "@/components/admin/AdminUI";
+import type { Dispute } from "@/types/admin";
 
 export default function DisputesPage() {
   const [activeTab, setActiveTab] = useState<"disputes" | "flagged">("disputes");
-  const [disputes, setDisputes] = useState<Dispute[]>([]);
-  const [flaggedProducts, setFlaggedProducts] = useState<FlaggedProduct[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const disputesQuery = useQuery(adminQueries.disputes());
+  const flaggedQuery = useQuery(adminQueries.flaggedProducts());
+  const disputes = disputesQuery.data ?? [];
+  const flaggedProducts = flaggedQuery.data ?? [];
+  const isLoading = disputesQuery.isPending || flaggedQuery.isPending;
+  const failed = disputesQuery.isError ? disputesQuery : flaggedQuery.isError ? flaggedQuery : null;
 
-  const fetchData = async () => {
-    setIsLoading(true);
-    try {
-      const [disputesRes, flaggedRes] = await Promise.all([
-        api.getAdminDisputes(),
-        api.getAdminFlaggedProducts()
-      ]);
-      
-      if (disputesRes.success) setDisputes(disputesRes.data ?? []);
-      if (flaggedRes.success) setFlaggedProducts(flaggedRes.data ?? []);
-    } catch (error) {
-      console.error("Failed to load disputes/flags:", error);
-    } finally {
-      setIsLoading(false);
-    }
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["admin", "disputes"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin", "badges"] });
   };
 
-  useEffect(() => {
-    fetchData();
-  }, []);
-
   const handleUpdateDisputeStatus = async (id: string, status: string) => {
-    try {
-      await api.updateAdminDisputeStatus(id, status);
-      fetchData(); // Refresh list
-    } catch (error) {
-      console.error("Failed to update dispute:", error);
-      alert("Failed to update dispute status");
+    const res = await api.updateAdminDisputeStatus(id, status);
+    if (!res.success) {
+      toast.error(res.message || "Failed to update dispute status");
+      return;
     }
+    toast.success("Dispute updated");
+    refresh();
   };
 
   const handleUpdateFlaggedStatus = async (id: string, status: string) => {
-    try {
-      await api.updateAdminFlaggedProductStatus(id, status);
-      fetchData(); // Refresh list
-    } catch (error) {
-      console.error("Failed to update flagged product:", error);
-      alert("Failed to update flagged product status");
+    const res = await api.updateAdminFlaggedProductStatus(id, status);
+    if (!res.success) {
+      toast.error(res.message || "Failed to update flagged product");
+      return;
     }
+    toast.success("Report updated");
+    refresh();
   };
 
   const getDisputeStatusBadge = (status: Dispute["status"]) => {
@@ -72,6 +63,8 @@ export default function DisputesPage() {
         <h1 className="text-2xl font-bold text-white tracking-tight">Disputes & Reports</h1>
         <p className="text-sm text-slate-400 mt-1">Manage user conflicts, order disputes, and flagged products.</p>
       </div>
+
+      {failed && <QueryErrorBanner error={failed.error} onRetry={() => failed.refetch()} />}
 
       {/* Tabs */}
       <div className="flex space-x-1 bg-slate-900/50 p-1 rounded-lg w-fit border border-slate-700/50 mb-6">
