@@ -37,6 +37,31 @@ export const adminLoginLimiter = rateLimit({
 });
 
 /**
+ * Rate limiter for the second sign-in step (authenticator or recovery code,
+ * and enrolling an authenticator).
+ *
+ * **20 requests per 15 minutes per IP.** Wrong codes also count toward the
+ * account's lockout (5 failures locks it for 15 minutes).
+ */
+export const adminTwoFactorLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 20,
+  message: {
+    success: false,
+    error: 'Too many requests',
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    return (
+      (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
+      req.socket?.remoteAddress ||
+      'unknown'
+    );
+  },
+});
+
+/**
  * General rate limiter for all admin API endpoints.
  *
  * **200 requests per 15 minutes per IP.**

@@ -8,6 +8,7 @@ User,Shield,Save,Lock,EyeOff,Eye,Check,AlertTriangle,Database,Monitor,Download,X
 
 import { SITE } from "@/lib/site";
 import type { AdminProfile,AdminSessionInfo,PlatformConfig } from "@/types/admin";
+import TwoFactorCard from "@/components/admin/TwoFactorCard";
 
 interface ConfirmationModalProps {
   isOpen: boolean;
@@ -423,6 +424,9 @@ export default function SettingsPage() {
           </div>
 
         </div>
+
+        {/* Two-step verification */}
+        <TwoFactorCard />
 
         {/* ROW 3: Danger Zone */}
         <div className="grid grid-cols-1 gap-6">

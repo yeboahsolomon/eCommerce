@@ -1,12 +1,44 @@
 import { request, type ApiResponse } from './client';
-import type { AdminUser } from '../../types/admin';
+import type { AdminLoginStep, AdminUser, TwoFactorSetup, TwoFactorStatus } from '../../types/admin';
 
 // The admin auth endpoints return the admin at the top level, not under `data`.
-export type AdminAuthResponse = ApiResponse<never> & { admin?: AdminUser };
+export type AdminAuthResponse<T = never> = ApiResponse<T> & { admin?: AdminUser };
+
+/** Password step: never signs in by itself, it starts the second-factor step. */
+export type AdminLoginResponse = ApiResponse<never> & Partial<AdminLoginStep>;
 
 export const adminAuthApi = {
   async login(credentials: { email: string; password: string }) {
-    return request<never>('POST', '/admin/auth/login', credentials) as Promise<AdminAuthResponse>;
+    return request<never>('POST', '/admin/auth/login', credentials) as Promise<AdminLoginResponse>;
+  },
+
+  /** Second step with an authenticator code, or with a one-time recovery code. */
+  async verifyTwoFactor(input: { code: string } | { recoveryCode: string }) {
+    return request<{ method: 'totp' | 'recovery'; recoveryCodesRemaining: number }>(
+      'POST',
+      '/admin/auth/2fa/verify',
+      input
+    ) as Promise<AdminAuthResponse<{ method: 'totp' | 'recovery'; recoveryCodesRemaining: number }>>;
+  },
+
+  /** First sign-in without an authenticator: get the QR code to scan. */
+  async startTwoFactorSetup() {
+    return request<TwoFactorSetup>('POST', '/admin/auth/2fa/setup');
+  },
+
+  /** Confirm the first code; signs in and returns the recovery codes (shown once). */
+  async enableTwoFactor(code: string) {
+    return request<{ recoveryCodes: string[] }>('POST', '/admin/auth/2fa/enable', { code }) as Promise<
+      AdminAuthResponse<{ recoveryCodes: string[] }>
+    >;
+  },
+
+  async getTwoFactorStatus() {
+    return request<TwoFactorStatus>('GET', '/admin/auth/2fa/status');
+  },
+
+  async regenerateRecoveryCodes(data: { password: string; code: string }) {
+    return request<{ recoveryCodes: string[] }>('POST', '/admin/auth/2fa/recovery-codes', data);
   },
 
   async logout() {

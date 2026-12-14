@@ -421,3 +421,24 @@ export interface AdminUser {
   email: string;
   role: string;
 }
+
+/** What the password step of admin sign-in answers: a second factor is always needed. */
+export interface AdminLoginStep {
+  twoFactorRequired: true;
+  /** True when the admin has no authenticator yet and must set one up now. */
+  setupRequired: boolean;
+}
+
+/** What the admin needs to add the account to an authenticator app. */
+export interface TwoFactorSetup {
+  qrCodeDataUrl: string;
+  manualEntryKey: string;
+  issuer: string;
+  accountName: string;
+}
+
+export interface TwoFactorStatus {
+  enabled: boolean;
+  enabledAt: string | null;
+  recoveryCodesRemaining: number;
+}

@@ -41,6 +41,8 @@ const envSchema = z.object({
 
   // Admin
   ADMIN_EMAIL: z.string().email().default('admin@ghanamarket.com'),
+  // Encrypts admin two-factor secrets at rest. Required in production; any long random string.
+  ADMIN_2FA_ENCRYPTION_KEY: z.string().min(32, 'ADMIN_2FA_ENCRYPTION_KEY must be at least 32 characters').optional(),
 
   // Google Auth
   GOOGLE_CLIENT_ID: z.string().optional(),
@@ -92,6 +94,7 @@ export const config = {
   passwordResetExpiresIn: 60 * 60 * 1000,
   
   adminEmail: env.ADMIN_EMAIL,
+  admin2faEncryptionKey: env.ADMIN_2FA_ENCRYPTION_KEY,
   uploadsBaseUrl: env.UPLOADS_BASE_URL,
   googleClientId: env.GOOGLE_CLIENT_ID,
   googleClientSecret: env.GOOGLE_CLIENT_SECRET,

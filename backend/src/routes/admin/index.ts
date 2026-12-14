@@ -7,7 +7,7 @@ import { resolveSellerDocPath } from '../../middleware/multer.middleware.js';
 // Sub-router imports
 // ─────────────────────────────────────────────────────────────
 
-import adminAuthRoutes from '../admin-auth.routes.js';
+import adminAuthRoutes, { adminAuthPublicRoutes } from '../admin-auth.routes.js';
 import adminCoreRoutes from '../admin.routes.js';
 import adminAuditRoutes from '../admin-audit.routes.js';
 import couponRoutes from '../coupon.routes.js';
@@ -24,7 +24,7 @@ import announcementRoutes from './announcements.js';
 // through this single entry-point in server.ts.
 //
 // Route structure:
-//   /api/admin/auth         → login, logout, me, change-password
+//   /api/admin/auth         → login (+ 2FA step), logout, me, change-password, 2fa/*
 //   /api/admin/dashboard    → dashboard overview stats
 //   /api/admin/sellers      → seller management
 //   /api/admin/applications → seller applications (aliased from seller-applications)
@@ -49,16 +49,26 @@ const adminRouter = Router();
 adminRouter.use(adminGeneralLimiter);
 
 // ─────────────────────────────────────────────────────────────
-// AUTH — public (login) + protected (me, logout, change-password)
+// AUTH — public (login, second factor) + protected (me, logout,
+// change-password, 2FA status and recovery codes)
 // ─────────────────────────────────────────────────────────────
 
 // Login gets its own stricter rate limiter and does NOT require
 // the admin auth middleware (the user isn't authenticated yet).
 adminRouter.post('/auth/login', adminLoginLimiter, (req: Request, res: Response, next: NextFunction) => {
-  // Forward to the auth sub-router's POST /login handler
+  // Forward to the public auth router's POST /login handler
   req.url = '/login';
-  adminAuthRoutes(req, res, next);
+  adminAuthPublicRoutes(req, res, next);
 });
+
+// The second sign-in step: authenticated by the short-lived challenge
+// cookie that a correct password sets, not by an admin session.
+for (const path of ['/auth/2fa/verify', '/auth/2fa/setup', '/auth/2fa/enable']) {
+  adminRouter.post(path, (req: Request, res: Response, next: NextFunction) => {
+    req.url = path.slice('/auth'.length);
+    adminAuthPublicRoutes(req, res, next);
+  });
+}
 
 // All other /auth/* routes require authentication
 adminRouter.use('/auth', requireSuperAdmin, adminAuthRoutes);

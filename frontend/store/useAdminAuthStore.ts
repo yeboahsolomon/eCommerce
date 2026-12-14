@@ -8,7 +8,13 @@ interface AdminAuthState {
   isAuthenticated: boolean;
 
   // Actions
-  login: (email: string, password: string) => Promise<{ success: boolean; message?: string }>;
+  /**
+   * The password step. It never signs in by itself: on success the caller
+   * goes on to the authenticator step (`setupRequired` = enrol one first).
+   */
+  login: (email: string, password: string) => Promise<{ success: boolean; setupRequired?: boolean; message?: string }>;
+  /** Record a completed sign-in (after the second factor passed). */
+  setSignedIn: (admin: AdminUser) => void;
   logout: () => Promise<void>;
   checkAuth: () => Promise<void>;
 }
@@ -37,14 +43,17 @@ export const useAdminAuthStore = create<AdminAuthState>((set) => ({
   login: async (email, password) => {
     try {
       const response = await adminAuthApi.login({ email, password });
-      if (response.success && response.admin) {
-        set({ admin: response.admin, isAuthenticated: true });
-        return { success: true };
+      if (response.success && response.twoFactorRequired) {
+        return { success: true, setupRequired: response.setupRequired === true };
       }
       return { success: false, message: response.message || 'Login failed' };
     } catch (error) {
       return { success: false, message: error instanceof Error ? error.message : 'An error occurred' };
     }
+  },
+
+  setSignedIn: (admin) => {
+    set({ admin, isAuthenticated: true, isLoading: false });
   },
 
   logout: async () => {

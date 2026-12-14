@@ -31,6 +31,8 @@ interface AdminJwtPayload {
   adminId: string;
   email: string;
   role: string;
+  /** Set only on sessions that passed two-step verification. */
+  mfa?: boolean;
   iat?: number;
   exp?: number;
 }
@@ -62,7 +64,9 @@ function getSecret(): Uint8Array {
 async function verifyToken(token: string): Promise<AdminJwtPayload | null> {
   try {
     const { payload } = await jwtVerify(token, getSecret());
-    return payload as unknown as AdminJwtPayload;
+    const admin = payload as unknown as AdminJwtPayload;
+    // Sessions from before two-step verification existed don't count.
+    return admin.mfa === true ? admin : null;
   } catch {
     // Token expired, malformed, wrong signature, etc.
     return null;

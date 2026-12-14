@@ -1032,6 +1032,15 @@ model SuperAdmin {
   failedLoginAttempts Int       @default(0)
   lockedUntil         DateTime?
 
+  // Two-factor authentication (TOTP, e.g. Google Authenticator). Required for
+  // every admin: one without it set up must enrol at the next sign-in.
+  twoFactorEnabled       Boolean   @default(false)
+  twoFactorSecret        String? // AES-256-GCM encrypted base32 secret
+  twoFactorPendingSecret String? // encrypted secret shown during enrolment, not yet confirmed
+  twoFactorLastStep      Int? // last accepted 30-second time step, so a code can't be replayed
+  twoFactorEnabledAt     DateTime?
+  twoFactorRecoveryCodes String[]  @default([]) // HMAC-SHA256 of each unused recovery code
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
