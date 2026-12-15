@@ -34,6 +34,19 @@ export const adminQueries = {
       refetchInterval: 60_000,
     }),
 
+  // Under "badges", so a page that refreshes the badges (after approving a
+  // payout, closing a dispute...) refreshes the bell too.
+  notifications: () =>
+    queryOptions({ queryKey: ['admin', 'badges', 'notifications'], queryFn: () => unwrap(api.getAdminNotifications()) }),
+  unreadCount: () =>
+    queryOptions({
+      queryKey: ['admin', 'badges', 'unread-count'],
+      queryFn: () => unwrap(api.getAdminUnreadCount()),
+      staleTime: 30_000,
+      refetchInterval: 60_000,
+      refetchOnWindowFocus: true,
+    }),
+
   dashboardStats: () =>
     queryOptions({ queryKey: ['admin', 'dashboard', 'stats'], queryFn: () => unwrap(api.getAdminDashboardStats()) }),
   recentOrders: () =>

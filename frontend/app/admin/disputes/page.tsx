@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { adminQueries } from "@/lib/admin-queries";
 import { QueryErrorBanner, TableSkeleton } from "@/components/admin/AdminUI";
+import UrlFilters from "@/components/admin/UrlFilters";
 import ConfirmationModal from "@/components/admin/ConfirmationModal";
 import type { DisputeStatus, FlagStatus } from "@/types/admin";
 
@@ -65,8 +66,8 @@ const formatDate = (date: string) =>
 const th = "py-3.5 px-5";
 const td = "py-4 px-5";
 
-export default function DisputesPage() {
-  const [activeTab, setActiveTab] = useState<"disputes" | "flagged">("disputes");
+function Disputes({ initialTab }: { initialTab: "disputes" | "flagged" }) {
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [toHide, setToHide] = useState<{ id: string; productName: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const queryClient = useQueryClient();
@@ -251,4 +252,8 @@ export default function DisputesPage() {
       />
     </div>
   );
+}
+
+export default function DisputesPage() {
+  return <UrlFilters>{(params) => <Disputes initialTab={params.get("tab") === "flagged" ? "flagged" : "disputes"} />}</UrlFilters>;
 }

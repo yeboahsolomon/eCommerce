@@ -2,10 +2,10 @@ import { request } from './client';
 import type { Coupon, Pagination } from '../../types';
 import type {
   AdminAccount,
-  AdminAlertsSummary,
   AdminBadges,
   AdminApplicationDetail,
   AdminDashboardStats,
+  AdminNotifications,
   AdminOrderSummary,
   AdminPayout,
   AdminProduct,
@@ -57,13 +57,21 @@ export const adminApi = {
     return request<{ id: string; name: string; isActive: boolean }>('PUT', `/admin/products/${id}/status`, { isActive });
   },
 
-  // Alerts (Smart Notification Center)
-  async getAdminAlerts() {
-    return request<AdminAlertsSummary>('GET', '/admin/alerts');
+  // Notifications (the bell)
+  async getAdminNotifications() {
+    return request<AdminNotifications>('GET', '/admin/notifications');
   },
 
-  async getAdminAlertCount() {
-    return request<{ count: number }>('GET', '/admin/alerts/count');
+  async getAdminUnreadCount() {
+    return request<{ count: number }>('GET', '/admin/notifications/unread-count');
+  },
+
+  async markAdminNotificationRead(key: string) {
+    return request<unknown>('PUT', '/admin/notifications/read', { key });
+  },
+
+  async markAllAdminNotificationsRead(upTo: string) {
+    return request<unknown>('PUT', '/admin/notifications/read-all', { upTo });
   },
 
   // Analytics

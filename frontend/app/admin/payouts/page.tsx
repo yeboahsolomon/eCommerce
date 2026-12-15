@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminQueries } from "@/lib/admin-queries";
 import { AdminPagination, FetchingBar, QueryErrorBanner, TableSkeleton } from "@/components/admin/AdminUI";
 import ConfirmationModal from "@/components/admin/ConfirmationModal";
+import UrlFilters from "@/components/admin/UrlFilters";
 import { api } from "@/lib/api";
 import type { AdminPayout } from "@/types/admin";
 import {
@@ -15,10 +16,10 @@ Loader2
 } from "lucide-react";
 import { toast } from "sonner";
 
-export default function AdminPayoutsPage() {
+function AdminPayouts({ initialStatus }: { initialStatus: string }) {
   const queryClient = useQueryClient();
   const [actionLoading, setActionLoading] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState(initialStatus);
   const [page, setPage] = useState(1);
   const [toApprove, setToApprove] = useState<AdminPayout | null>(null);
   const [toCancel, setToCancel] = useState<AdminPayout | null>(null);
@@ -250,4 +251,8 @@ export default function AdminPayoutsPage() {
       </ConfirmationModal>
     </div>
   );
+}
+
+export default function AdminPayoutsPage() {
+  return <UrlFilters>{(params) => <AdminPayouts initialStatus={params.get("status") === "PENDING" ? "PENDING" : ""} />}</UrlFilters>;
 }

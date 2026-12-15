@@ -70,25 +70,36 @@ export interface AdminRecentOrder {
   createdAt: string;
 }
 
-// ==================== ALERTS ====================
+// ==================== NOTIFICATIONS ====================
 
-export interface AdminAlert {
+export interface AdminNotification {
+  /** "<type>:<record id>" */
+  key: string;
+  type: 'order' | 'application' | 'payout' | 'dispute' | 'report' | 'payment';
+  title: string;
+  message: string;
+  link: string;
+  urgent: boolean;
+  createdAt: string;
+  read: boolean;
+}
+
+/** Work waiting right now, e.g. "3 payouts waiting for approval". */
+export interface AdminAction {
   id: string;
-  type: string;
-  severity: 'critical' | 'attention' | 'info';
+  severity: 'critical' | 'attention';
   title: string;
   message: string;
   count: number;
   link: string;
-  icon: string;
-  timestamp?: string;
 }
 
-export interface AdminAlertsSummary {
-  critical: AdminAlert[];
-  attention: AdminAlert[];
-  info: AdminAlert[];
-  totalCount: number;
+export interface AdminNotifications {
+  /** When the list was made: "mark all as read" covers everything up to here. */
+  asOf: string;
+  unreadCount: number;
+  activity: AdminNotification[];
+  actions: AdminAction[];
 }
 
 // ==================== ANALYTICS ====================
@@ -126,6 +137,8 @@ export interface SalesByRegion {
 // ==================== ORDERS ====================
 
 export interface AdminOrderSummary {
+  /** Why the risk check flagged the order; null when it didn't */
+  riskReason?: string | null;
   id: string;
   orderNumber: string;
   status: string;

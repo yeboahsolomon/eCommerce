@@ -10,6 +10,7 @@ import { api } from "@/lib/api";
 import { adminQueries, useDebouncedValue, useResetPageOn } from "@/lib/admin-queries";
 import { AdminPagination, FetchingBar, QueryErrorBanner, TableSkeleton } from "@/components/admin/AdminUI";
 import ConfirmationModal from "@/components/admin/ConfirmationModal";
+import UrlFilters from "@/components/admin/UrlFilters";
 import type { AdminProduct } from "@/types/admin";
 
 const FILTERS = [
@@ -29,10 +30,10 @@ function stockBadge(p: AdminProduct) {
   return { text: String(p.stockQuantity), className: "text-slate-300" };
 }
 
-export default function AdminProductsPage() {
+function AdminProducts({ initialFilter }: { initialFilter: string }) {
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState("");
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState(initialFilter);
   const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [productToHide, setProductToHide] = useState<AdminProduct | null>(null);
@@ -238,5 +239,15 @@ export default function AdminProductsPage() {
         isDangerous
       />
     </div>
+  );
+}
+
+export default function AdminProductsPage() {
+  return (
+    <UrlFilters>
+      {(params) => (
+        <AdminProducts initialFilter={FILTERS.find((f) => f.value === params.get("status"))?.value ?? "all"} />
+      )}
+    </UrlFilters>
   );
 }

@@ -5,15 +5,16 @@ import { useQuery } from "@tanstack/react-query";
 import { downloadCsv } from "@/lib/csv";
 import { adminQueries, useDebouncedValue } from "@/lib/admin-queries";
 import { QueryErrorBanner, TableSkeleton } from "@/components/admin/AdminUI";
+import UrlFilters from "@/components/admin/UrlFilters";
 import type { Transaction } from "@/types/admin";
 import {
 CreditCard,Search,Download,
 CheckCircle2,Clock,XCircle,Wallet,TrendingUp,AlertTriangle
 } from "lucide-react";
 
-export default function TransactionsPage() {
-  const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
+function Transactions({ initialSearch, initialStatus }: { initialSearch: string; initialStatus: string }) {
+  const [searchTerm, setSearchTerm] = useState(initialSearch);
+  const [statusFilter, setStatusFilter] = useState(initialStatus);
   const [methodFilter, setMethodFilter] = useState("All");
   const debouncedSearch = useDebouncedValue(searchTerm.trim());
   // The list follows the filters; the summary doesn't depend on them, so it
@@ -192,5 +193,18 @@ export default function TransactionsPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function TransactionsPage() {
+  return (
+    <UrlFilters>
+      {(params) => (
+        <Transactions
+          initialSearch={params.get("search") ?? ""}
+          initialStatus={params.get("status") === "Failed" ? "Failed" : "All"}
+        />
+      )}
+    </UrlFilters>
   );
 }

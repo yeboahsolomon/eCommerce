@@ -1,8 +1,7 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, ExternalLink, Package, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -11,6 +10,7 @@ import { adminQueries, useDebouncedValue, useResetPageOn } from "@/lib/admin-que
 import { orderStatusLabel } from "@/lib/order-status-colors";
 import { AdminPagination, FetchingBar, QueryErrorBanner, TableSkeleton } from "@/components/admin/AdminUI";
 import ConfirmationModal from "@/components/admin/ConfirmationModal";
+import UrlFilters from "@/components/admin/UrlFilters";
 import type { AdminOrderSummary as Order } from "@/types/admin";
 
 const statusColors: Record<string, string> = {
@@ -53,14 +53,15 @@ const CONFIRM_STATUSES: Record<string, string> = {
   FAILED: "This only changes the status: no refund is issued and stock isn't put back.",
 };
 
+/** Not a status: the orders our risk check flagged that are still open. */
+const FLAGGED = "FLAGGED";
+
 const PAGE_SIZE = 20;
 
-function AdminOrders() {
+function AdminOrders({ initialSearch, initialStatus }: { initialSearch: string; initialStatus: string }) {
   const queryClient = useQueryClient();
-  // The dashboard links here with ?search=<order number>.
-  const searchParams = useSearchParams();
-  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("search") ?? "");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [searchQuery, setSearchQuery] = useState(initialSearch);
+  const [statusFilter, setStatusFilter] = useState(initialStatus);
   const [page, setPage] = useState(1);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [pendingChange, setPendingChange] = useState<{ order: Order; status: string } | null>(null);
@@ -143,6 +144,7 @@ function AdminOrders() {
           className="px-4 py-2.5 bg-slate-800 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
         >
           <option value="">All statuses</option>
+          <option value={FLAGGED}>Flagged for review</option>
           {statusOptions.map((status) => (
             <option key={status} value={status}>
               {orderStatusLabel(status)}
@@ -194,7 +196,12 @@ function AdminOrders() {
               <tbody>
                 {orders.map((order) => (
                   <tr key={order.id} className="border-t border-slate-700/50 hover:bg-slate-700/30 transition">
-                    <td className="py-3 px-4 font-medium text-white whitespace-nowrap">#{order.orderNumber}</td>
+                    <td className="py-3 px-4 font-medium text-white whitespace-nowrap">
+                      #{order.orderNumber}
+                      {order.riskReason && (
+                        <p className="max-w-[200px] whitespace-normal text-xs font-normal text-amber-400">{order.riskReason}</p>
+                      )}
+                    </td>
                     <td className="py-3 px-4">
                       <p className="text-white">{order.customerName || "N/A"}</p>
                       <p className="text-xs text-slate-500">{order.customerEmail}</p>
@@ -274,11 +281,18 @@ function AdminOrders() {
   );
 }
 
-// useSearchParams needs a Suspense boundary so the rest of the page can prerender.
 export default function AdminOrdersPage() {
   return (
-    <Suspense fallback={<TableSkeleton cols={7} />}>
-      <AdminOrders />
-    </Suspense>
+    <UrlFilters>
+      {(params) => {
+        const status = params.get("status") ?? "";
+        return (
+          <AdminOrders
+            initialSearch={params.get("search") ?? ""}
+            initialStatus={status === FLAGGED || statusOptions.includes(status) ? status : ""}
+          />
+        );
+      }}
+    </UrlFilters>
   );
 }
