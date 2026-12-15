@@ -1,102 +1,39 @@
-import { Router, Request, Response } from 'express';
+import { Router } from 'express';
 import { prisma } from '../config/database.js';
 import { getActivityLogs, getSecurityLogs } from '../services/admin-activity.service.js';
+import { asyncHandler } from '../utils/async-handler.js';
+import { queryPage, queryText } from '../utils/query-params.js';
 
 const router = Router();
 
 // NOTE: Authentication is applied by the centralized admin router
 // in routes/admin/index.ts — do NOT add router.use(requireSuperAdmin) here.
 
-// ==================== ADMIN ACTIVITY LOGS ====================
+// What admins did
+router.get('/', asyncHandler(async (req, res) => {
+  const data = await getActivityLogs({
+    entityType: queryText(req.query.entityType),
+    action: queryText(req.query.action),
+    ...queryPage(req),
+  });
+  res.json({ success: true, data });
+}));
 
-// Fetch paginated admin audit logs
-router.get('/', async (req: Request, res: Response) => {
-  try {
-    const page = parseInt(req.query.page as string) || 1;
-    const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
-    const entityType = req.query.entityType as string;
-    const action = req.query.action as string;
+// Sign-in attempts
+router.get('/security-logs', asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await getSecurityLogs(queryPage(req)) });
+}));
 
-    const data = await getActivityLogs({
-      entityType,
-      action,
-      page,
-      limit,
-    });
+// Stock changes
+router.get('/inventory', asyncHandler(async (req, res) => {
+  const { page, limit } = queryPage(req);
+  const where = { productId: queryText(req.query.productId), action: queryText(req.query.action) };
 
-    res.json({
-      success: true,
-      data,
-    });
-  } catch (error: any) {
-    console.error('Get admin audit logs error:', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch admin audit logs' });
-  }
-});
-
-// ==================== SECURITY LOGS (FAILED LOGINS) ====================
-
-// Fetch paginated security logs (login attempts)
-router.get('/security-logs', async (req: Request, res: Response) => {
-  try {
-    const page = parseInt(req.query.page as string) || 1;
-    const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
-
-    const data = await getSecurityLogs({
-      page,
-      limit,
-    });
-
-    res.json({
-      success: true,
-      data,
-    });
-  } catch (error: any) {
-    console.error('Get security logs error:', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch security logs' });
-  }
-});
-
-// ==================== INVENTORY AUDIT LOGS ====================
-
-// Fetch paginated inventory logs
-router.get('/inventory', async (req: Request, res: Response) => {
-  try {
-    const page = parseInt(req.query.page as string) || 1;
-    const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
-    const productId = req.query.productId as string;
-    const action = req.query.action as string;
-
-    const where: any = {};
-    if (productId) where.productId = productId;
-    if (action) where.action = action;
-
-    const [logs, total] = await Promise.all([
-      prisma.inventoryLog.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      prisma.inventoryLog.count({ where }),
-    ]);
-
-    res.json({
-      success: true,
-      data: {
-        logs,
-        pagination: {
-          page,
-          limit,
-          total,
-          pages: Math.ceil(total / limit),
-        },
-      },
-    });
-  } catch (error: any) {
-    console.error('Get inventory logs error:', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch inventory logs' });
-  }
-});
+  const [logs, total] = await Promise.all([
+    prisma.inventoryLog.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * limit, take: limit }),
+    prisma.inventoryLog.count({ where }),
+  ]);
+  res.json({ success: true, data: { logs, pagination: { page, limit, total, pages: Math.ceil(total / limit) } } });
+}));
 
 export default router;

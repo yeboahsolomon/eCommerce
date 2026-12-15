@@ -3,7 +3,8 @@
 // =================================================================
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["omitApi"]
 }
 
 datasource db {
@@ -438,8 +439,10 @@ model Product {
   metaDescription String?
 
   // Status
-  isActive   Boolean @default(true)
-  isFeatured Boolean @default(false)
+  isActive      Boolean @default(true)
+  // Set when an admin takes the product off the store: only an admin can show it again.
+  hiddenByAdmin Boolean @default(false)
+  isFeatured    Boolean @default(false)
 
   // Ratings (denormalized for performance)
   averageRating Decimal @default(0) @db.Decimal(2, 1)

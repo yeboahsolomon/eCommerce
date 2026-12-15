@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { downloadCsv } from "@/lib/csv";
 import { adminQueries, useDebouncedValue } from "@/lib/admin-queries";
 import { QueryErrorBanner, TableSkeleton } from "@/components/admin/AdminUI";
 import type { Transaction } from "@/types/admin";
@@ -26,25 +27,13 @@ export default function TransactionsPage() {
   const isLoading = txnQuery.isPending;
 
   const handleExportCSV = () => {
-    // Basic CSV Export logic
-    const headers = ["Reference ID", "Customer", "Phone", "Amount (GHS)", "Method", "Status", "Date"];
-    // Quote every field and double any quotes inside it, as CSV requires.
-    const cell = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
-    const csvContent = [
-      headers.map(cell).join(","),
-      ...transactions.map((t) =>
-        [t.referenceId, t.customerName, t.customerPhone, t.amount, t.method, t.status, new Date(t.date).toLocaleString()]
-          .map(cell)
-          .join(",")
-      ),
-    ].join("\n");
-
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `transactions_export_${new Date().getTime()}.csv`;
-    link.click();
-    URL.revokeObjectURL(link.href);
+    downloadCsv(
+      `transactions_export_${new Date().toISOString().slice(0, 10)}.csv`,
+      ["Reference ID", "Customer", "Phone", "Amount (GHS)", "Method", "Status", "Date"],
+      transactions.map((t) => [
+        t.referenceId, t.customerName, t.customerPhone, t.amount, t.method, t.status, new Date(t.date).toLocaleString(),
+      ]),
+    );
   };
 
   const filteredTransactions = transactions; // API already filters
@@ -53,6 +42,9 @@ export default function TransactionsPage() {
     switch(status) {
       case "Success": return <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-green-500/15 text-green-400 border border-green-500/30 uppercase"><CheckCircle2 className="w-3 h-3" /> Success</span>;
       case "Pending": return <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-yellow-500/15 text-yellow-400 border border-yellow-500/30 uppercase"><Clock className="w-3 h-3" /> Pending</span>;
+      case "Refunded":
+      case "Partly refunded":
+      case "Cancelled": return <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-500/15 text-slate-300 border border-slate-500/30 uppercase whitespace-nowrap">{status}</span>;
       case "Failed": return <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-red-500/15 text-red-400 border border-red-500/30 uppercase"><XCircle className="w-3 h-3" /> Failed</span>;
     }
   };
@@ -139,6 +131,9 @@ export default function TransactionsPage() {
               <option value="Success">Success</option>
               <option value="Pending">Pending</option>
               <option value="Failed">Failed</option>
+              <option value="Refunded">Refunded</option>
+              <option value="Partly refunded">Partly refunded</option>
+              <option value="Cancelled">Cancelled</option>
             </select>
           </div>
         </div>

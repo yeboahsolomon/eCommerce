@@ -1,17 +1,21 @@
 import { PrismaClient } from '@prisma/client';
 
-// Use a global variable to maintain a single instance of Prisma Client
-const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined;
-};
-
-export const prisma =
-  globalForPrisma.prisma ??
+const createClient = () =>
   new PrismaClient({
-    log: process.env.NODE_ENV === 'development' 
-      ? ['query', 'info', 'warn', 'error'] 
+    // A seller's cost price is private, and products are returned whole in many
+    // places. A query that really needs it can pass omit: { costInPesewas: false }.
+    omit: { product: { costInPesewas: true } },
+    log: process.env.NODE_ENV === 'development'
+      ? ['query', 'info', 'warn', 'error']
       : ['error'],
   });
+
+// Use a global variable to maintain a single instance of Prisma Client
+const globalForPrisma = globalThis as unknown as {
+  prisma: ReturnType<typeof createClient> | undefined;
+};
+
+export const prisma = globalForPrisma.prisma ?? createClient();
 
 if (process.env.NODE_ENV !== 'production') {
   globalForPrisma.prisma = prisma;

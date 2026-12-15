@@ -1,3 +1,4 @@
+import { payoutService } from '../services/payout.service.js';
 import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import prisma from '../config/database.js';
@@ -12,7 +13,7 @@ const router = Router();
  * Handles Paystack webhook events:
  *   • charge.success → confirm payment, credit seller wallets, email buyer
  *   • charge.failed  → mark payment failed
- *   • transfer.success / transfer.failed → update payout status
+ *   • transfer.success / failed / reversed → settle the payout
  *
  * IMPORTANT: Always respond 200 to prevent Paystack retry storms.
  * All errors are logged internally but never surfaced in the HTTP response.
@@ -59,14 +60,10 @@ router.post('/paystack', async (req: Request, res: Response) => {
       await handleChargeFailed(data);
     }
 
-    // ── transfer.success (payout complete) ──
-    if (event === 'transfer.success') {
-      await handleTransferSuccess(data);
-    }
-
-    // ── transfer.failed ──
-    if (event === 'transfer.failed') {
-      await handleTransferFailed(data);
+    // ── transfers (seller payouts) ──
+    if (event === 'transfer.success' || event === 'transfer.failed' || event === 'transfer.reversed') {
+      const outcome = event.slice('transfer.'.length) as 'success' | 'failed' | 'reversed';
+      await payoutService.settle([data?.reference, data?.transfer_code], outcome, data?.reason);
     }
   } catch (error) {
     // Log but never fail — 200 was already sent
@@ -277,46 +274,6 @@ async function handleChargeFailed(data: any): Promise<void> {
   } catch (e) {
     console.error('Failed to record failed payment:', e);
   }
-}
-
-/**
- * Payout (transfer) to seller succeeded
- */
-async function handleTransferSuccess(data: any): Promise<void> {
-  const { reference, amount } = data;
-  if (!reference) return;
-
-  await prisma.payout
-    .updateMany({
-      where: { transactionReference: reference },
-      data: {
-        status: 'PAID',
-        processedAt: new Date(),
-      },
-    })
-    .catch((e) => console.error('Failed to update payout status:', e));
-
-  console.log(`✅ Payout transfer ${reference} completed (₵${(amount / 100).toFixed(2)})`);
-}
-
-/**
- * Payout (transfer) to seller failed
- */
-async function handleTransferFailed(data: any): Promise<void> {
-  const { reference, reason } = data;
-  if (!reference) return;
-
-  await prisma.payout
-    .updateMany({
-      where: { transactionReference: reference },
-      data: {
-        status: 'FAILED',
-        notes: reason || 'Transfer failed',
-      },
-    })
-    .catch((e) => console.error('Failed to update payout status:', e));
-
-  console.log(`❌ Payout transfer ${reference} failed: ${reason || 'unknown'}`);
 }
 
 export default router;

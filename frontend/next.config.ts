@@ -7,6 +7,22 @@ const nextConfig = {
   turbopack: {
     root: path.join(__dirname),
   },
+  // The admin panel must never load inside another site's frame (clickjacking),
+  // and its addresses aren't passed on to other sites.
+  async headers() {
+    return [
+      {
+        source: '/admin/:path*',
+        headers: [
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'same-origin' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+        ],
+      },
+    ];
+  },
   // Legacy seller product routes → canonical dashboard routes
   async redirects() {
     return [

@@ -13,7 +13,6 @@ import type {
   AdminSellerApplication,
   AdminSellerDetail,
   AdminSellerSummary,
-  AdminSessionInfo,
   AdminUserDetail,
   AdminUserSummary,
   Announcement,
@@ -21,7 +20,9 @@ import type {
   AuditLog,
   AuditLogPage,
   Dispute,
+  DisputeStatus,
   FlaggedProduct,
+  FlagStatus,
   OrdersByStatus,
   PlatformSettings,
   SalesByRegion,
@@ -202,20 +203,16 @@ export const adminApi = {
     return request<AdminAccount>('GET', '/admin/settings/profile');
   },
 
-  async updateAdminProfile(data: JsonBody) {
-    return request<unknown>('PUT', '/admin/settings/profile', data);
+  async updateAdminProfile(data: { name: string; email: string; phone: string; currentPassword?: string }) {
+    return request<AdminAccount>('PUT', '/admin/settings/profile', data);
   },
 
   async getAdminConfig() {
     return request<PlatformSettings>('GET', '/admin/settings/config');
   },
 
-  async updateAdminConfig(data: JsonBody) {
-    return request<unknown>('PUT', '/admin/settings/config', data);
-  },
-
-  async getAdminSessions() {
-    return request<AdminSessionInfo[]>('GET', '/admin/settings/sessions');
+  async updateAdminConfig(data: Pick<PlatformSettings, 'commissionRate'>) {
+    return request<PlatformSettings>('PUT', '/admin/settings/config', data);
   },
 
   // Disputes & Flags
@@ -223,7 +220,7 @@ export const adminApi = {
     return request<Dispute[]>('GET', '/admin/disputes');
   },
 
-  async updateAdminDisputeStatus(id: string, status: string) {
+  async updateAdminDisputeStatus(id: string, status: DisputeStatus) {
     return request<unknown>('PUT', `/admin/disputes/${id}/status`, { status });
   },
 
@@ -231,7 +228,7 @@ export const adminApi = {
     return request<FlaggedProduct[]>('GET', '/admin/disputes/flagged-products');
   },
 
-  async updateAdminFlaggedProductStatus(id: string, status: string) {
+  async updateAdminFlaggedProductStatus(id: string, status: FlagStatus) {
     return request<unknown>('PUT', `/admin/disputes/flagged-products/${id}/status`, { status });
   },
 

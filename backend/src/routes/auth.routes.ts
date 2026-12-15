@@ -1,3 +1,4 @@
+import { clientIp } from '../utils/client-ip.js';
 import { Router, Request, Response, NextFunction } from 'express';
 import { config } from '../config/env.js';
 import { validate } from '../middleware/validate.middleware.js';
@@ -56,7 +57,7 @@ router.post(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const input = req.body as LoginInput & { rememberMe?: boolean };
-      const ipAddress = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'unknown';
+      const ipAddress = clientIp(req);
       const userAgent = req.headers['user-agent'] || 'unknown';
 
       const data = await authService.login({ ...input, ipAddress, userAgent });

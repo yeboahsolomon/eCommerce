@@ -33,10 +33,14 @@ import sellerAnalyticsRoutes from './routes/seller-analytics.routes.js';
 import userRoutes from './routes/user.routes.js';
 import webhookRoutes from './routes/webhook.routes.js';
 import payoutRoutes from './routes/payout.routes.js';
+import announcementRoutes from './routes/announcements.routes.js';
 import notificationRoutes from './routes/notifications.routes.js';
 import { startCartRecoveryJob } from './jobs/cart-recovery.job.js';
 
 const app = express();
+
+// Take the visitor's IP from X-Forwarded-For only as far as our own proxies go.
+app.set('trust proxy', config.trustProxy);
 
 // ==================== MIDDLEWARE ====================
 
@@ -169,6 +173,7 @@ app.use('/api/addresses', addressRoutes);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/announcements', announcementRoutes);
 app.use('/webhook', webhookRoutes);
 
 // ADMIN ROUTES — DO NOT MODIFY STOREFRONT ABOVE

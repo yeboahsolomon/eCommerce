@@ -359,27 +359,4 @@ router.get(
   },
 );
 
-router.get(
-  "/refunds",
-  authMiddleware,
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const user = (req as any).user;
-      if (user.role !== "SUPERADMIN") {
-        return res
-          .status(403)
-          .json({ success: false, message: "Admin access required" });
-      }
-
-      const page = parseInt(req.query.page as string) || 1;
-      const limit = Math.min(parseInt(req.query.limit as string) || 20, 50);
-
-      const data = await paymentService.getAllRefunds(page, limit);
-      res.json({ success: true, data });
-    } catch (error) {
-      next(error);
-    }
-  },
-);
-
 export default router;

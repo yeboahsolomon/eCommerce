@@ -8,6 +8,8 @@ export interface ApiResponse<T> {
   message?: string;
   data?: T;
   errors?: { message: string; path: string[] }[];
+  /** HTTP status of a failed request; absent when the server couldn't be reached. */
+  status?: number;
 }
 
 export interface PaginatedResponse<T> {
@@ -58,6 +60,7 @@ export async function request<T>(
         success: false,
         message: body.message || detail?.message || 'An error occurred',
         errors: typeof body.error === 'object' ? body.error.details : undefined,
+        status,
       };
     }
 

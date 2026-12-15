@@ -24,6 +24,7 @@ vi.mock('../config/database.js', () => ({
 }));
 
 import couponRoutes from '../routes/coupon.routes.js';
+import { requireSuperAdmin } from '../middleware/admin-auth.middleware.js';
 import { errorHandler, notFoundHandler } from '../middleware/error.middleware.js';
 
 // ==================== APP SETUP ====================
@@ -32,7 +33,7 @@ function createApp() {
   const app = express();
   app.use(express.json());
   app.use(cookieParser());
-  app.use('/api/admin/coupons', couponRoutes);
+  app.use('/api/admin/coupons', requireSuperAdmin, couponRoutes); // as in routes/admin/index.ts
   app.use(notFoundHandler);
   app.use(errorHandler);
   return app;

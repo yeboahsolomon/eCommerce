@@ -6,7 +6,8 @@ import path from 'path';
 // Turn off two-factor authentication for one admin, for when they
 // have lost both their authenticator app and their recovery codes.
 // At their next sign-in they must set up an authenticator again
-// (two-factor stays required), and any lockout is cleared.
+// (two-factor stays required), any lockout is cleared, and they are
+// signed out everywhere.
 //
 //   npm run admin:reset-2fa -- admin@example.com
 //
@@ -44,6 +45,9 @@ async function main() {
       lockedUntil: null,
     },
   });
+
+  // Sign them out everywhere: whoever has the lost phone may have more.
+  await prisma.adminSession.updateMany({ where: { adminId: admin.id, status: 'ACTIVE' }, data: { status: 'TERMINATED' } });
 
   await prisma.adminLog.create({
     data: {

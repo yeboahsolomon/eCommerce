@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { validate, validateQuery } from '../middleware/validate.middleware.js';
-import { authenticate, requireSellerOrAdmin, optionalAuth } from '../middleware/auth.middleware.js';
+import { authenticate, requireSeller, optionalAuth } from '../middleware/auth.middleware.js';
 import { 
   createProductSchema, 
   updateProductSchema, 
@@ -11,7 +11,6 @@ import {
 } from '../utils/validators.js';
 import { productService } from '../services/product.service.js';
 import { recommendationService } from '../services/recommendation.service.js';
-import { logAdminAction } from '../middleware/adminLogger.js';
 
 const router = Router();
 
@@ -208,7 +207,7 @@ router.get(
 router.post(
   '/',
   authenticate,
-  requireSellerOrAdmin,
+  requireSeller,
   validate(createProductSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -260,7 +259,7 @@ router.put(
 router.put(
   '/:id',
   authenticate,
-  requireSellerOrAdmin,
+  requireSeller,
   validate(updateProductSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -287,8 +286,7 @@ router.put(
 router.delete(
   '/:id',
   authenticate,
-  requireSellerOrAdmin,
-  logAdminAction('DELETE_PRODUCT', 'product', 'id'),
+  requireSeller,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { id } = req.params;

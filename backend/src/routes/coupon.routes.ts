@@ -1,10 +1,14 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import prisma from '../config/database.js';
-import { requireSuperAdmin } from '../middleware/admin-auth.middleware.js';
+import { logAction } from '../middleware/adminLogger.js';
+import { queryPage, queryText } from '../utils/query-params.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { z } from 'zod';
 
 const router = Router();
+
+// NOTE: Authentication is applied by the centralized admin router
+// in routes/admin/index.ts, the only place this is mounted.
 
 // ==================== VALIDATION SCHEMAS ====================
 
@@ -33,6 +37,21 @@ const updateCouponSchema = z.object({
   isActive: z.boolean().optional(),
 });
 
+/** Checks that need more than one field; on an update, the saved values fill the gaps. */
+function assertCouponMakesSense(c: {
+  discountType: string;
+  discountValue: number;
+  startsAt?: Date | string | null;
+  expiresAt?: Date | string | null;
+}) {
+  if (c.discountType === 'percentage' && c.discountValue > 100) {
+    throw new ApiError(400, 'A percentage discount cannot be more than 100%.');
+  }
+  if (c.startsAt && c.expiresAt && new Date(c.expiresAt) <= new Date(c.startsAt)) {
+    throw new ApiError(400, 'The coupon must expire after it starts.');
+  }
+}
+
 // ==================== ROUTES ====================
 
 /**
@@ -41,12 +60,10 @@ const updateCouponSchema = z.object({
  */
 router.get(
   '/',
-  requireSuperAdmin,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const page = parseInt(req.query.page as string) || 1;
-      const limit = Math.min(parseInt(req.query.limit as string) || 20, 50);
-      const search = req.query.search as string;
+      const { page, limit } = queryPage(req, { maxLimit: 50 });
+      const search = queryText(req.query.search);
       const status = req.query.status as string; // 'active', 'expired', 'all'
 
       const where: any = {};
@@ -102,10 +119,10 @@ router.get(
  */
 router.post(
   '/',
-  requireSuperAdmin,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const data = createCouponSchema.parse(req.body);
+      assertCouponMakesSense(data);
 
       // Check for duplicate code
       const existing = await prisma.coupon.findUnique({ where: { code: data.code } });
@@ -128,6 +145,7 @@ router.post(
         },
       });
 
+      logAction(req, 'CREATE_COUPON', 'coupon', coupon.id, { ...data });
       res.status(201).json({
         success: true,
         message: 'Coupon created successfully.',
@@ -152,7 +170,6 @@ router.post(
  */
 router.get(
   '/:id',
-  requireSuperAdmin,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const coupon = await prisma.coupon.findUnique({
@@ -177,7 +194,6 @@ router.get(
  */
 router.put(
   '/:id',
-  requireSuperAdmin,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const data = updateCouponSchema.parse(req.body);
@@ -186,6 +202,8 @@ router.put(
       if (!existing) {
         throw new ApiError(404, 'Coupon not found.');
       }
+
+      assertCouponMakesSense({ ...existing, ...data });
 
       // If changing code, check uniqueness
       if (data.code && data.code !== existing.code) {
@@ -204,6 +222,7 @@ router.put(
         data: updateData,
       });
 
+      logAction(req, 'UPDATE_COUPON', 'coupon', coupon.id, { ...data });
       res.json({
         success: true,
         message: 'Coupon updated.',
@@ -228,7 +247,6 @@ router.put(
  */
 router.delete(
   '/:id',
-  requireSuperAdmin,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const existing = await prisma.coupon.findUnique({ where: { id: req.params.id } });
@@ -241,6 +259,7 @@ router.delete(
         data: { isActive: false },
       });
 
+      logAction(req, 'DEACTIVATE_COUPON', 'coupon', existing.id, { code: existing.code });
       res.json({
         success: true,
         message: 'Coupon deactivated.',

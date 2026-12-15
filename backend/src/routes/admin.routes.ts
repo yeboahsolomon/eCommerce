@@ -1,35 +1,62 @@
-import { Router, Request, Response, NextFunction } from 'express';
+import { Router } from 'express';
+import { z } from 'zod';
+import { OrderStatus, SellerApplicationStatus, Role, AccountStatus } from '@prisma/client';
 import { prisma } from '../config/database.js';
+import { logAction } from '../middleware/adminLogger.js';
+import { ApiError } from '../middleware/error.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
-import { adminRejectApplicationSchema, adminRequestInfoSchema } from '../utils/validators.js';
-import { emailService } from '../services/email.service.js';
-import { logAdminActivity, getActivityLogs } from '../services/admin-activity.service.js';
+import { getActivityLogs } from '../services/admin-activity.service.js';
+import { adminAlertsService } from '../services/admin-alerts.service.js';
 import { adminDashboardService } from '../services/admin-dashboard.service.js';
-import { logAdminAction } from '../middleware/adminLogger.js';
+import { adminInventoryService } from '../services/admin-inventory.service.js';
+import { adminOrderService } from '../services/admin-order.service.js';
+import { adminSellerService } from '../services/admin-seller.service.js';
+import { adminUserService } from '../services/admin-user.service.js';
+import { asyncHandler } from '../utils/async-handler.js';
+import { queryInt, queryOneOf, queryPage, queryText } from '../utils/query-params.js';
+import { adminRejectApplicationSchema, adminRequestInfoSchema } from '../utils/validators.js';
 
 const router = Router();
 
 // NOTE: Authentication is applied by the centralized admin router
 // in routes/admin/index.ts — do NOT add router.use(requireSuperAdmin) here.
+//
+// Services throw ApiError for anything the admin can act on (not found, wrong
+// state); asyncHandler hands every error to the shared error handler. Each
+// service also writes its own audit log entry.
+
+const userStatusSchema = z.object({ status: z.nativeEnum(AccountStatus) });
+const suspendSchema = z.object({ reason: z.string().trim().max(1000).optional() });
+const commissionSchema = z.object({
+  commissionRate: z
+    .number()
+    .min(0, 'Commission rate must be between 0 and 50')
+    .max(50, 'Commission rate must be between 0 and 50'),
+});
+const notesSchema = z.object({ notes: z.string().trim().max(5000) });
+const orderStatusSchema = z.object({
+  status: z.nativeEnum(OrderStatus),
+  notes: z.string().trim().max(2000).optional(),
+});
+const stockSchema = z.object({
+  stockQuantity: z.number().int().min(0).max(1_000_000),
+  reason: z.string().trim().max(500).optional(),
+});
+const productStatusSchema = z.object({ isActive: z.boolean() });
 
 // ==================== DASHBOARD OVERVIEW ====================
 
-router.get('/dashboard', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const data = await adminDashboardService.getDashboardOverview();
-    res.json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
-});
+router.get('/dashboard', asyncHandler(async (_req, res) => {
+  const data = await adminDashboardService.getDashboardOverview();
+  res.json({ success: true, data });
+}));
 
 // Dashboard stats (flattened for frontend compatibility)
-router.get('/dashboard/stats', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const overview = await adminDashboardService.getDashboardOverview();
-
-    // Flatten the nested overview into the flat shape the frontend expects
-    const flat = {
+router.get('/dashboard/stats', asyncHandler(async (_req, res) => {
+  const overview = await adminDashboardService.getDashboardOverview();
+  res.json({
+    success: true,
+    data: {
       totalRevenue: overview.revenue.allTime,
       monthlyRevenue: overview.revenue.thisMonth,
       revenueChangePercent: overview.revenue.growth,
@@ -44,535 +71,250 @@ router.get('/dashboard/stats', async (req: Request, res: Response, next: NextFun
       pendingApplications: overview.sellers.pendingApplications,
       lowStockProducts: overview.products.lowStock,
       recentApplications: overview.recentApplications,
-    };
-
-    res.json({ success: true, data: flat });
-  } catch (error) {
-    next(error);
-  }
-});
+    },
+  });
+}));
 
 // Recent orders for dashboard widget
-router.get('/dashboard/recent-orders', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const limit = parseInt(req.query.limit as string) || 10;
-    const orders = await prisma.order.findMany({
-      take: limit,
-      orderBy: { createdAt: 'desc' },
-      include: {
-        user: { select: { firstName: true, lastName: true, email: true } },
-      },
-    });
+router.get('/dashboard/recent-orders', asyncHandler(async (req, res) => {
+  const orders = await prisma.order.findMany({
+    take: queryInt(req.query.limit, 10, 50),
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      orderNumber: true,
+      status: true,
+      totalInPesewas: true,
+      createdAt: true,
+      user: { select: { firstName: true, lastName: true, email: true } },
+    },
+  });
 
-    const mapped = orders.map((o: any) => ({
+  res.json({
+    success: true,
+    data: orders.map((o) => ({
       id: o.id,
       orderNumber: o.orderNumber,
-      customerName: o.user ? `${o.user.firstName} ${o.user.lastName}` : 'Unknown',
-      customerEmail: o.user?.email,
+      customerName: `${o.user.firstName} ${o.user.lastName}`,
+      customerEmail: o.user.email,
       status: o.status,
-      totalInCedis: (o.totalInPesewas || 0) / 100,
+      totalInCedis: o.totalInPesewas / 100,
       createdAt: o.createdAt,
-    }));
-
-    res.json({ success: true, data: mapped });
-  } catch (error) {
-    next(error);
-  }
-});
+    })),
+  });
+}));
 
 // ==================== ALERTS (Smart Notification Center) ====================
 
-import { adminAlertsService } from '../services/admin-alerts.service.js';
+// All alerts grouped by severity
+router.get('/alerts', asyncHandler(async (_req, res) => {
+  res.json({ success: true, data: await adminAlertsService.getAlerts() });
+}));
 
-// Get all alerts grouped by severity
-router.get('/alerts', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const data = await adminAlertsService.getAlerts();
-    res.json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
-});
+// Just the badge count (lightweight)
+router.get('/alerts/count', asyncHandler(async (_req, res) => {
+  res.json({ success: true, data: { count: await adminAlertsService.getAlertCount() } });
+}));
 
-// Get just the badge count (lightweight)
-router.get('/alerts/count', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const count = await adminAlertsService.getAlertCount();
-    res.json({ success: true, data: { count } });
-  } catch (error) {
-    next(error);
-  }
-});
+// ==================== ANALYTICS ====================
 
-// ==================== ANALYTICS ENDPOINTS ====================
+router.get('/analytics/sales-chart', asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await adminDashboardService.getSalesChart(queryText(req.query.period)) });
+}));
 
-// Sales chart data
-router.get('/analytics/sales-chart', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const period = req.query.period as string;
-    const data = await adminDashboardService.getSalesChart(period);
-    res.json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
-});
+router.get('/analytics/orders-by-status', asyncHandler(async (_req, res) => {
+  res.json({ success: true, data: await adminDashboardService.getOrdersByStatus() });
+}));
 
-// Orders by status
-router.get('/analytics/orders-by-status', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const data = await adminDashboardService.getOrdersByStatus();
-    res.json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
-});
+router.get('/analytics/top-categories', asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await adminDashboardService.getTopCategories(queryInt(req.query.limit, 10, 20)) });
+}));
 
-// Top selling categories
-router.get('/analytics/top-categories', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const limit = parseInt(req.query.limit as string) || 10;
-    const data = await adminDashboardService.getTopCategories(limit);
-    res.json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
-});
+router.get('/analytics/by-region', asyncHandler(async (_req, res) => {
+  res.json({ success: true, data: await adminDashboardService.getSalesByRegion() });
+}));
 
-// Sales by Ghana region
-router.get('/analytics/by-region', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const data = await adminDashboardService.getSalesByRegion();
-    res.json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
-});
+router.get('/stats/products', asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await adminDashboardService.getTopProducts(queryInt(req.query.limit, 10, 50)) });
+}));
 
-// Top products
-router.get('/stats/products', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const limit = parseInt(req.query.limit as string) || 10;
-    const data = await adminDashboardService.getTopProducts(limit);
-    res.json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
-});
-
-// ==================== SALES STATISTICS ====================
-
-router.get('/stats/sales', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const period = req.query.period as string;
-    const data = await adminDashboardService.getSalesStats(period);
-    res.json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
-});
+router.get('/stats/sales', asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await adminDashboardService.getSalesStats(queryText(req.query.period)) });
+}));
 
 // ==================== USER MANAGEMENT ====================
 
-import { adminUserService } from '../services/admin-user.service.js';
+router.get('/users', asyncHandler(async (req, res) => {
+  const { page, limit } = queryPage(req);
+  const data = await adminUserService.getUsers(
+    page,
+    limit,
+    queryText(req.query.search),
+    queryOneOf(req.query.status, Object.values(AccountStatus)),
+    queryOneOf(req.query.role, Object.values(Role)),
+  );
+  res.json({ success: true, data });
+}));
 
-router.get('/users', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const page = parseInt(req.query.page as string) || 1;
-    const limit = parseInt(req.query.limit as string) || 20;
-    const search = req.query.search as string;
-    const status = req.query.status as string;
-    const role = req.query.role as string;
+router.get('/users/:userId', asyncHandler(async (req, res) => {
+  res.json({ success: true, data: { user: await adminUserService.getUserDetail(req.params.userId) } });
+}));
 
-    const data = await adminUserService.getUsers(page, limit, search, status, role);
-    res.json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
-});
+router.put('/users/:userId/status', validate(userStatusSchema), asyncHandler(async (req, res) => {
+  const { status } = req.body as z.infer<typeof userStatusSchema>;
+  const user = await adminUserService.updateUserStatus(req.params.userId, status, req);
+  res.json({ success: true, message: `User ${status.toLowerCase()} successfully`, data: user });
+}));
 
-// Get user detail
-router.get('/users/:userId', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { userId } = req.params;
-    const user = await adminUserService.getUserDetail(userId);
-    res.json({ success: true, data: { user } });
-  } catch (error: any) {
-    if (error.message === 'User not found') {
-      res.status(404).json({ success: false, message: error.message });
-      return;
-    }
-    next(error);
-  }
-});
-
-// Update user status
-router.put('/users/:userId/status', logAdminAction('UPDATE_USER_STATUS', 'user', 'userId'), async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { userId } = req.params;
-    const { status } = req.body;
-    
-    const user = await adminUserService.updateUserStatus(userId, status, req);
-    res.json({
-      success: true,
-      message: `User ${status.toLowerCase()} successfully`,
-      data: user,
-    });
-  } catch (error: any) {
-    if (error.message === 'Invalid status') {
-      res.status(400).json({ success: false, message: error.message });
-      return;
-    }
-    next(error);
-  }
-});
-
-// Delete user (soft - deactivate)
-router.delete('/users/:userId', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { userId } = req.params;
-    await adminUserService.deactivateUser(userId, req);
-    res.json({ success: true, message: 'User deactivated successfully' });
-  } catch (error: any) {
-    if (error.message === 'Cannot delete your own account') {
-      res.status(400).json({ success: false, message: error.message });
-      return;
-    }
-    next(error);
-  }
-});
+// Soft delete: the account is deactivated
+router.delete('/users/:userId', asyncHandler(async (req, res) => {
+  await adminUserService.deactivateUser(req.params.userId, req);
+  res.json({ success: true, message: 'User deactivated successfully' });
+}));
 
 // ==================== SELLER MANAGEMENT ====================
 
-import { adminSellerService } from '../services/admin-seller.service.js';
+router.get('/sellers', asyncHandler(async (req, res) => {
+  const { page, limit } = queryPage(req);
+  const data = await adminSellerService.getSellers(page, limit, queryText(req.query.search), queryText(req.query.status));
+  res.json({ success: true, data });
+}));
 
-router.get('/sellers', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const page = parseInt(req.query.page as string) || 1;
-    const limit = parseInt(req.query.limit as string) || 20;
-    const search = req.query.search as string;
-    const status = req.query.status as string;
+router.get('/sellers/:id', asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await adminSellerService.getSellerDetail(req.params.id) });
+}));
 
-    const data = await adminSellerService.getSellers(page, limit, search, status);
-    res.json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
-});
+router.put('/sellers/:id/suspend', validate(suspendSchema), asyncHandler(async (req, res) => {
+  const profile = await adminSellerService.suspendSeller(req.params.id, req.body.reason, req);
+  res.json({ success: true, message: `Seller ${profile.businessName} has been suspended.` });
+}));
 
-// Get seller detail
-router.get('/sellers/:id', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { id } = req.params;
-    const data = await adminSellerService.getSellerDetail(id);
-    res.json({ success: true, data });
-  } catch (error: any) {
-    if (error.message === 'Seller not found') {
-      res.status(404).json({ success: false, message: error.message });
-      return;
-    }
-    next(error);
-  }
-});
+router.put('/sellers/:id/activate', asyncHandler(async (req, res) => {
+  const profile = await adminSellerService.activateSeller(req.params.id, req);
+  res.json({ success: true, message: `Seller ${profile.businessName} has been activated.` });
+}));
 
-// Suspend a seller
-router.put('/sellers/:id/suspend', logAdminAction('SUSPEND_SELLER', 'seller', 'id'), async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { id } = req.params;
-    const { reason } = req.body;
-    
-    const profile = await adminSellerService.suspendSeller(id, reason, req);
-    res.json({ success: true, message: `Seller ${profile.businessName} has been suspended.` });
-  } catch (error: any) {
-    if (error.message === 'Seller not found') {
-      res.status(404).json({ success: false, message: error.message });
-      return;
-    }
-    next(error);
-  }
-});
+router.put('/sellers/:id/commission-rate', validate(commissionSchema), asyncHandler(async (req, res) => {
+  const { commissionRate } = req.body as z.infer<typeof commissionSchema>;
+  const profile = await adminSellerService.updateCommissionRate(req.params.id, commissionRate, req);
+  res.json({ success: true, message: `Commission rate updated to ${commissionRate}%`, data: profile });
+}));
 
-// Activate a seller
-router.put('/sellers/:id/activate', logAdminAction('ACTIVATE_SELLER', 'seller', 'id'), async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { id } = req.params;
-    
-    const profile = await adminSellerService.activateSeller(id, req);
-    res.json({ success: true, message: `Seller ${profile.businessName} has been activated.` });
-  } catch (error: any) {
-    if (error.message === 'Seller not found') {
-      res.status(404).json({ success: false, message: error.message });
-      return;
-    }
-    next(error);
-  }
-});
+// ==================== SELLER APPLICATIONS ====================
 
-// Update seller commission rate
-router.put('/sellers/:id/commission-rate', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { id } = req.params;
-    const { commissionRate } = req.body;
-    
-    const profile = await adminSellerService.updateCommissionRate(id, commissionRate, req);
-    res.json({
-      success: true,
-      message: `Commission rate updated to ${commissionRate}%`,
-      data: profile,
-    });
-  } catch (error: any) {
-    if (error.message === 'Commission rate must be between 0 and 50') {
-      res.status(400).json({ success: false, message: error.message });
-      return;
-    }
-    next(error);
-  }
-});
+router.get('/seller-applications', asyncHandler(async (req, res) => {
+  const { page, limit } = queryPage(req);
+  const data = await adminSellerService.getApplications(
+    page,
+    limit,
+    queryOneOf(req.query.status, Object.values(SellerApplicationStatus)),
+    queryText(req.query.search),
+  );
+  res.json({ success: true, data });
+}));
 
-// ==================== SELLER APPLICATION MANAGEMENT ====================
+router.get('/seller-applications/:id', asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await adminSellerService.getApplicationDetail(req.params.id, req) });
+}));
 
-// List seller applications with filters
-router.get('/seller-applications', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const page = parseInt(req.query.page as string) || 1;
-    const limit = parseInt(req.query.limit as string) || 20;
-    const status = req.query.status as string;
-    const search = req.query.search as string;
+router.post('/seller-applications/:id/approve', asyncHandler(async (req, res) => {
+  const data = await adminSellerService.approveApplication(req.params.id, req);
+  res.json({ success: true, message: 'Seller application approved. User is now a seller.', data });
+}));
 
-    const data = await adminSellerService.getApplications(page, limit, status, search);
-    res.json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
-});
+router.post('/seller-applications/:id/reject', validate(adminRejectApplicationSchema), asyncHandler(async (req, res) => {
+  const data = await adminSellerService.rejectApplication(req.params.id, req.body.reason, req);
+  res.json({ success: true, message: 'Application rejected.', data });
+}));
 
-// Get single application detail
-router.get('/seller-applications/:id', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { id } = req.params;
-    const data = await adminSellerService.getApplicationDetail(id, req);
-    res.json({ success: true, data });
-  } catch (error: any) {
-    if (error.message === 'Application not found') {
-      res.status(404).json({ success: false, message: error.message });
-      return;
-    }
-    next(error);
-  }
-});
+router.post('/seller-applications/:id/request-info', validate(adminRequestInfoSchema), asyncHandler(async (req, res) => {
+  const data = await adminSellerService.requestInfo(req.params.id, req.body.notes, req);
+  res.json({ success: true, message: 'Info requested from applicant.', data });
+}));
 
-// Approve seller application (atomic transaction)
-router.post('/seller-applications/:id/approve', logAdminAction('APPROVE_SELLER_APPLICATION', 'seller_application', 'id'), async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { id } = req.params;
-    const result = await adminSellerService.approveApplication(id, req);
-    
-    res.json({
-      success: true,
-      message: `Seller application approved. User is now a seller.`,
-      data: result,
-    });
-  } catch (error: any) {
-    if (error.message === 'Application not found') {
-      res.status(404).json({ success: false, message: error.message });
-      return;
-    } else if (error.message === 'Application is already approved' || error.message === 'Cannot approve a rejected application') {
-      res.status(400).json({ success: false, message: error.message });
-      return;
-    }
-    next(error);
-  }
-});
-
-// Reject seller application
-router.post('/seller-applications/:id/reject', validate(adminRejectApplicationSchema), async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { id } = req.params;
-    const { reason } = req.body;
-    
-    const data = await adminSellerService.rejectApplication(id, reason, req);
-    res.json({ success: true, message: 'Application rejected.', data });
-  } catch (error: any) {
-    if (error.message === 'Application not found') {
-      res.status(404).json({ success: false, message: error.message });
-      return;
-    } else if (error.message.startsWith('Cannot reject')) {
-      res.status(400).json({ success: false, message: error.message });
-      return;
-    }
-    next(error);
-  }
-});
-
-// Request more info from applicant
-router.post('/seller-applications/:id/request-info', validate(adminRequestInfoSchema), async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { id } = req.params;
-    const { notes } = req.body;
-    
-    const data = await adminSellerService.requestInfo(id, notes, req);
-    res.json({ success: true, message: 'Info requested from applicant.', data });
-  } catch (error: any) {
-    if (error.message === 'Application not found') {
-      res.status(404).json({ success: false, message: error.message });
-      return;
-    } else if (error.message.startsWith('Can only request info')) {
-      res.status(400).json({ success: false, message: error.message });
-      return;
-    }
-    next(error);
-  }
-});
-
-// Update application notes
-router.put('/seller-applications/:id/notes', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { id } = req.params;
-    const { notes } = req.body;
-    
-    const data = await adminSellerService.updateApplicationNotes(id, notes, req);
-    res.json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
-});
+router.put('/seller-applications/:id/notes', validate(notesSchema), asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await adminSellerService.updateApplicationNotes(req.params.id, req.body.notes, req) });
+}));
 
 // ==================== ORDER MANAGEMENT ====================
 
-import { adminOrderService } from '../services/admin-order.service.js';
+router.get('/orders', asyncHandler(async (req, res) => {
+  const { page, limit } = queryPage(req);
+  const data = await adminOrderService.getOrders(
+    page,
+    limit,
+    queryOneOf(req.query.status, Object.values(OrderStatus)),
+    queryText(req.query.search),
+  );
+  res.json({ success: true, data });
+}));
 
-router.get('/orders', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const page = parseInt(req.query.page as string) || 1;
-    const limit = parseInt(req.query.limit as string) || 20;
-    const status = req.query.status as string;
-    const search = req.query.search as string;
+router.put('/orders/:orderId/status', validate(orderStatusSchema), asyncHandler(async (req, res) => {
+  const { status, notes } = req.body as z.infer<typeof orderStatusSchema>;
+  const order = await adminOrderService.updateOrderStatus(req.params.orderId, status, notes, req);
+  res.json({ success: true, message: `Order status updated to ${status}`, data: order });
+}));
 
-    const data = await adminOrderService.getOrders(page, limit, status, search);
-    res.json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
-});
+// ==================== INVENTORY ====================
 
-// Update order status
-router.put('/orders/:orderId/status', logAdminAction('UPDATE_ORDER_STATUS', 'order', 'orderId'), async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { orderId } = req.params;
-    const { status, trackingNumber, notes } = req.body;
+router.get('/inventory/low-stock', asyncHandler(async (_req, res) => {
+  res.json({ success: true, data: await adminInventoryService.getLowStockProducts() });
+}));
 
-    const order = await adminOrderService.updateOrderStatus(orderId, status, trackingNumber, notes, req);
-    res.json({ success: true, message: `Order status updated to ${status}`, data: order });
-  } catch (error: any) {
-    if (error.message === 'Invalid order status') {
-      res.status(400).json({ success: false, message: error.message });
-      return;
-    }
-    next(error);
-  }
-});
-
-// ==================== INVENTORY MANAGEMENT ====================
-
-import { adminInventoryService } from '../services/admin-inventory.service.js';
-
-router.get('/inventory/low-stock', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const products = await adminInventoryService.getLowStockProducts();
-    res.json({ success: true, data: products });
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.put('/inventory/:productId', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { productId } = req.params;
-    const { stockQuantity, reason } = req.body;
-
-    const data = await adminInventoryService.updateStock(productId, stockQuantity, reason, req);
-    res.json({ success: true, message: 'Inventory updated successfully', data });
-  } catch (error: any) {
-    if (error.message === 'Product not found') {
-      res.status(404).json({ success: false, message: error.message });
-      return;
-    }
-    next(error);
-  }
-});
+router.put('/inventory/:productId', validate(stockSchema), asyncHandler(async (req, res) => {
+  const { stockQuantity, reason } = req.body as z.infer<typeof stockSchema>;
+  const data = await adminInventoryService.updateStock(req.params.productId, stockQuantity, reason, req);
+  res.json({ success: true, message: 'Inventory updated successfully', data });
+}));
 
 // ==================== PRODUCTS (moderation) ====================
 
-router.get('/products', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const statuses = ['all', 'active', 'hidden', 'out-of-stock', 'low-stock'] as const;
-    const status = statuses.find((s) => s === req.query.status) ?? 'all';
-    const data = await adminInventoryService.listProducts({
-      page: parseInt(req.query.page as string) || 1,
-      limit: parseInt(req.query.limit as string) || 20,
-      search: typeof req.query.search === 'string' && req.query.search.trim() ? req.query.search.trim() : undefined,
-      status,
-    });
-    res.json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
-});
+router.get('/products', asyncHandler(async (req, res) => {
+  const { page, limit } = queryPage(req);
+  const data = await adminInventoryService.listProducts({
+    page,
+    limit,
+    search: queryText(req.query.search),
+    status: queryOneOf(req.query.status, ['all', 'active', 'hidden', 'out-of-stock', 'low-stock'] as const) ?? 'all',
+  });
+  res.json({ success: true, data });
+}));
 
-router.put('/products/:productId/status', logAdminAction('UPDATE_PRODUCT_VISIBILITY', 'product', 'productId'), async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    if (typeof req.body?.isActive !== 'boolean') {
-      res.status(400).json({ success: false, message: 'isActive (true or false) is required' });
-      return;
-    }
-    const product = await adminInventoryService.setProductActive(req.params.productId, req.body.isActive);
-    if (!product) {
-      res.status(404).json({ success: false, message: 'Product not found' });
-      return;
-    }
-    res.json({
-      success: true,
-      message: product.isActive ? 'Product is visible in the store again' : 'Product hidden from the store',
-      data: product,
-    });
-  } catch (error) {
-    next(error);
-  }
-});
+router.put('/products/:productId/status', validate(productStatusSchema), asyncHandler(async (req, res) => {
+  const product = await adminInventoryService.setProductActive(req.params.productId, req.body.isActive);
+  if (!product) throw new ApiError(404, 'Product not found');
+
+  logAction(req, 'UPDATE_PRODUCT_VISIBILITY', 'product', product.id, { name: product.name, isActive: product.isActive });
+  res.json({
+    success: true,
+    message: product.isActive ? 'Product is visible in the store again' : 'Product hidden from the store',
+    data: product,
+  });
+}));
 
 // ==================== SIDEBAR BADGES ====================
 
 // Three cheap counts for the admin navigation, fetched on every admin page.
-router.get('/badges', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const [pendingApplications, openDisputes, pendingPayouts] = await Promise.all([
-      prisma.sellerApplication.count({ where: { status: { in: ['PENDING', 'REVIEWING'] } } }),
-      prisma.dispute.count({ where: { status: { in: ['OPEN', 'UNDER_REVIEW'] } } }),
-      prisma.payout.count({ where: { status: 'PENDING' } }),
-    ]);
-    res.json({ success: true, data: { pendingApplications, openDisputes, pendingPayouts } });
-  } catch (error) {
-    next(error);
-  }
-});
+router.get('/badges', asyncHandler(async (_req, res) => {
+  const [pendingApplications, openDisputes, pendingPayouts] = await Promise.all([
+    prisma.sellerApplication.count({ where: { status: { in: ['PENDING', 'REVIEWING'] } } }),
+    prisma.dispute.count({ where: { status: { in: ['OPEN', 'UNDER_REVIEW'] } } }),
+    prisma.payout.count({ where: { status: 'PENDING' } }),
+  ]);
+  res.json({ success: true, data: { pendingApplications, openDisputes, pendingPayouts } });
+}));
 
 // ==================== ACTIVITY LOGS ====================
 
-router.get('/activity-logs', async (req: Request, res: Response) => {
-  try {
-    const result = await getActivityLogs({
-      entityType: req.query.entity as string,
-      entityId: req.query.entityId as string,
-      adminId: req.query.adminId as string,
-      action: req.query.action as string,
-      page: parseInt(req.query.page as string) || 1,
-      limit: Math.min(parseInt(req.query.limit as string) || 20, 100),
-    });
-
-    res.json({ success: true, data: result });
-  } catch (error: any) {
-    console.error('Get activity logs error:', error);
-    res.status(500).json({ success: false, message: 'Failed to get activity logs' });
-  }
-});
+router.get('/activity-logs', asyncHandler(async (req, res) => {
+  const data = await getActivityLogs({
+    entityType: queryText(req.query.entity),
+    entityId: queryText(req.query.entityId),
+    adminId: queryText(req.query.adminId),
+    action: queryText(req.query.action),
+    ...queryPage(req),
+  });
+  res.json({ success: true, data });
+}));
 
 export default router;

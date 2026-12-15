@@ -1,5 +1,5 @@
 import { request, type ApiResponse } from './client';
-import type { AdminLoginStep, AdminUser, TwoFactorSetup, TwoFactorStatus } from '../../types/admin';
+import type { AdminLoginStep, AdminSessionInfo, AdminUser, TwoFactorSetup, TwoFactorStatus } from '../../types/admin';
 
 // The admin auth endpoints return the admin at the top level, not under `data`.
 export type AdminAuthResponse<T = never> = ApiResponse<T> & { admin?: AdminUser };
@@ -51,5 +51,18 @@ export const adminAuthApi = {
 
   async changePassword(data: { currentPassword: string; newPassword: string }) {
     return request<never>('POST', '/admin/auth/change-password', data);
+  },
+
+  /** Where this admin account is signed in. */
+  async getSessions() {
+    return request<AdminSessionInfo[]>('GET', '/admin/auth/sessions');
+  },
+
+  async endSession(id: string) {
+    return request<null>('DELETE', `/admin/auth/sessions/${id}`);
+  },
+
+  async endOtherSessions() {
+    return request<{ ended: number }>('DELETE', '/admin/auth/sessions');
   },
 };

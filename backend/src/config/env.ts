@@ -11,6 +11,9 @@ const envSchema = z.object({
   // Server
   PORT: z.string().default('3001'),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  // How many reverse proxies (load balancer, Nginx, Cloudflare...) sit in front of
+  // this server. 0 = none. Needed to see visitors' real IPs; too high lets them fake it.
+  TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
   FRONTEND_URL: z.string().default('http://localhost:3000'),
 
@@ -40,6 +43,8 @@ const envSchema = z.object({
   EMAIL_FROM: z.string().optional(), // defaults to "<APP_NAME> <noreply@ghanamarket.com>"
 
   // Admin
+  // Signs admin sessions. Must match ADMIN_JWT_SECRET in the frontend.
+  ADMIN_JWT_SECRET: z.string().min(1).optional(),
   ADMIN_EMAIL: z.string().email().default('admin@ghanamarket.com'),
   // Encrypts admin two-factor secrets at rest. Required in production; any long random string.
   ADMIN_2FA_ENCRYPTION_KEY: z.string().min(32, 'ADMIN_2FA_ENCRYPTION_KEY must be at least 32 characters').optional(),
@@ -61,6 +66,22 @@ const envSchema = z.object({
 
   // Redis
   REDIS_URL: z.string().default('redis://localhost:6379'),
+}).superRefine((env, ctx) => {
+  // The test suite supplies its own. Everywhere else there is no fallback:
+  // a known default would let anyone who has read this code sign in as admin.
+  if (env.NODE_ENV !== 'test' && !env.ADMIN_JWT_SECRET) {
+    ctx.addIssue({ code: 'custom', path: ['ADMIN_JWT_SECRET'], message: 'ADMIN_JWT_SECRET is required' });
+  }
+  if (env.NODE_ENV !== 'production') return;
+  if ((env.ADMIN_JWT_SECRET ?? '').length < 32) {
+    ctx.addIssue({ code: 'custom', path: ['ADMIN_JWT_SECRET'], message: 'ADMIN_JWT_SECRET must be at least 32 characters in production' });
+  }
+  if (env.ADMIN_JWT_SECRET && env.ADMIN_JWT_SECRET === env.JWT_SECRET) {
+    ctx.addIssue({ code: 'custom', path: ['ADMIN_JWT_SECRET'], message: 'ADMIN_JWT_SECRET must differ from JWT_SECRET' });
+  }
+  if (!env.ADMIN_2FA_ENCRYPTION_KEY) {
+    ctx.addIssue({ code: 'custom', path: ['ADMIN_2FA_ENCRYPTION_KEY'], message: 'ADMIN_2FA_ENCRYPTION_KEY is required in production' });
+  }
 });
 
 const _env = envSchema.safeParse(process.env);
@@ -77,6 +98,7 @@ export const config = {
   supportEmail: env.SUPPORT_EMAIL,
   port: parseInt(env.PORT, 10),
   nodeEnv: env.NODE_ENV,
+  trustProxy: env.TRUST_PROXY,
   databaseUrl: env.DATABASE_URL,
   jwtSecret: env.JWT_SECRET,
   jwtExpiresIn: env.JWT_EXPIRES_IN,
@@ -94,6 +116,7 @@ export const config = {
   passwordResetExpiresIn: 60 * 60 * 1000,
   
   adminEmail: env.ADMIN_EMAIL,
+  adminJwtSecret: env.ADMIN_JWT_SECRET,
   admin2faEncryptionKey: env.ADMIN_2FA_ENCRYPTION_KEY,
   uploadsBaseUrl: env.UPLOADS_BASE_URL,
   googleClientId: env.GOOGLE_CLIENT_ID,

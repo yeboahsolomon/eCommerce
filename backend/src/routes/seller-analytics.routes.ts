@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
-import { authenticate, requireSellerOrAdmin } from '../middleware/auth.middleware.js';
+import { authenticate, requireSeller } from '../middleware/auth.middleware.js';
 import { validateQuery } from '../middleware/validate.middleware.js';
 import { SellerAnalyticsService } from '../services/seller-analytics.service.js';
 
@@ -77,7 +77,7 @@ function parseDateRange(query: { start_date?: string; end_date?: string }): {
 router.get(
   '/sales',
   authenticate,
-  requireSellerOrAdmin,
+  requireSeller,
   validateQuery(analyticsQuerySchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -117,7 +117,7 @@ router.get(
 router.get(
   '/orders',
   authenticate,
-  requireSellerOrAdmin,
+  requireSeller,
   validateQuery(analyticsQuerySchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -154,7 +154,7 @@ router.get(
 router.get(
   '/revenue',
   authenticate,
-  requireSellerOrAdmin,
+  requireSeller,
   validateQuery(analyticsQuerySchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -196,7 +196,7 @@ router.get(
 router.get(
   '/best-sellers',
   authenticate,
-  requireSellerOrAdmin,
+  requireSeller,
   validateQuery(bestSellersQuerySchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {

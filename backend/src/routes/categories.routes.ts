@@ -1,10 +1,11 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import prisma from '../config/database.js';
 import { validate } from '../middleware/validate.middleware.js';
-import { authenticate, requireAdmin } from '../middleware/auth.middleware.js';
+import { requireSuperAdmin } from '../middleware/admin-auth.middleware.js';
+import { logAction } from '../middleware/adminLogger.js';
 import { listingFilters } from '../services/product.service.js';
 import { ApiError } from '../middleware/error.middleware.js';
-import { createCategorySchema, CreateCategoryInput } from '../utils/validators.js';
+import { createCategorySchema, updateCategorySchema, CreateCategoryInput } from '../utils/validators.js';
 import { generateSlug } from '../utils/helpers.js';
 import { redisService } from '../services/redis.service.js';
 import { Prisma } from '@prisma/client';
@@ -316,8 +317,7 @@ router.get(
  */
 router.post(
   '/',
-  authenticate,
-  requireAdmin,
+  requireSuperAdmin,
   validate(createCategorySchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -365,6 +365,8 @@ router.post(
         },
       });
       
+      await redisService.clearPattern('categories:*');
+      logAction(req, 'CREATE_CATEGORY', 'category', category.id, { name });
       res.status(201).json({
         success: true,
         message: 'Category created successfully!',
@@ -382,9 +384,8 @@ router.post(
  */
 router.put(
   '/:id',
-  authenticate,
-  requireAdmin,
-  validate(createCategorySchema.partial()),
+  requireSuperAdmin,
+  validate(updateCategorySchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { id } = req.params;
@@ -410,6 +411,8 @@ router.put(
         },
       });
       
+      await redisService.clearPattern('categories:*');
+      logAction(req, 'UPDATE_CATEGORY', 'category', id, { name: category.name });
       res.json({
         success: true,
         message: 'Category updated successfully!',
@@ -427,8 +430,7 @@ router.put(
  */
 router.delete(
   '/:id',
-  authenticate,
-  requireAdmin,
+  requireSuperAdmin,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { id } = req.params;
@@ -456,6 +458,8 @@ router.delete(
       
       await prisma.category.delete({ where: { id } });
       
+      await redisService.clearPattern('categories:*');
+      logAction(req, 'DELETE_CATEGORY', 'category', id, { name: category.name });
       res.json({
         success: true,
         message: 'Category deleted successfully!',

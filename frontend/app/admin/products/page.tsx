@@ -176,7 +176,7 @@ export default function AdminProductsPage() {
                             product.isActive ? "bg-green-500/20 text-green-400" : "bg-slate-600/40 text-slate-300"
                           }`}
                         >
-                          {product.isActive ? "In store" : "Hidden"}
+                          {product.isActive ? "In store" : product.hiddenByAdmin ? "Hidden by admin" : "Hidden by seller"}
                         </span>
                       </td>
                       <td className="py-3 px-4">
@@ -231,7 +231,7 @@ export default function AdminProductsPage() {
       <ConfirmationModal
         isOpen={!!productToHide}
         title="Hide product"
-        message={`Hide "${productToHide?.name}" from the store? Shoppers won't see it until you show it again. Past orders aren't affected.`}
+        message={`Hide "${productToHide?.name}" from the store? Shoppers won't see it until you show it again. The seller can't undo this. Past orders aren't affected.`}
         confirmLabel="Hide product"
         onConfirm={() => productToHide && setVisibility(productToHide, false)}
         onCancel={() => setProductToHide(null)}

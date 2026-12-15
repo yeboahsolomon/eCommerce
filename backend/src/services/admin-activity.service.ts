@@ -1,5 +1,6 @@
 import prisma from '../config/database.js';
 import { Request } from 'express';
+import { logAction } from '../middleware/adminLogger.js';
 
 // ============================================================
 // Admin Activity Logging Service
@@ -43,36 +44,8 @@ interface LogActivityParams {
  * Log an admin action to the activity log.
  * Non-blocking — errors are caught and logged to console.
  */
-export async function logAdminActivity({
-  req,
-  action,
-  entityType,
-  entityId,
-  details,
-}: LogActivityParams): Promise<void> {
-  try {
-    const adminId = (req as any).admin?.adminId || (req as any).user?.id || 'unknown';
-    const adminEmail = (req as any).admin?.email || (req as any).user?.email || 'unknown';
-    const ipAddress =
-      (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
-      req.socket?.remoteAddress ||
-      null;
-
-    await prisma.adminLog.create({
-      data: {
-        adminId,
-        adminEmail,
-        action,
-        targetCollection: entityType,
-        targetId: entityId,
-        metadata: details || undefined,
-        ip: ipAddress,
-      },
-    });
-  } catch (error) {
-    console.error('Failed to log admin activity:', error);
-    // Non-blocking — don't throw
-  }
+export function logAdminActivity({ req, action, entityType, entityId, details }: LogActivityParams): void {
+  logAction(req, action, entityType, entityId, details);
 }
 
 /**

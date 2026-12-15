@@ -28,7 +28,8 @@ function encryptionKey(): Buffer {
       throw new Error('ADMIN_2FA_ENCRYPTION_KEY environment variable is not defined');
     }
     // Development and tests only. Never relied on in production (see above).
-    raw = process.env.ADMIN_JWT_SECRET || 'fallback_dev_admin_2fa_key_do_not_use_in_production';
+    raw = config.adminJwtSecret || (config.nodeEnv === 'test' ? 'test_admin_2fa_key' : undefined);
+    if (!raw) throw new Error('ADMIN_2FA_ENCRYPTION_KEY environment variable is not defined');
   }
   cachedKey = crypto.createHash('sha256').update(raw).digest();
   return cachedKey;

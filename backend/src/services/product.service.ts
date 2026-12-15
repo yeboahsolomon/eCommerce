@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../config/database.js";
 import { ApiError } from "../middleware/error.middleware.js";
 import { redisService } from "./redis.service.js";
+import { FLASH_SALES_CACHE_PREFIX, HOMEPAGE_CACHE_KEY } from "./recommendation.service.js";
 import { generateSlug } from "../utils/helpers.js";
 import { CreateProductInput, UpdateProductInput } from "../utils/validators.js";
 
@@ -38,6 +39,23 @@ export function listingFilters(q: {
   }
 
   return and;
+}
+
+/** Forget every cached store page that may show this product. */
+export async function clearProductCaches(product: { id: string; slug: string; sku?: string | null }) {
+  const dealKey = `deal-of-the-day:${new Date().toISOString().split("T")[0]}`;
+  const deal = await redisService.get<{ product?: { id: string } }>(dealKey);
+
+  await Promise.all([
+    redisService.del(`products:detail:${product.id}`),
+    redisService.del(`products:detail:${product.slug}`),
+    product.sku ? redisService.del(`products:detail:${product.sku}`) : undefined,
+    redisService.clearPattern("products:list:*"),
+    redisService.clearPattern("products:facets:*"),
+    redisService.del(HOMEPAGE_CACHE_KEY),
+    redisService.clearPattern(`${FLASH_SALES_CACHE_PREFIX}:*`),
+    deal?.product?.id === product.id ? redisService.del(dealKey) : undefined,
+  ]);
 }
 
 export class ProductService {
@@ -274,8 +292,7 @@ export class ProductService {
     if (!product.isActive) {
       const isOwner =
         user?.role === "SELLER" && user?.sellerProfile?.id === product.sellerId;
-      const isAdmin = user?.role === "SUPERADMIN";
-      if (!isOwner && !isAdmin) throw new ApiError(404, "Product not found.");
+      if (!isOwner) throw new ApiError(404, "Product not found.");
     }
 
     prisma.product
@@ -339,16 +356,14 @@ export class ProductService {
     const { images, variants, ...productData } = data;
 
     let sellerId = productData.sellerId;
-    if (user?.role === "SELLER") {
-      // Featuring products is the platform's decision, not the seller's
-      delete (productData as any).isFeatured;
-      if (!user.sellerProfile)
-        throw new ApiError(
-          400,
-          "Seller profile not found. Please complete your seller profile.",
-        );
-      sellerId = user.sellerProfile.id;
-    }
+    // Featuring products is the platform's decision, not the seller's
+    delete (productData as any).isFeatured;
+    if (!user.sellerProfile)
+      throw new ApiError(
+        400,
+        "Seller profile not found. Please complete your seller profile.",
+      );
+    sellerId = user.sellerProfile.id;
 
     let slug = generateSlug(productData.name);
     let suffix = 0;
@@ -403,10 +418,8 @@ export class ProductService {
     const existingProduct = await prisma.product.findUnique({ where: { id } });
     if (!existingProduct) throw new ApiError(404, "Product not found");
 
-    if (user.role !== "SUPERADMIN") {
-      if (existingProduct.sellerId !== user.sellerProfile?.id)
-        throw new ApiError(403, "Not authorized to update this product");
-    }
+    if (existingProduct.sellerId !== user.sellerProfile?.id)
+      throw new ApiError(403, "Not authorized to update this product");
 
     await prisma.$transaction(async (tx) => {
       await tx.productImage.deleteMany({ where: { productId: id } });
@@ -422,9 +435,7 @@ export class ProductService {
       }
     });
 
-    await redisService.del(`products:detail:${id}`);
-    await redisService.del(`products:detail:${existingProduct.slug}`);
-    await redisService.clearPattern("products:list:*");
+    await clearProductCaches(existingProduct);
 
     const updatedProduct = await prisma.product.findUnique({
       where: { id },
@@ -443,15 +454,18 @@ export class ProductService {
     const existingProduct = await prisma.product.findUnique({ where: { id } });
     if (!existingProduct) throw new ApiError(404, "Product not found.");
 
-    if (user?.role === "SELLER") {
-      if (!user.sellerProfile)
-        throw new ApiError(403, "Seller profile not found.");
-      if (existingProduct.sellerId !== user.sellerProfile.id)
-        throw new ApiError(403, "You can only update your own products.");
-      // A seller can't move a product to another store or feature it
-      delete (updateData as any).sellerId;
-      delete (updateData as any).isFeatured;
-    }
+    if (!user.sellerProfile)
+      throw new ApiError(403, "Seller profile not found.");
+    if (existingProduct.sellerId !== user.sellerProfile.id)
+      throw new ApiError(403, "You can only update your own products.");
+    if (updateData.isActive && existingProduct.hiddenByAdmin)
+      throw new ApiError(
+        403,
+        "This product was hidden by an admin. Please contact support to have it shown again.",
+      );
+    // A seller can't move a product to another store or feature it
+    delete (updateData as any).sellerId;
+    delete (updateData as any).isFeatured;
 
     if (updateData.name && updateData.name !== existingProduct.name) {
       (updateData as any).slug = generateSlug(updateData.name);
@@ -512,7 +526,8 @@ export class ProductService {
     }
 
     const product = await prisma.product.update({
-      where: { id },
+      // Checked again here, in case an admin hid the product in the meantime.
+      where: updateData.isActive ? { id, hiddenByAdmin: false } : { id },
       data: updateData,
       include: {
         category: true,
@@ -521,9 +536,8 @@ export class ProductService {
       },
     });
 
-    await redisService.del(`products:detail:${id}`);
-    await redisService.del(`products:detail:${product.slug}`);
-    await redisService.clearPattern("products:list:*");
+    // The old details: a renamed product is still cached under its old link.
+    await clearProductCaches(existingProduct);
 
     return {
       product: { ...product, priceInCedis: product.priceInPesewas / 100 },
@@ -704,12 +718,10 @@ export class ProductService {
     const product = await prisma.product.findUnique({ where: { id } });
     if (!product) throw new ApiError(404, "Product not found.");
 
-    if (user?.role === "SELLER") {
-      if (!user.sellerProfile)
-        throw new ApiError(403, "Seller profile not found.");
-      if (product.sellerId !== user.sellerProfile.id)
-        throw new ApiError(403, "You can only delete your own products.");
-    }
+    if (!user.sellerProfile)
+      throw new ApiError(403, "Seller profile not found.");
+    if (product.sellerId !== user.sellerProfile.id)
+      throw new ApiError(403, "You can only delete your own products.");
 
     const orderCount = await prisma.orderItem.count({
       where: { productId: id },
@@ -717,18 +729,14 @@ export class ProductService {
 
     if (orderCount > 0) {
       await prisma.product.update({ where: { id }, data: { isActive: false } });
-      await redisService.del(`products:detail:${id}`);
-      await redisService.del(`products:detail:${product.slug}`);
-      await redisService.clearPattern("products:list:*");
+      await clearProductCaches(product);
       return {
         success: true,
         message: "Product deactivated (preserved for order history).",
       };
     } else {
       await prisma.product.delete({ where: { id } });
-      await redisService.del(`products:detail:${id}`);
-      await redisService.del(`products:detail:${product.slug}`);
-      await redisService.clearPattern("products:list:*");
+      await clearProductCaches(product);
       return { success: true, message: "Product deleted successfully!" };
     }
   }

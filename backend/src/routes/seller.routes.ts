@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { authenticate, requireAdmin, requireSellerOrAdmin } from '../middleware/auth.middleware.js';
+import { authenticate, requireSeller } from '../middleware/auth.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
 import {
   createSellerProfileSchema,
@@ -238,7 +238,7 @@ router.get(
 router.put(
   '/store-settings',
   authenticate,
-  requireSellerOrAdmin,
+  requireSeller,
   validate(updateStoreSettingsSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -272,25 +272,6 @@ router.put(
 
 // ==================== EXISTING ENDPOINTS ====================
 
-
-/**
- * POST /api/seller/approve/:sellerId
- * Approve a seller profile (Admin only)
- */
-router.post(
-  '/approve/:sellerId',
-  authenticate,
-  requireAdmin,
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { sellerId } = req.params;
-      const profile = await sellerService.approveProfile(sellerId);
-      res.json({ success: true, message: 'Seller approved.', data: { profile } });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
 
 /**
  * GET /api/seller/me
@@ -498,31 +479,6 @@ router.get(
     }
   }
 );
-
-/**
- * POST /api/seller/payouts/request
- * Request a payout
- */
-router.post(
-  '/payouts/request',
-  authenticate,
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { amount, provider } = req.body;
-      
-      const payout = await sellerService.requestPayout(req.user!.id, parseFloat(amount), provider);
-      
-      res.json({
-        success: true,
-        message: 'Payout request submitted successfully.',
-        data: { payout },
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-
 
 /**
  * GET /api/seller/:slug

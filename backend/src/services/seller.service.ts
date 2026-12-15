@@ -1,8 +1,6 @@
 import prisma from '../config/database.js';
-import { config } from '../config/env.js';
 import { CreateSellerProfileInput, UpdateSellerProfileInput } from '../utils/validators.js';
 import { ApiError } from '../middleware/error.middleware.js';
-import { paystackService } from './paystack.service.js';
 import { releaseSellerEarnings } from './seller-order.service.js';
 
 export class SellerService {
@@ -55,16 +53,6 @@ export class SellerService {
       });
 
       return profile;
-    });
-  }
-
-  /**
-   * Approve a seller profile
-   */
-  async approveProfile(sellerId: string) {
-    return prisma.sellerProfile.update({
-      where: { id: sellerId },
-      data: { isVerified: true, verifiedAt: new Date() },
     });
   }
 
@@ -428,89 +416,5 @@ export class SellerService {
       },
       history
     };
-  }
-
-  /**
-   * Request Payout
-   */
-  async requestPayout(userId: string, amount: number, provider: string) {
-    const profile = await this.getProfileByUserId(userId);
-    if (!profile) throw new ApiError(404, 'Seller profile not found');
-
-    const amountInPesewas = Math.round(amount * 100);
-
-    // Initial check outside transaction
-    const walletCheck = await prisma.sellerWallet.findUnique({ where: { sellerId: profile.id } });
-    if (!walletCheck) throw new ApiError(404, 'Wallet not found');
-
-    if (walletCheck.currentBalance < amountInPesewas) {
-      throw new ApiError(400, 'Insufficient balance');
-    }
-
-    // Step 1: Create Paystack transfer recipient
-    const bankCode = paystackService.getMomoProviderCode(provider);
-    const recipient = await paystackService.createTransferRecipient({
-      name: profile.businessName,
-      accountNumber: profile.mobileMoneyNumber || '0000000000',
-      bankCode,
-      type: 'mobile_money',
-    });
-
-    // Step 2: Initiate the transfer
-    const transfer = await paystackService.initiateTransfer({
-      amountInPesewas,
-      recipientCode: recipient.recipientCode,
-      reason: `${config.appName} seller payout for ${profile.businessName}`,
-    });
-
-    // Step 3: Execute DB transaction to record the payout and debit
-    return await prisma.$transaction(async (tx) => {
-      const wallet = await tx.sellerWallet.findUnique({ where: { sellerId: profile.id } });
-      if (!wallet || wallet.currentBalance < amountInPesewas) {
-        throw new ApiError(400, 'Insufficient balance during transaction');
-      }
-
-      // Create Payout Request
-      const payout = await tx.payout.create({
-        data: {
-          sellerId: profile.id,
-          amount: amountInPesewas,
-          status: 'PROCESSING',
-          destinationType: 'MOMO',
-          destinationNetwork: provider,
-          destinationNumber: profile.mobileMoneyNumber || 'N/A',
-          destinationName: profile.businessName,
-          transactionReference: transfer.transferCode,
-          processedAt: new Date(),
-        }
-      });
-
-      // Deduct from Wallet
-      const balanceBefore = wallet.currentBalance;
-      const balanceAfter = wallet.currentBalance - amountInPesewas;
-
-      await tx.sellerWallet.update({
-        where: { id: wallet.id },
-        data: { 
-          currentBalance: balanceAfter,
-          totalWithdrawn: { increment: amountInPesewas }
-        }
-      });
-
-      // Create Transaction Record
-      await tx.transaction.create({
-        data: {
-          walletId: wallet.id,
-          type: 'PAYOUT',
-          amount: -amountInPesewas,
-          balanceBefore,
-          balanceAfter,
-          description: `Payout Request to ${provider}`,
-          referenceId: payout.id,
-        }
-      });
-
-      return payout;
-    });
   }
 }

@@ -18,7 +18,7 @@ import { jwtVerify } from 'jose';
 // ─────────────────────────────────────────────────────────────
 
 /** Routes under /admin that do NOT require authentication */
-const ADMIN_PUBLIC_PATHS = new Set(['/admin/login', '/admin/register']);
+const ADMIN_PUBLIC_PATHS = new Set(['/admin/login']);
 
 /** Cookie name that holds the admin access-token JWT (set by the backend) */
 const ADMIN_TOKEN_COOKIE = 'admin_token';
@@ -46,7 +46,7 @@ let _secret: Uint8Array | null = null;
 function getSecret(): Uint8Array {
   if (_secret) return _secret;
 
-  const raw = process.env.ADMIN_JWT_SECRET || process.env.JWT_SECRET;
+  const raw = process.env.ADMIN_JWT_SECRET;
   if (!raw) {
     throw new Error('[proxy] ADMIN_JWT_SECRET environment variable is not set.');
   }
@@ -63,7 +63,7 @@ function getSecret(): Uint8Array {
  */
 async function verifyToken(token: string): Promise<AdminJwtPayload | null> {
   try {
-    const { payload } = await jwtVerify(token, getSecret());
+    const { payload } = await jwtVerify(token, getSecret(), { algorithms: ['HS256'] });
     const admin = payload as unknown as AdminJwtPayload;
     // Sessions from before two-step verification existed don't count.
     return admin.mfa === true ? admin : null;
@@ -81,7 +81,7 @@ async function verifyToken(token: string): Promise<AdminJwtPayload | null> {
  * Next.js Edge Middleware for admin route protection.
  *
  * **Behaviour:**
- * - For `/admin/login` (and `/admin/register`):
+ * - For `/admin/login`:
  *   - If a valid `admin_token` cookie exists → redirect to `/admin` (the dashboard)
  *   - Otherwise → allow access (public page)
  *
@@ -110,7 +110,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // ── Skip public admin pages (login / register) ────────────
+  // ── Skip public admin pages (login) ────────────
   if (ADMIN_PUBLIC_PATHS.has(pathname)) {
     // If the user is already authenticated as admin and tries to visit
     // /admin/login, redirect them to the dashboard instead.

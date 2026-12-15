@@ -2,6 +2,7 @@
 
 import { useState,useEffect,useCallback } from "react";
 import { api } from "@/lib/api";
+import { downloadCsv } from "@/lib/csv";
 import type { AuditLog,AuditLogPage,SecurityLog } from "@/types/admin";
 import { toast } from "sonner";
 import { Activity,Search,Filter,ShieldAlert,Download,AlertTriangle,RefreshCw } from "lucide-react";
@@ -32,19 +33,11 @@ export default function AdminAuditLogsPage() {
       toast.error("No security logs to export");
       return;
     }
-    const csvContent = [
+    downloadCsv(
+      `security_logs_${new Date().toISOString().slice(0, 10)}.csv`,
       ["IP Address", "Attempted Email", "Timestamp", "Status", "Attempts (24h)"],
-      ...securityLogs.map(log => [log.ip, log.email, log.timestamp, log.status, log.attempts.toString()])
-    ].map(e => e.join(",")).join("\n");
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute("download", `security_logs_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+      securityLogs.map((log) => [log.ip, log.email, log.timestamp, log.status, log.attempts]),
+    );
     toast.success("Security logs exported to CSV");
   };
 

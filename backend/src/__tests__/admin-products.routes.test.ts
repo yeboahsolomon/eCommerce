@@ -100,7 +100,7 @@ describe('Admin products and badges', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data.isActive).toBe(false);
-    expect(mockPrisma.product.update.mock.calls[0][0].data).toEqual({ isActive: false });
+    expect(mockPrisma.product.update.mock.calls[0][0].data).toEqual({ isActive: false, hiddenByAdmin: true });
   });
 
   it('rejects a visibility change without a boolean', async () => {

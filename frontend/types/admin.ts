@@ -53,6 +53,7 @@ export interface AdminProduct {
   lowStockThreshold: number;
   trackInventory: boolean;
   isActive: boolean;
+  hiddenByAdmin: boolean;
   createdAt: string;
   image: string | null;
   category: { name: string } | null;
@@ -341,7 +342,7 @@ export interface Transaction {
   customerPhone: string;
   amount: number;
   method: 'Paystack' | 'MTN MoMo' | 'Telecel Cash' | 'AirtelTigo' | string;
-  status: 'Success' | 'Pending' | 'Failed';
+  status: 'Success' | 'Pending' | 'Failed' | 'Refunded' | 'Partly refunded' | 'Cancelled';
   date: string;
 }
 
@@ -368,46 +369,26 @@ export interface AdminAccount {
 export interface PlatformSettings {
   id: string;
   commissionRate: number;
-  maintenanceMode: boolean;
-  autoApproveSellers: boolean;
-  maxProductsPerSeller: number;
-  payoutProcessingDays: number;
   updatedAt: string;
   updatedBy: string | null;
 }
 
-// Form state of the admin settings page.
-
-export interface AdminProfile {
-  name: string;
-  email: string;
-  phone: string;
-  role: string;
-  avatar: string;
-}
-
-export interface PlatformConfig {
-  platformName: string;
-  currency: string;
-  supportEmail: string;
-  supportPhone: string;
-  feePercentage: number;
-  maintenanceMode: boolean;
-  autoApproveSellers: boolean;
-}
-
+/** GET /admin/auth/sessions */
 export interface AdminSessionInfo {
   id: string;
-  device?: string | null;
-  browser?: string | null;
-  os?: string | null;
-  ipAddress?: string | null;
+  device: string | null;
+  browser: string | null;
+  os: string | null;
+  ipAddress: string | null;
+  createdAt: string;
   lastSeenAt: string;
-  status: string;
-  isCurrent?: boolean;
+  isCurrent: boolean;
 }
 
 // ==================== DISPUTES & ANNOUNCEMENTS ====================
+
+export type DisputeStatus = 'OPEN' | 'UNDER_REVIEW' | 'RESOLVED_CUSTOMER' | 'RESOLVED_SELLER' | 'CLOSED';
+export type FlagStatus = 'PENDING' | 'REVIEWED' | 'DISMISSED' | 'ACTION_TAKEN';
 
 export interface Dispute {
   id: string;
@@ -415,7 +396,7 @@ export interface Dispute {
   customerName: string;
   sellerName: string;
   reason: string;
-  status: 'Open' | 'Under Review' | 'Resolved' | 'Escalated' | string;
+  status: DisputeStatus;
   date: string;
 }
 
@@ -425,17 +406,16 @@ export interface FlaggedProduct {
   sellerName: string;
   reason: string;
   reportedBy: string;
-  status: string;
+  status: FlagStatus;
   date: string;
 }
 
 export interface Announcement {
   id: string;
   title: string;
-  target: 'ALL' | 'BUYERS' | 'SELLERS' | string;
-  status: 'ACTIVE' | 'SCHEDULED' | 'INACTIVE' | 'DRAFT' | string;
-  datePosted?: string;
-  date?: string;
+  target: 'ALL' | 'BUYERS' | 'SELLERS';
+  status: 'ACTIVE' | 'INACTIVE';
+  date: string;
   message: string;
 }
 

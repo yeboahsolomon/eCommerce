@@ -2,6 +2,18 @@ import { z } from 'zod';
 
 // ==================== SHARED SCHEMAS ====================
 
+/**
+ * The schema for an update: every field optional, and a field that isn't sent
+ * stays out of the result. Plain `.partial()` still fills in the defaults
+ * meant for new records, so hiding a product also set its stock to 0.
+ */
+function forUpdate<T extends z.ZodRawShape>(schema: z.ZodObject<T>) {
+  const shape = Object.fromEntries(
+    Object.entries(schema.shape).map(([key, field]) => [key, field instanceof z.ZodDefault ? field.unwrap() : field]),
+  ) as unknown as T;
+  return z.object(shape).partial();
+}
+
 // Ghana phone regex: 0XX or +233XX format
 const ghanaPhoneSchema = z.string().regex(
   /^(\+233|0)(23|24|25|54|55|59|27|57|26|56|20|50)\d{7}$/,
@@ -134,7 +146,7 @@ export const createProductSchema = z.object({
   })).optional(),
 });
 
-export const updateProductSchema = createProductSchema.partial();
+export const updateProductSchema = forUpdate(createProductSchema);
 
 export const productQuerySchema = z.object({
   page: z.string().regex(/^\d+$/).transform(Number).optional(),
@@ -261,6 +273,8 @@ export const createCategorySchema = z.object({
   sortOrder: z.number().int().optional().default(0),
   isActive: z.boolean().optional().default(true),
 });
+
+export const updateCategorySchema = forUpdate(createCategorySchema);
 
 // ==================== PAYMENT SCHEMAS ====================
 

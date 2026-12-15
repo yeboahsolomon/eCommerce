@@ -1,6 +1,9 @@
+import type { Request } from 'express';
+import { ApiError } from '../middleware/error.middleware.js';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/database.js';
 import { logAdminActivity } from './admin-activity.service.js';
+import { clearProductCaches } from './product.service.js';
 
 export type AdminProductStatus = 'all' | 'active' | 'hidden' | 'out-of-stock' | 'low-stock';
 
@@ -59,6 +62,7 @@ export class AdminInventoryService {
           lowStockThreshold: true,
           trackInventory: true,
           isActive: true,
+          hiddenByAdmin: true,
           createdAt: true,
           category: { select: { name: true } },
           seller: { select: { id: true, businessName: true, slug: true } },
@@ -78,15 +82,20 @@ export class AdminInventoryService {
     };
   }
 
-  /** Hide a product from the storefront, or show it again. Orders that used it are untouched. */
+  /**
+   * Hide a product from the storefront, or show it again. Orders that used it are
+   * untouched. The seller can't undo it: only an admin can show the product again.
+   */
   async setProductActive(productId: string, isActive: boolean) {
     const product = await prisma.product.findUnique({ where: { id: productId }, select: { id: true } });
     if (!product) return null;
-    return prisma.product.update({
+    const { slug, sku, ...updated } = await prisma.product.update({
       where: { id: productId },
-      data: { isActive },
-      select: { id: true, name: true, isActive: true },
+      data: { isActive, hiddenByAdmin: !isActive },
+      select: { id: true, name: true, isActive: true, hiddenByAdmin: true, slug: true, sku: true },
     });
+    await clearProductCaches({ id: productId, slug, sku });
+    return updated;
   }
 
   async getLowStockProducts() {
@@ -101,45 +110,34 @@ export class AdminInventoryService {
     `;
   }
 
-  async updateStock(productId: string, stockQuantity: number, reason: string, req: any) {
-    const adminId = req.user.id;
+  async updateStock(productId: string, stockQuantity: number, reason: string | undefined, req: Request) {
+    const result = await prisma.$transaction(async (tx) => {
+      // Lock the row, so a sale going through right now can't make the log wrong.
+      const [product] = await tx.$queryRaw<{ name: string; stockQuantity: number }[]>`
+        SELECT name, "stockQuantity" FROM "Product" WHERE id = ${productId} FOR UPDATE
+      `;
+      if (!product) throw new ApiError(404, 'Product not found');
 
-    const product = await prisma.product.findUnique({
-      where: { id: productId },
-      select: { stockQuantity: true, name: true },
-    });
-
-    if (!product) {
-      throw new Error('Product not found');
-    }
-
-    const previousQuantity = product.stockQuantity;
-    const change = stockQuantity - previousQuantity;
-
-    const [updatedProduct] = await prisma.$transaction([
-      prisma.product.update({ where: { id: productId }, data: { stockQuantity } }),
-      prisma.inventoryLog.create({
+      const change = stockQuantity - product.stockQuantity;
+      await tx.product.update({ where: { id: productId }, data: { stockQuantity } });
+      await tx.inventoryLog.create({
         data: {
           productId,
           action: change > 0 ? 'RESTOCK' : 'ADJUSTMENT',
           quantityChange: change,
-          previousQuantity,
+          previousQuantity: product.stockQuantity,
           newQuantity: stockQuantity,
-          userId: adminId,
+          userId: req.admin!.id,
           notes: reason || 'Stock adjusted by admin',
         },
-      }),
-    ]);
-
-    logAdminActivity({
-      req,
-      action: 'UPDATE_INVENTORY',
-      entityType: 'product',
-      entityId: productId,
-      details: { productName: product.name, previousQuantity, newQuantity: stockQuantity, change },
+      });
+      return { productName: product.name, previousQuantity: product.stockQuantity, newQuantity: stockQuantity, change };
     });
 
-    return { productId, previousQuantity, newQuantity: stockQuantity, change };
+    logAdminActivity({ req, action: 'UPDATE_INVENTORY', entityType: 'product', entityId: productId, details: result });
+
+    const { previousQuantity, newQuantity, change } = result;
+    return { productId, previousQuantity, newQuantity, change };
   }
 }
 

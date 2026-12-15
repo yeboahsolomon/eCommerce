@@ -2,6 +2,7 @@
 import { useIsClient } from '@/lib/client-hooks';
 import { usePathname } from 'next/navigation';
 import Header from "./Header";
+import AnnouncementBanner from "./AnnouncementBanner";
 import Footer from "./Footer";
 import MobileNav from "./MobileNav";
 import BottomNav from "./BottomNav";
@@ -30,6 +31,7 @@ export default function StorefrontLayoutWrapper({ children }: { children: React.
   return (
     <>
       <Header />
+      <AnnouncementBanner />
       <main className="min-h-screen max-w-store mx-auto px-4 py-6 mb-20 md:mb-0">
         {children}
       </main>

@@ -2,6 +2,7 @@ import { prisma } from "../config/database.js";
 import { config } from '../config/env.js';
 import { momoService } from "./momo.service.js";
 import { paystackService } from "./paystack.service.js";
+import { payoutService } from "./payout.service.js";
 import { emailService } from "./email.service.js";
 import { failPaymentAndReleaseStock } from "./order-stock.service.js";
 
@@ -453,58 +454,11 @@ export class PaymentService {
         gatewayResponse: event.data,
       });
     } else if (event.event === "transfer.success") {
-      const { reference, transfer_code } = event.data;
-      const payout = await prisma.payout.findFirst({
-        where: {
-          OR: [
-            { transactionReference: reference },
-            { transactionReference: transfer_code },
-          ],
-        },
-      });
-      if (!payout || payout.status === "PAID") return;
-      await prisma.payout.update({
-        where: { id: payout.id },
-        data: { status: "PAID", processedAt: new Date() },
-      });
+      await payoutService.settle([event.data.reference, event.data.transfer_code], "success");
     } else if (event.event === "transfer.failed") {
-      const { reference, transfer_code, reason } = event.data;
-      const payout = await prisma.payout.findFirst({
-        where: {
-          OR: [
-            { transactionReference: reference },
-            { transactionReference: transfer_code },
-          ],
-        },
-        include: { seller: { include: { wallet: true } } },
-      });
-      if (!payout || payout.status === "FAILED") return;
-      if (payout.seller?.wallet) {
-        await prisma.$transaction([
-          prisma.payout.update({
-            where: { id: payout.id },
-            data: { status: "FAILED", notes: reason || "Transfer failed" },
-          }),
-          prisma.sellerWallet.update({
-            where: { id: payout.seller.wallet.id },
-            data: {
-              currentBalance: { increment: payout.amount },
-              totalWithdrawn: { decrement: payout.amount },
-            },
-          }),
-          prisma.transaction.create({
-            data: {
-              walletId: payout.seller.wallet.id,
-              type: "ADJUSTMENT",
-              amount: payout.amount,
-              balanceBefore: payout.seller.wallet.currentBalance,
-              balanceAfter: payout.seller.wallet.currentBalance + payout.amount,
-              description: `Payout refund — transfer failed: ${reason || "Unknown"}`,
-              referenceId: payout.id,
-            },
-          }),
-        ]);
-      }
+      await payoutService.settle([event.data.reference, event.data.transfer_code], "failed", event.data.reason);
+    } else if (event.event === "transfer.reversed") {
+      await payoutService.settle([event.data.reference, event.data.transfer_code], "reversed", event.data.reason);
     }
   }
 
@@ -536,7 +490,7 @@ export class PaymentService {
     const order = await prisma.order.findFirst({
       where: {
         id: orderId,
-        ...(user.role !== "SUPERADMIN" ? { userId: user.id } : {}),
+        userId: user.id,
       },
       include: { payment: true },
     });
@@ -553,40 +507,6 @@ export class PaymentService {
       processedAt: r.processedAt,
       createdAt: r.createdAt,
     }));
-  }
-
-  async getAllRefunds(page: number, limit: number) {
-    const [refunds, total] = await Promise.all([
-      prisma.refund.findMany({
-        include: {
-          payment: {
-            select: {
-              orderId: true,
-              method: true,
-              order: { select: { orderNumber: true, customerEmail: true } },
-            },
-          },
-        },
-        orderBy: { createdAt: "desc" },
-        take: limit,
-        skip: (page - 1) * limit,
-      }),
-      prisma.refund.count(),
-    ]);
-    return {
-      refunds: refunds.map((r) => ({
-        id: r.id,
-        orderNumber: r.payment.order.orderNumber,
-        customerEmail: r.payment.order.customerEmail,
-        amountInCedis: r.amountInPesewas / 100,
-        reason: r.reason,
-        status: r.status,
-        paymentMethod: r.payment.method,
-        processedAt: r.processedAt,
-        createdAt: r.createdAt,
-      })),
-      pagination: { page, limit, total, pages: Math.ceil(total / limit) },
-    };
   }
 
   async getPaymentForOrder(orderId: string, userId: string) {

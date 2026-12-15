@@ -174,10 +174,14 @@ export default function ProductForm({ initialData, categories: initialCategories
             <ChevronLeft className="w-5 h-5" /> Back
          </button>
          <div className="flex items-center gap-3">
-            <label className="flex items-center gap-2 cursor-pointer bg-white border border-slate-200 px-4 py-2 rounded-lg hover:bg-slate-50 transition">
-               <input type="checkbox" {...register("isActive")} className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500" />
-               <span className="text-sm font-medium text-slate-700">Active</span>
-            </label>
+            {initialData?.hiddenByAdmin ? (
+               <span className="text-sm font-medium text-red-700 bg-red-50 border border-red-200 px-4 py-2 rounded-lg">Hidden by admin</span>
+            ) : (
+               <label className="flex items-center gap-2 cursor-pointer bg-white border border-slate-200 px-4 py-2 rounded-lg hover:bg-slate-50 transition">
+                  <input type="checkbox" {...register("isActive")} className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500" />
+                  <span className="text-sm font-medium text-slate-700">Active</span>
+               </label>
+            )}
             <button type="submit" disabled={isSubmitting} className="bg-blue-600 text-white px-6 py-2 rounded-lg font-bold hover:bg-blue-700 transition flex items-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed">
                {isSubmitting ? (
                   <>
@@ -191,6 +195,12 @@ export default function ProductForm({ initialData, categories: initialCategories
             </button>
          </div>
       </div>
+
+      {initialData?.hiddenByAdmin && (
+         <p className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
+            An admin took this product off the store. You can still edit it, but only an admin can show it again. Please contact support.
+         </p>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
          {/* Main Content */}

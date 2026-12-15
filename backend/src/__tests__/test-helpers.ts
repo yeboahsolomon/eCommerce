@@ -276,8 +276,18 @@ export const testSuperAdmin = {
   createdAt: new Date('2026-01-01'),
 };
 
+// Admin tokens only work while their session row is active.
+export const testAdminSession = {
+  id: 'cltest00000000adminsess1',
+  adminId: testSuperAdmin.id,
+  adminEmail: testSuperAdmin.email,
+  status: 'ACTIVE',
+  lastSeenAt: new Date('2026-12-14T09:59:30Z'),
+  expiresAt: new Date('2099-01-01'),
+};
+
 export function getAdminCookie(admin: { id: string; email: string } = testSuperAdmin): string {
-  return `admin_token=${signAdminToken({ adminId: admin.id, email: admin.email, role: 'superadmin' })}`;
+  return `admin_token=${signAdminToken({ adminId: admin.id, email: admin.email, role: 'superadmin', sessionId: testAdminSession.id })}`;
 }
 
 // ==================== RESET HELPERS ====================
@@ -295,6 +305,13 @@ export function resetAllMocks() {
       });
     }
   });
+
+  mockPrisma.adminSession.findUnique.mockResolvedValue(testAdminSession);
+  mockPrisma.adminSession.create.mockResolvedValue(testAdminSession);
+  mockPrisma.adminSession.update.mockResolvedValue(testAdminSession);
+  mockPrisma.adminSession.updateMany.mockResolvedValue({ count: 1 });
+  mockPrisma.adminLog.create.mockResolvedValue({});
+  mockPrisma.securityLog.create.mockResolvedValue({});
 
   Object.values(mockMomoService).forEach((fn) => {
     if (typeof fn === 'function' && 'mockReset' in fn) {

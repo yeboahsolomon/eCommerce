@@ -1,203 +1,254 @@
 "use client";
 
 import { useState } from "react";
-import { 
-  AlertTriangle, Flag, CheckCircle2, ShieldAlert, 
-  XCircle, Clock, Shield, X, Eye
-} from "lucide-react";
-
+import { AlertTriangle, Flag } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { adminQueries } from "@/lib/admin-queries";
-import { QueryErrorBanner } from "@/components/admin/AdminUI";
-import type { Dispute } from "@/types/admin";
+import { QueryErrorBanner, TableSkeleton } from "@/components/admin/AdminUI";
+import ConfirmationModal from "@/components/admin/ConfirmationModal";
+import type { DisputeStatus, FlagStatus } from "@/types/admin";
+
+const BLUE = "bg-blue-500/15 text-blue-400 border-blue-500/30";
+const YELLOW = "bg-yellow-500/15 text-yellow-400 border-yellow-500/30";
+const GREEN = "bg-green-500/15 text-green-400 border-green-500/30";
+const RED = "bg-red-500/15 text-red-400 border-red-500/30";
+const GREY = "bg-slate-500/15 text-slate-400 border-slate-500/30";
+
+const DISPUTE_STATUS: Record<DisputeStatus, { label: string; color: string }> = {
+  OPEN: { label: "Open", color: BLUE },
+  UNDER_REVIEW: { label: "Under review", color: YELLOW },
+  RESOLVED_CUSTOMER: { label: "Resolved for buyer", color: GREEN },
+  RESOLVED_SELLER: { label: "Resolved for seller", color: GREEN },
+  CLOSED: { label: "Closed", color: GREY },
+};
+
+const FLAG_STATUS: Record<FlagStatus, { label: string; color: string }> = {
+  PENDING: { label: "Pending", color: BLUE },
+  REVIEWED: { label: "Reviewed", color: YELLOW },
+  ACTION_TAKEN: { label: "Product hidden", color: RED },
+  DISMISSED: { label: "Dismissed", color: GREY },
+};
+
+function StatusBadge({ label, color }: { label: string; color: string }) {
+  return (
+    <span className={`inline-flex px-2.5 py-1 rounded-full text-[10px] font-bold border uppercase whitespace-nowrap ${color}`}>
+      {label}
+    </span>
+  );
+}
+
+function ActionButton({ onClick, disabled, danger, children }: {
+  onClick: () => void;
+  disabled: boolean;
+  danger?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={`px-2.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-50 ${
+        danger ? "bg-red-500/10 text-red-400 hover:bg-red-500/20" : "bg-slate-700 text-slate-200 hover:bg-slate-600"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+const formatDate = (date: string) =>
+  new Date(date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+const th = "py-3.5 px-5";
+const td = "py-4 px-5";
 
 export default function DisputesPage() {
   const [activeTab, setActiveTab] = useState<"disputes" | "flagged">("disputes");
+  const [toHide, setToHide] = useState<{ id: string; productName: string } | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const disputesQuery = useQuery(adminQueries.disputes());
   const flaggedQuery = useQuery(adminQueries.flaggedProducts());
-  const disputes = disputesQuery.data ?? [];
-  const flaggedProducts = flaggedQuery.data ?? [];
-  const isLoading = disputesQuery.isPending || flaggedQuery.isPending;
-  const failed = disputesQuery.isError ? disputesQuery : flaggedQuery.isError ? flaggedQuery : null;
+  const active = activeTab === "disputes" ? disputesQuery : flaggedQuery;
 
-  const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: ["admin", "disputes"] });
-    void queryClient.invalidateQueries({ queryKey: ["admin", "badges"] });
-  };
-
-  const handleUpdateDisputeStatus = async (id: string, status: string) => {
-    const res = await api.updateAdminDisputeStatus(id, status);
-    if (!res.success) {
-      toast.error(res.message || "Failed to update dispute status");
-      return;
-    }
-    toast.success("Dispute updated");
-    refresh();
-  };
-
-  const handleUpdateFlaggedStatus = async (id: string, status: string) => {
-    const res = await api.updateAdminFlaggedProductStatus(id, status);
-    if (!res.success) {
-      toast.error(res.message || "Failed to update flagged product");
-      return;
-    }
-    toast.success("Report updated");
-    refresh();
-  };
-
-  const getDisputeStatusBadge = (status: Dispute["status"]) => {
-    switch(status) {
-      case "Open": return <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-500/15 text-blue-400 border border-blue-500/30 uppercase"><AlertTriangle className="w-3 h-3" /> Open</span>;
-      case "Under Review": return <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-yellow-500/15 text-yellow-400 border border-yellow-500/30 uppercase"><Clock className="w-3 h-3" /> Under Review</span>;
-      case "Escalated": return <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-red-500/15 text-red-400 border border-red-500/30 uppercase"><ShieldAlert className="w-3 h-3" /> Escalated</span>;
-      case "Resolved": return <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-green-500/15 text-green-400 border border-green-500/30 uppercase"><CheckCircle2 className="w-3 h-3" /> Resolved</span>;
+  const run = async (id: string, action: Promise<{ success: boolean; message?: string }>, done: string) => {
+    setBusyId(id);
+    try {
+      const res = await action;
+      if (!res.success) {
+        toast.error(res.message || "Failed to save the change");
+        return;
+      }
+      toast.success(done);
+      void queryClient.invalidateQueries({ queryKey: ["admin", "disputes"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "badges"] });
+    } finally {
+      setBusyId(null);
     }
   };
+
+  const setDispute = (id: string, status: DisputeStatus) =>
+    void run(id, api.updateAdminDisputeStatus(id, status), `Dispute: ${DISPUTE_STATUS[status].label.toLowerCase()}`);
+  const setFlag = (id: string, status: FlagStatus) =>
+    void run(
+      id,
+      api.updateAdminFlaggedProductStatus(id, status),
+      status === "ACTION_TAKEN" ? "Product hidden from the store" : "Report updated",
+    ).then(() => {
+      if (status === "ACTION_TAKEN") void queryClient.invalidateQueries({ queryKey: ["admin", "products"] });
+    });
 
   return (
     <div className="space-y-6">
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-white tracking-tight">Disputes & Reports</h1>
-        <p className="text-sm text-slate-400 mt-1">Manage user conflicts, order disputes, and flagged products.</p>
+        <p className="text-sm text-slate-400 mt-1">
+          Record how order disputes end, and act on reported products. Refunds are sent by the seller, from their order.
+        </p>
       </div>
 
-      {failed && <QueryErrorBanner error={failed.error} onRetry={() => failed.refetch()} />}
+      {active.isError && <QueryErrorBanner error={active.error} onRetry={() => active.refetch()} />}
 
-      {/* Tabs */}
-      <div className="flex space-x-1 bg-slate-900/50 p-1 rounded-lg w-fit border border-slate-700/50 mb-6">
-        <button
-          onClick={() => setActiveTab("disputes")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all ${
-            activeTab === "disputes" 
-              ? "bg-slate-700 text-white shadow" 
-              : "text-slate-400 hover:text-slate-200 hover:bg-slate-800"
-          }`}
-        >
-          <AlertTriangle className="w-4 h-4" />
-          Order Disputes
-        </button>
-        <button
-          onClick={() => setActiveTab("flagged")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all ${
-            activeTab === "flagged" 
-              ? "bg-slate-700 text-white shadow" 
-              : "text-slate-400 hover:text-slate-200 hover:bg-slate-800"
-          }`}
-        >
-          <Flag className="w-4 h-4" />
-          Flagged Products
-        </button>
+      <div role="tablist" className="flex space-x-1 bg-slate-900/50 p-1 rounded-lg w-fit border border-slate-700/50 mb-6">
+        {([
+          ["disputes", "Order Disputes", AlertTriangle],
+          ["flagged", "Flagged Products", Flag],
+        ] as const).map(([tab, label, Icon]) => (
+          <button
+            key={tab}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab}
+            onClick={() => setActiveTab(tab)}
+            className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all ${
+              activeTab === tab ? "bg-slate-700 text-white shadow" : "text-slate-400 hover:text-slate-200 hover:bg-slate-800"
+            }`}
+          >
+            <Icon className="w-4 h-4" />
+            {label}
+          </button>
+        ))}
       </div>
 
-      {/* Disputes Table */}
-      {activeTab === "disputes" && (
-        <div className="bg-slate-800 rounded-xl border border-slate-700/50 overflow-hidden shadow-sm">
+      <div className="bg-slate-800 rounded-xl border border-slate-700/50 overflow-hidden shadow-sm">
+        {active.isPending ? (
+          <TableSkeleton cols={6} />
+        ) : activeTab === "disputes" ? (
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="bg-slate-900/40 text-slate-400 uppercase text-xs font-semibold border-b border-slate-700/50">
                 <tr>
-                  <th className="py-3.5 px-5">Dispute ID</th>
-                  <th className="py-3.5 px-5">Buyer</th>
-                  <th className="py-3.5 px-5">Seller</th>
-                  <th className="py-3.5 px-5">Order ID</th>
-                  <th className="py-3.5 px-5">Reason</th>
-                  <th className="py-3.5 px-5">Status</th>
-                  <th className="py-3.5 px-5">Date</th>
-                  <th className="py-3.5 px-5 text-right">Actions</th>
+                  <th className={th}>Order</th>
+                  <th className={th}>Buyer</th>
+                  <th className={th}>Seller</th>
+                  <th className={th}>Reason</th>
+                  <th className={th}>Status</th>
+                  <th className={th}>Date</th>
+                  <th className={`${th} text-right`}>Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-700/50">
-                {isLoading ? (
-                  <tr><td colSpan={8} className="py-8 text-center text-slate-500">Loading disputes...</td></tr>
-                ) : disputes.length === 0 ? (
-                  <tr><td colSpan={8} className="py-8 text-center text-slate-500">No disputes found.</td></tr>
-                ) : disputes.map((dispute) => (
-                  <tr key={dispute.id} className="hover:bg-slate-700/20 transition-colors group">
-                    <td className="py-4 px-5 font-mono text-xs text-slate-300 font-bold">{dispute.id.slice(-8).toUpperCase()}</td>
-                    <td className="py-4 px-5 font-medium text-white">{dispute.customerName}</td>
-                    <td className="py-4 px-5 font-medium text-white">{dispute.sellerName}</td>
-                    <td className="py-4 px-5 font-mono text-xs text-blue-400 hover:underline cursor-pointer">{dispute.orderNumber}</td>
-                    <td className="py-4 px-5 text-slate-300">{dispute.reason}</td>
-                    <td className="py-4 px-5">{getDisputeStatusBadge(dispute.status)}</td>
-                    <td className="py-4 px-5 text-slate-400 text-xs">
-                      {new Date(dispute.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
-                    </td>
-                    <td className="py-4 px-5 text-right">
-                      <div className="flex items-center justify-end gap-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                        <button className="p-1.5 text-blue-400 hover:bg-blue-500/10 rounded-lg transition-colors" title="Review Dispute">
-                          <Eye className="w-4 h-4" />
-                        </button>
-                        <button onClick={() => handleUpdateDisputeStatus(dispute.id, 'Resolved')} className="p-1.5 text-green-400 hover:bg-green-500/10 rounded-lg transition-colors" title="Resolve Dispute">
-                          <CheckCircle2 className="w-4 h-4" />
-                        </button>
-                        <button onClick={() => handleUpdateDisputeStatus(dispute.id, 'Escalated')} className="p-1.5 text-red-400 hover:bg-red-500/10 rounded-lg transition-colors" title="Escalate / Suspend">
-                          <ShieldAlert className="w-4 h-4" />
-                        </button>
-                        <button onClick={() => handleUpdateDisputeStatus(dispute.id, 'Closed')} className="p-1.5 text-slate-400 hover:bg-slate-700 rounded-lg transition-colors" title="Dismiss">
-                          <XCircle className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {!disputesQuery.data?.length && (
+                  <tr><td colSpan={7} className="py-8 text-center text-slate-500">No disputes found.</td></tr>
+                )}
+                {disputesQuery.data?.map((dispute) => {
+                  const busy = busyId === dispute.id;
+                  const open = dispute.status === "OPEN" || dispute.status === "UNDER_REVIEW";
+                  return (
+                    <tr key={dispute.id} className="hover:bg-slate-700/20 transition-colors">
+                      <td className={`${td} font-mono text-xs text-slate-300`}>{dispute.orderNumber}</td>
+                      <td className={`${td} font-medium text-white`}>{dispute.customerName}</td>
+                      <td className={`${td} font-medium text-white`}>{dispute.sellerName}</td>
+                      <td className={`${td} text-slate-300`}>{dispute.reason}</td>
+                      <td className={td}><StatusBadge {...DISPUTE_STATUS[dispute.status]} /></td>
+                      <td className={`${td} text-slate-400 text-xs whitespace-nowrap`}>{formatDate(dispute.date)}</td>
+                      <td className={td}>
+                        <div className="flex items-center justify-end gap-2">
+                          {dispute.status === "OPEN" && (
+                            <ActionButton disabled={busy} onClick={() => setDispute(dispute.id, "UNDER_REVIEW")}>Start review</ActionButton>
+                          )}
+                          {open ? (
+                            <>
+                              <ActionButton disabled={busy} onClick={() => setDispute(dispute.id, "RESOLVED_CUSTOMER")}>For buyer</ActionButton>
+                              <ActionButton disabled={busy} onClick={() => setDispute(dispute.id, "RESOLVED_SELLER")}>For seller</ActionButton>
+                              <ActionButton disabled={busy} onClick={() => setDispute(dispute.id, "CLOSED")}>Close</ActionButton>
+                            </>
+                          ) : (
+                            <ActionButton disabled={busy} onClick={() => setDispute(dispute.id, "UNDER_REVIEW")}>Reopen</ActionButton>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
-        </div>
-      )}
-
-      {/* Flagged Products Table */}
-      {activeTab === "flagged" && (
-        <div className="bg-slate-800 rounded-xl border border-slate-700/50 overflow-hidden shadow-sm">
+        ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="bg-slate-900/40 text-slate-400 uppercase text-xs font-semibold border-b border-slate-700/50">
                 <tr>
-                  <th className="py-3.5 px-5">Product</th>
-                  <th className="py-3.5 px-5">Seller</th>
-                  <th className="py-3.5 px-5">Reason</th>
-                  <th className="py-3.5 px-5">Reported By</th>
-                  <th className="py-3.5 px-5">Date</th>
-                  <th className="py-3.5 px-5 text-right">Actions</th>
+                  <th className={th}>Product</th>
+                  <th className={th}>Seller</th>
+                  <th className={th}>Reason</th>
+                  <th className={th}>Reported by</th>
+                  <th className={th}>Status</th>
+                  <th className={th}>Date</th>
+                  <th className={`${th} text-right`}>Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-700/50">
-                {isLoading ? (
-                  <tr><td colSpan={6} className="py-8 text-center text-slate-500">Loading flagged products...</td></tr>
-                ) : flaggedProducts.length === 0 ? (
-                  <tr><td colSpan={6} className="py-8 text-center text-slate-500">No flagged products found.</td></tr>
-                ) : flaggedProducts.map((report) => (
-                  <tr key={report.id} className="hover:bg-slate-700/20 transition-colors group">
-                    <td className="py-4 px-5 font-medium text-white">{report.productName}</td>
-                    <td className="py-4 px-5 font-medium text-white">{report.sellerName}</td>
-                    <td className="py-4 px-5 text-red-400 font-medium">{report.reason}</td>
-                    <td className="py-4 px-5 text-slate-300">{report.reportedBy}</td>
-                    <td className="py-4 px-5 text-slate-400 text-xs">
-                      {new Date(report.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
-                    </td>
-                    <td className="py-4 px-5 text-right">
-                      <div className="flex items-center justify-end gap-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                        <button className="p-1.5 text-blue-400 hover:bg-blue-500/10 rounded-lg transition-colors" title="Review Product">
-                          <Eye className="w-4 h-4" />
-                        </button>
-                        <button onClick={() => handleUpdateFlaggedStatus(report.id, 'Removed')} className="p-1.5 text-red-400 hover:bg-red-500/10 rounded-lg transition-colors" title="Remove Product">
-                          <X className="w-4 h-4" />
-                        </button>
-                        <button onClick={() => handleUpdateFlaggedStatus(report.id, 'Dismissed')} className="p-1.5 text-green-400 hover:bg-green-500/10 rounded-lg transition-colors" title="Clear Flag">
-                          <Shield className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {!flaggedQuery.data?.length && (
+                  <tr><td colSpan={7} className="py-8 text-center text-slate-500">No flagged products found.</td></tr>
+                )}
+                {flaggedQuery.data?.map((report) => {
+                  const busy = busyId === report.id;
+                  return (
+                    <tr key={report.id} className="hover:bg-slate-700/20 transition-colors">
+                      <td className={`${td} font-medium text-white`}>{report.productName}</td>
+                      <td className={`${td} font-medium text-white`}>{report.sellerName}</td>
+                      <td className={`${td} text-red-400 font-medium`}>{report.reason}</td>
+                      <td className={`${td} text-slate-300`}>{report.reportedBy}</td>
+                      <td className={td}><StatusBadge {...FLAG_STATUS[report.status]} /></td>
+                      <td className={`${td} text-slate-400 text-xs whitespace-nowrap`}>{formatDate(report.date)}</td>
+                      <td className={td}>
+                        <div className="flex items-center justify-end gap-2">
+                          {report.status === "PENDING" && (
+                            <ActionButton disabled={busy} onClick={() => setFlag(report.id, "REVIEWED")}>Mark reviewed</ActionButton>
+                          )}
+                          {(report.status === "PENDING" || report.status === "REVIEWED") && (
+                            <>
+                              <ActionButton disabled={busy} onClick={() => setFlag(report.id, "DISMISSED")}>Dismiss</ActionButton>
+                              <ActionButton disabled={busy} danger onClick={() => setToHide(report)}>Hide product</ActionButton>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
-        </div>
-      )}
+        )}
+      </div>
+
+      <ConfirmationModal
+        isOpen={!!toHide}
+        title="Hide product"
+        message={`"${toHide?.productName}" is taken off the store straight away. You can show it again from Products.`}
+        confirmLabel="Hide product"
+        onConfirm={() => {
+          if (toHide) setFlag(toHide.id, "ACTION_TAKEN");
+          setToHide(null);
+        }}
+        onCancel={() => setToHide(null)}
+        isDangerous
+      />
     </div>
   );
 }

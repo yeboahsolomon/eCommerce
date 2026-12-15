@@ -41,13 +41,13 @@ export default function AdminPayoutsPage() {
       const res = await api.approvePayout(payout.id);
       if (res.success) {
         toast.success(`Payout to ${payout.businessName} approved and transfer initiated.`);
-        refresh();
       } else {
         toast.error(res.message || "Failed to approve payout");
       }
     } catch {
       toast.error("An error occurred");
     } finally {
+      refresh(); // also after a failure: the payout may have changed status
       setActionLoading(null);
     }
   };
@@ -60,13 +60,13 @@ export default function AdminPayoutsPage() {
       const res = await api.cancelPayout(payout.id, reason || undefined);
       if (res.success) {
         toast.success(`Payout to ${payout.businessName} cancelled.`);
-        refresh();
       } else {
         toast.error(res.message || "Failed to cancel payout");
       }
     } catch {
       toast.error("An error occurred");
     } finally {
+      refresh(); // also after a failure: the payout may have changed status
       setActionLoading(null);
     }
   };

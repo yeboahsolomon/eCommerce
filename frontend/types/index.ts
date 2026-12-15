@@ -58,6 +58,8 @@ export interface Product {
   allowBackorder?: boolean;
   isFeatured: boolean;
   isActive?: boolean;
+  /** Taken off the store by an admin: the seller can't show it again */
+  hiddenByAdmin?: boolean;
   hasVariants?: boolean;
   variants?: ProductVariant[];
   metaTitle?: string;

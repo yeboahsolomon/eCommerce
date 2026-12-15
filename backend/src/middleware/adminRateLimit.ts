@@ -6,6 +6,8 @@ import { rateLimit } from './rate-limiter-factory.js';
 //
 // Completely independent from the storefront limiters in
 // `rate-limit.middleware.ts`. These only apply to /api/admin/*.
+// Requests are counted per `req.ip` (the library's default), which can't be
+// faked with an X-Forwarded-For header; see TRUST_PROXY.
 // ─────────────────────────────────────────────────────────────
 
 /**
@@ -21,19 +23,11 @@ export const adminLoginLimiter = rateLimit({
   max: 10,
   message: {
     success: false,
-    error: 'Too many requests',
+    message: 'Too many requests. Please wait a few minutes and try again.',
   },
   standardHeaders: true,
   legacyHeaders: false,
   skipSuccessfulRequests: false,
-  keyGenerator: (req) => {
-    // Use X-Forwarded-For when behind a reverse proxy, fall back to socket IP
-    return (
-      (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
-      req.socket?.remoteAddress ||
-      'unknown'
-    );
-  },
 });
 
 /**
@@ -48,41 +42,28 @@ export const adminTwoFactorLimiter = rateLimit({
   max: 20,
   message: {
     success: false,
-    error: 'Too many requests',
+    message: 'Too many requests. Please wait a few minutes and try again.',
   },
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => {
-    return (
-      (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
-      req.socket?.remoteAddress ||
-      'unknown'
-    );
-  },
 });
 
 /**
  * General rate limiter for all admin API endpoints.
  *
- * **200 requests per 15 minutes per IP.**
+ * **1000 requests per 15 minutes per IP** (about one a second): the dashboard
+ * loads several widgets per page and refreshes the badges every minute.
  *
  * Provides a safety net against automated abuse of authenticated
  * admin routes without impacting normal admin workflows.
  */
 export const adminGeneralLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 200,
+  max: 1000,
   message: {
     success: false,
-    error: 'Too many requests',
+    message: 'Too many requests. Please wait a few minutes and try again.',
   },
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => {
-    return (
-      (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
-      req.socket?.remoteAddress ||
-      'unknown'
-    );
-  },
 });

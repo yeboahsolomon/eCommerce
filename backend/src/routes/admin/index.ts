@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { requireSuperAdmin } from '../../middleware/admin-auth.middleware.js';
 import { adminLoginLimiter, adminGeneralLimiter } from '../../middleware/adminRateLimit.js';
+import { logAction } from '../../middleware/adminLogger.js';
 import { resolveSellerDocPath } from '../../middleware/multer.middleware.js';
 
 // ─────────────────────────────────────────────────────────────
@@ -21,30 +22,31 @@ import announcementRoutes from './announcements.js';
 // ─────────────────────────────────────────────────────────────
 //
 // All admin routes live under /api/admin/* and are mounted
-// through this single entry-point in server.ts.
+// through this single entry-point in src/index.ts.
 //
 // Route structure:
-//   /api/admin/auth         → login (+ 2FA step), logout, me, change-password, 2fa/*
-//   /api/admin/dashboard    → dashboard overview stats
-//   /api/admin/sellers      → seller management
-//   /api/admin/applications → seller applications (aliased from seller-applications)
-//   /api/admin/orders       → order management
-//   /api/admin/products     → product management (inventory)
-//   /api/admin/users        → user management
-//   /api/admin/transactions → (future: payment logs)
-//   /api/admin/disputes     → (future: disputes)
-//   /api/admin/announcements→ (future: announcements)
-//   /api/admin/audit-logs   → audit log viewer
-//   /api/admin/settings     → (future: platform settings)
-//   /api/admin/sessions     → (future: active sessions)
-//   /api/admin/coupons      → coupon management
+//   /api/admin/auth                → login (+ 2FA step), logout, me, change-password, 2fa/*, sessions
+//   /api/admin/dashboard|analytics|alerts|badges → overview numbers
+//   /api/admin/sellers             → seller management
+//   /api/admin/seller-applications → seller applications
+//   /api/admin/seller-docs         → applicants' identity documents (private files)
+//   /api/admin/orders              → order fulfilment
+//   /api/admin/products|inventory  → product moderation and stock
+//   /api/admin/users               → user management
+//   /api/admin/transactions        → payments
+//   /api/admin/disputes            → disputes and flagged products
+//   /api/admin/announcements       → announcements
+//   /api/admin/audit-logs          → audit log viewer
+//   /api/admin/settings            → admin profile, default commission
+//   /api/admin/coupons             → coupon management
+// Payout approval is in routes/payout.routes.ts (/api/payouts).
 // ─────────────────────────────────────────────────────────────
 
 const adminRouter = Router();
 
 /**
  * Apply the general admin rate limiter to every admin route.
- * This caps all admin endpoints at 200 requests / 15 min / IP.
+ * It caps the whole admin API per IP (see adminRateLimit.ts).
  */
 adminRouter.use(adminGeneralLimiter);
 
@@ -87,6 +89,7 @@ adminRouter.get('/seller-docs/:filename', (req: Request, res: Response) => {
     res.status(404).json({ success: false, message: 'Document not found' });
     return;
   }
+  logAction(req, 'VIEW_SELLER_DOCUMENT', 'seller_document', req.params.filename);
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.sendFile(filepath);
@@ -101,14 +104,9 @@ adminRouter.use('/audit-logs', adminAuditRoutes);
 // Coupons
 adminRouter.use('/coupons', couponRoutes);
 
-// ─────────────────────────────────────────────────────────────
-// Future route stubs — uncomment as features are built:
-//
 adminRouter.use('/transactions', transactionRoutes);
 adminRouter.use('/disputes', disputeRoutes);
 adminRouter.use('/announcements', announcementRoutes);
 adminRouter.use('/settings', settingsRoutes);
-// adminRouter.use('/sessions', sessionRoutes);
-// ─────────────────────────────────────────────────────────────
 
 export default adminRouter;

@@ -1,3 +1,6 @@
+import type { Request } from 'express';
+import type { Prisma, SellerApplicationStatus } from '@prisma/client';
+import { ApiError } from '../middleware/error.middleware.js';
 import { prisma } from '../config/database.js';
 import { logAdminActivity } from './admin-activity.service.js';
 import { emailService } from './email.service.js';
@@ -15,10 +18,16 @@ const maskGhanaCard = (idNumber: string | null | undefined) => {
   return idNumber;
 };
 
+/** Applications never leave the server with the full Ghana Card number. */
+const withMaskedCard = <T extends { ghanaCardNumber: string }>(application: T): T => ({
+  ...application,
+  ghanaCardNumber: maskGhanaCard(application.ghanaCardNumber) as string,
+});
+
 export class AdminSellerService {
   async getSellers(page: number = 1, limitValue: number = 20, search?: string, status?: string) {
     const limit = Math.min(limitValue, 100);
-    const where: any = { role: 'SELLER' };
+    const where: Prisma.UserWhereInput = { role: 'SELLER' };
 
     if (search) {
       where.OR = [
@@ -128,7 +137,7 @@ export class AdminSellerService {
     });
 
     if (!profile) {
-      throw new Error('Seller not found');
+      throw new ApiError(404, 'Seller not found');
     }
 
     const salesTotal = await prisma.sellerOrder.aggregate({
@@ -171,13 +180,13 @@ export class AdminSellerService {
     };
   }
 
-  async suspendSeller(sellerProfileId: string, reason: string, req: any) {
+  async suspendSeller(sellerProfileId: string, reason: string | undefined, req: Request) {
     const profile = await prisma.sellerProfile.findUnique({
       where: { id: sellerProfileId },
       include: { user: { select: { id: true, email: true, firstName: true } } },
     });
 
-    if (!profile) throw new Error('Seller not found');
+    if (!profile) throw new ApiError(404, 'Seller not found');
 
     await prisma.$transaction([
       prisma.sellerProfile.update({ where: { id: sellerProfileId }, data: { isActive: false } }),
@@ -195,13 +204,13 @@ export class AdminSellerService {
     return profile;
   }
 
-  async activateSeller(sellerProfileId: string, req: any) {
+  async activateSeller(sellerProfileId: string, req: Request) {
     const profile = await prisma.sellerProfile.findUnique({
       where: { id: sellerProfileId },
       include: { user: { select: { id: true, email: true, firstName: true } } },
     });
 
-    if (!profile) throw new Error('Seller not found');
+    if (!profile) throw new ApiError(404, 'Seller not found');
 
     await prisma.$transaction([
       prisma.sellerProfile.update({ where: { id: sellerProfileId }, data: { isActive: true } }),
@@ -219,11 +228,7 @@ export class AdminSellerService {
     return profile;
   }
 
-  async updateCommissionRate(sellerProfileId: string, commissionRate: number, req: any) {
-    if (typeof commissionRate !== 'number' || commissionRate < 0 || commissionRate > 50) {
-      throw new Error('Commission rate must be between 0 and 50');
-    }
-
+  async updateCommissionRate(sellerProfileId: string, commissionRate: number, req: Request) {
     const profile = await prisma.sellerProfile.update({
       where: { id: sellerProfileId },
       data: { commissionRate },
@@ -241,11 +246,11 @@ export class AdminSellerService {
     return profile;
   }
 
-  async getApplications(page: number = 1, limitValue: number = 20, status?: string, search?: string) {
+  async getApplications(page: number = 1, limitValue: number = 20, status?: SellerApplicationStatus, search?: string) {
     const limit = Math.min(limitValue, 100);
-    const where: any = {};
+    const where: Prisma.SellerApplicationWhereInput = {};
 
-    if (status) where.status = status.toUpperCase();
+    if (status) where.status = status;
     if (search) {
       where.OR = [
         { storeName: { contains: search, mode: 'insensitive' } },
@@ -273,16 +278,13 @@ export class AdminSellerService {
     ]);
 
     return { 
-      applications: applications.map(app => ({
-        ...app,
-        ghanaCardNumber: maskGhanaCard(app.ghanaCardNumber)
-      })), 
+      applications: applications.map((application) => withMaskedCard(application)),
       pagination: { page, limit, total, pages: Math.ceil(total / limit) } 
     };
   }
 
-  async getApplicationDetail(applicationId: string, req: any) {
-    const adminId = req.admin?.adminId || req.user?.id;
+  async getApplicationDetail(applicationId: string, req: Request) {
+    const adminId = req.admin!.id;
 
     let application = await prisma.sellerApplication.findUnique({
       where: { id: applicationId },
@@ -296,7 +298,7 @@ export class AdminSellerService {
       },
     });
 
-    if (!application) throw new Error('Application not found');
+    if (!application) throw new ApiError(404, 'Application not found');
 
     if (application.status === 'PENDING') {
       application = await prisma.sellerApplication.update({
@@ -327,26 +329,25 @@ export class AdminSellerService {
       take: 20,
     });
 
-    if (application) {
-      application.ghanaCardNumber = maskGhanaCard(application.ghanaCardNumber) as string;
-    }
-
-    return { application, activityLogs };
+    return { application: withMaskedCard(application), activityLogs };
   }
 
-  async approveApplication(applicationId: string, req: any) {
-    const adminId = req.admin?.adminId || req.user?.id;
+  async approveApplication(applicationId: string, req: Request) {
+    const adminId = req.admin!.id;
 
     const application = await prisma.sellerApplication.findUnique({
       where: { id: applicationId },
       include: { user: { select: { id: true, email: true, firstName: true, lastName: true } } },
     });
 
-    if (!application) throw new Error('Application not found');
-    if (application.status === 'APPROVED') throw new Error('Application is already approved');
-    if (application.status === 'REJECTED') throw new Error('Cannot approve a rejected application');
+    if (!application) throw new ApiError(404, 'Application not found');
+    if (application.status === 'APPROVED') throw new ApiError(400, 'Application is already approved');
+    if (application.status === 'REJECTED') throw new ApiError(400, 'Cannot approve a rejected application');
 
-    let slug = application.storeName.toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-').trim();
+    let slug = application.storeName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'store'; // a name with no Latin letters or digits
 
     const existingSlug = await prisma.sellerProfile.findUnique({ where: { slug } });
     if (existingSlug) {
@@ -355,10 +356,16 @@ export class AdminSellerService {
     }
 
     const result = await prisma.$transaction(async (tx) => {
-      const updatedApp = await tx.sellerApplication.update({
-        where: { id: applicationId },
+      // Guarded, so a second click or another admin can't decide it twice.
+      const { count } = await tx.sellerApplication.updateMany({
+        where: { id: applicationId, status: application.status },
         data: { status: 'APPROVED', reviewedBy: adminId, reviewedAt: new Date() },
       });
+      if (count === 0) throw new ApiError(409, 'This application was just handled. Refresh the page.');
+      const updatedApp = await tx.sellerApplication.findUniqueOrThrow({ where: { id: applicationId } });
+
+      // The rate set on the Settings page (the database default until then).
+      const settings = await tx.platformSettings.findUnique({ where: { id: 'global' }, select: { commissionRate: true } });
 
       await tx.user.update({
         where: { id: application.userId },
@@ -378,13 +385,13 @@ export class AdminSellerService {
           mobileMoneyProvider: application.mobileMoneyProvider,
           isVerified: true,
           verifiedAt: new Date(),
-          commissionRate: 5.0,
+          commissionRate: settings?.commissionRate,
           wallet: { create: { currentBalance: 0, pendingBalance: 0 } },
         },
         include: { wallet: true },
       });
 
-      return { application: updatedApp, profile };
+      return { application: withMaskedCard(updatedApp), profile };
     });
 
     logAdminActivity({
@@ -404,17 +411,17 @@ export class AdminSellerService {
     return result;
   }
 
-  async rejectApplication(applicationId: string, reason: string, req: any) {
-    const adminId = req.admin?.adminId || req.user?.id;
+  async rejectApplication(applicationId: string, reason: string, req: Request) {
+    const adminId = req.admin!.id;
 
     const application = await prisma.sellerApplication.findUnique({
       where: { id: applicationId },
       include: { user: { select: { email: true, firstName: true } } },
     });
 
-    if (!application) throw new Error('Application not found');
+    if (!application) throw new ApiError(404, 'Application not found');
     if (application.status !== 'PENDING' && application.status !== 'INFO_REQUESTED' && application.status !== 'REVIEWING') {
-      throw new Error(`Cannot reject an application with status: ${application.status}`);
+      throw new ApiError(400, `Cannot reject an application with status: ${application.status}`);
     }
 
     const updated = await prisma.sellerApplication.update({
@@ -432,20 +439,20 @@ export class AdminSellerService {
 
     emailService.sendApplicationRejectedEmail(application.user.email, application.user.firstName, reason).catch(console.error);
 
-    return { application: updated };
+    return { application: withMaskedCard(updated) };
   }
 
-  async requestInfo(applicationId: string, notes: string, req: any) {
-    const adminId = req.admin?.adminId || req.user?.id;
+  async requestInfo(applicationId: string, notes: string, req: Request) {
+    const adminId = req.admin!.id;
 
     const application = await prisma.sellerApplication.findUnique({
       where: { id: applicationId },
       include: { user: { select: { email: true, firstName: true } } },
     });
 
-    if (!application) throw new Error('Application not found');
+    if (!application) throw new ApiError(404, 'Application not found');
     if (application.status !== 'PENDING' && application.status !== 'REVIEWING') {
-      throw new Error('Can only request info for pending or reviewing applications');
+      throw new ApiError(400, 'Can only request info for pending or reviewing applications');
     }
 
     const updated = await prisma.sellerApplication.update({
@@ -463,10 +470,10 @@ export class AdminSellerService {
 
     emailService.sendInfoRequestedEmail(application.user.email, application.user.firstName, notes).catch(console.error);
 
-    return { application: updated };
+    return { application: withMaskedCard(updated) };
   }
 
-  async updateApplicationNotes(applicationId: string, notes: string, req: any) {
+  async updateApplicationNotes(applicationId: string, notes: string, req: Request) {
     const updated = await prisma.sellerApplication.update({
       where: { id: applicationId },
       data: { adminNotes: notes },

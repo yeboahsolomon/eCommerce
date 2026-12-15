@@ -1,6 +1,7 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { adminAuthApi } from '@/lib/api/adminAuth';
 import type { ApiResponse } from '@/lib/api/client';
 
 // ─────────────────────────────────────────────────────────────
@@ -80,6 +81,10 @@ export const adminQueries = {
     queryOptions({ queryKey: ['admin', 'disputes', 'flagged-products'], queryFn: () => unwrap(api.getAdminFlaggedProducts()) }),
   announcements: () =>
     queryOptions({ queryKey: ['admin', 'announcements'], queryFn: () => unwrap(api.getAdminAnnouncements()) }),
+
+  profile: () => queryOptions({ queryKey: ['admin', 'settings', 'profile'], queryFn: () => unwrap(api.getAdminProfile()) }),
+  config: () => queryOptions({ queryKey: ['admin', 'settings', 'config'], queryFn: () => unwrap(api.getAdminConfig()) }),
+  sessions: () => queryOptions({ queryKey: ['admin', 'settings', 'sessions'], queryFn: () => unwrap(adminAuthApi.getSessions()) }),
 };
 
 /**
@@ -113,6 +118,7 @@ export const adminPagePrefetch: Record<string, () => { queryKey: readonly unknow
   ],
   '/admin/disputes': () => [adminQueries.disputes(), adminQueries.flaggedProducts()],
   '/admin/announcements': () => [adminQueries.announcements()],
+  '/admin/settings': () => [adminQueries.profile(), adminQueries.config(), adminQueries.sessions()],
 };
 
 /** `value`, but only after it has stopped changing for `delayMs` (for search boxes). */

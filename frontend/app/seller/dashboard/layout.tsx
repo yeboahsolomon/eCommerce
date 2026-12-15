@@ -28,7 +28,7 @@ export default function SellerDashboardLayout({ children }: { children: React.Re
     if (!isLoading) {
       if (!isAuthenticated) {
         router.push(loginHref(pathname));
-      } else if (user?.role !== "SELLER" && user?.role !== "SUPERADMIN" && user?.role !== "ADMIN") {
+      } else if (user?.role !== "SELLER") {
         router.push("/seller/apply");
       }
     }
@@ -42,7 +42,7 @@ export default function SellerDashboardLayout({ children }: { children: React.Re
     );
   }
 
-  if (!isAuthenticated || (user?.role !== "SELLER" && user?.role !== "SUPERADMIN" && user?.role !== "ADMIN")) {
+  if (!isAuthenticated || user?.role !== "SELLER") {
     return null;
   }
 

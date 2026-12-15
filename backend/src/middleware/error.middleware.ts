@@ -188,6 +188,12 @@ export function errorHandler(
     message = error.message;
     if (error.name === 'ValidationError') statusCode = 400;
     if (error.name === 'UnauthorizedError') statusCode = 401;
+    // Unexpected errors can name tables, files or hosts. They are logged below;
+    // in production the caller only learns that something went wrong.
+    if (statusCode === 500 && config.nodeEnv === 'production') {
+      console.error('[ERROR] unexpected:', error);
+      message = 'Something went wrong. Please try again.';
+    }
   }
 
   // Stack trace — development only

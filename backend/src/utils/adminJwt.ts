@@ -5,6 +5,8 @@ export interface AdminTokenPayload {
   adminId: string;
   email: string;
   role: 'superadmin';
+  /** The AdminSession row this token belongs to; it must still be active. */
+  sessionId: string;
 }
 
 /** What a full admin session token carries: password and second factor both passed. */
@@ -21,15 +23,13 @@ export interface AdminChallengePayload {
 export const ADMIN_CHALLENGE_COOKIE = 'admin_2fa';
 export const ADMIN_CHALLENGE_TTL_MS = 10 * 60 * 1000;
 
+const ALGORITHM = 'HS256' as const;
+
 const getSecret = (): string => {
-  const secret = process.env.ADMIN_JWT_SECRET;
-  if (!secret) {
-    if (config.nodeEnv === 'production') {
-      throw new Error('ADMIN_JWT_SECRET environment variable is not defined');
-    }
-    return 'fallback_dev_admin_secret'; // Fallback for dev ONLY
-  }
-  return secret;
+  const secret = config.adminJwtSecret;
+  if (secret) return secret;
+  if (config.nodeEnv === 'test') return 'test_admin_secret';
+  throw new Error('ADMIN_JWT_SECRET environment variable is not defined');
 };
 
 /**
@@ -41,24 +41,26 @@ export const signAdminToken = (payload: AdminTokenPayload): string => {
     adminId: payload.adminId,
     email: payload.email,
     role: 'superadmin',
+    sessionId: payload.sessionId,
     mfa: true,
   };
   return jwt.sign(claims, getSecret(), {
-    expiresIn: '8h', // Expiry: 8 hours as requested
+    algorithm: ALGORITHM,
+    expiresIn: '8h',
   });
 };
 
 /**
  * Verify a full admin session token. Tokens from before two-factor sign-in
- * (no `mfa` claim) and challenge tokens are refused.
+ * (no `mfa` claim), without a session id, and challenge tokens are refused.
  */
 export const verifyAdminToken = (token: string): AdminTokenPayload | null => {
   try {
-    const decoded = jwt.verify(token, getSecret()) as Partial<AdminSessionClaims>;
-    if (decoded.mfa !== true || decoded.role !== 'superadmin' || !decoded.adminId || !decoded.email) {
+    const decoded = jwt.verify(token, getSecret(), { algorithms: [ALGORITHM] }) as Partial<AdminSessionClaims>;
+    if (decoded.mfa !== true || decoded.role !== 'superadmin' || !decoded.adminId || !decoded.email || !decoded.sessionId) {
       return null;
     }
-    return { adminId: decoded.adminId, email: decoded.email, role: 'superadmin' };
+    return { adminId: decoded.adminId, email: decoded.email, role: 'superadmin', sessionId: decoded.sessionId };
   } catch {
     return null;
   }
@@ -66,27 +68,18 @@ export const verifyAdminToken = (token: string): AdminTokenPayload | null => {
 
 export const signAdminChallengeToken = (adminId: string): string => {
   const payload: AdminChallengePayload = { adminId, purpose: 'admin-2fa' };
-  return jwt.sign(payload, getSecret(), { expiresIn: Math.floor(ADMIN_CHALLENGE_TTL_MS / 1000) });
+  return jwt.sign(payload, getSecret(), {
+    algorithm: ALGORITHM,
+    expiresIn: Math.floor(ADMIN_CHALLENGE_TTL_MS / 1000),
+  });
 };
 
 export const verifyAdminChallengeToken = (token: string): AdminChallengePayload | null => {
   try {
-    const decoded = jwt.verify(token, getSecret()) as Partial<AdminChallengePayload>;
+    const decoded = jwt.verify(token, getSecret(), { algorithms: [ALGORITHM] }) as Partial<AdminChallengePayload>;
     if (decoded.purpose !== 'admin-2fa' || !decoded.adminId) return null;
     return { adminId: decoded.adminId, purpose: 'admin-2fa' };
   } catch {
     return null;
   }
-};
-
-export const refreshAdminToken = (token: string): string | null => {
-  const decoded = verifyAdminToken(token);
-  if (!decoded) return null;
-
-  // Re-sign with the same payload to reset the 8h expiration
-  return signAdminToken({
-    adminId: decoded.adminId,
-    email: decoded.email,
-    role: decoded.role,
-  });
 };

@@ -1,12 +1,14 @@
+import type { Request } from 'express';
+import type { OrderStatus, Prisma } from '@prisma/client';
 import { prisma } from '../config/database.js';
 import { logAdminActivity } from './admin-activity.service.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { releaseSellerEarnings } from './seller-order.service.js';
 
 export class AdminOrderService {
-  async getOrders(page: number = 1, limitValue: number = 20, status?: string, search?: string) {
+  async getOrders(page: number = 1, limitValue: number = 20, status?: OrderStatus, search?: string) {
     const limit = Math.min(limitValue, 100);
-    const where: any = {};
+    const where: Prisma.OrderWhereInput = {};
 
     if (status) where.status = status;
     if (search) {
@@ -56,14 +58,14 @@ export class AdminOrderService {
     };
   }
 
-  async updateOrderStatus(orderId: string, status: string, trackingNumber?: string, notes?: string, req?: any) {
+  async updateOrderStatus(orderId: string, status: OrderStatus, notes: string | undefined, req: Request) {
     // Cancelling and refunding belong to the sellers (POST /api/seller/orders/:id/cancel
     // and /refund), which also refund the customer, take back the seller's
     // earnings and restore stock. Admins only move fulfilment along.
     if (status === 'CANCELLED' || status === 'REFUNDED') {
       throw new ApiError(400, 'Orders are cancelled or refunded by their sellers, from the seller dashboard.');
     }
-    const validStatuses = [
+    const validStatuses: OrderStatus[] = [
       'PENDING', 'PAYMENT_PENDING', 'CONFIRMED', 'PROCESSING',
       'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'FAILED',
     ];
@@ -78,7 +80,7 @@ export class AdminOrderService {
       throw new ApiError(409, `This order was ${current.status.toLowerCase()} by its sellers and can't be changed.`);
     }
 
-    const updateData: any = { status };
+    const updateData: Prisma.OrderUpdateInput = { status };
     if (status === 'CONFIRMED') updateData.confirmedAt = new Date();
     if (notes) updateData.notes = notes;
 
@@ -110,15 +112,13 @@ export class AdminOrderService {
       return updatedOrder;
     });
 
-    if (req) {
-      logAdminActivity({
-        req,
-        action: 'UPDATE_ORDER_STATUS',
-        entityType: 'order',
-        entityId: orderId,
-        details: { newStatus: status, notes },
-      });
-    }
+    logAdminActivity({
+      req,
+      action: 'UPDATE_ORDER_STATUS',
+      entityType: 'order',
+      entityId: orderId,
+      details: { oldStatus: current.status, newStatus: status, notes },
+    });
 
     return order;
   }

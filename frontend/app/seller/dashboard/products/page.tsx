@@ -26,6 +26,12 @@ const formatCurrency = (amountInPesewas: number | undefined) => {
     : `₵0.00`;
 };
 
+const statusLabel = (p: Product) =>
+  p.isActive ? "Active" : p.hiddenByAdmin ? "Hidden by admin" : "Draft";
+
+const toggleLabel = (p: Product) =>
+  p.isActive ? "Deactivate" : p.hiddenByAdmin ? "Hidden by an admin. Contact support to have it shown again." : "Activate";
+
 export default function SellerProductsPage() {
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search, 500);
@@ -89,8 +95,9 @@ export default function SellerProductsPage() {
         queryClient.invalidateQueries({ queryKey: ['seller-products'] });
         queryClient.invalidateQueries({ queryKey: ['seller-dashboard-stats'] });
      },
-     onError: () => {
-        toast.error("Failed to update status");
+     onError: (err: Error) => {
+        toast.error(err.message || "Failed to update status");
+        queryClient.invalidateQueries({ queryKey: ['seller-products'] });
      }
   });
 
@@ -194,15 +201,17 @@ export default function SellerProductsPage() {
                            <span className={`w-fit px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${
                               product.isActive 
                                  ? 'bg-green-100 text-green-700' 
-                                 : 'bg-slate-100 text-slate-600'
+                                 : product.hiddenByAdmin ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-600'
                            }`}>
-                              {product.isActive ? 'Active' : 'Draft'}
+                              {statusLabel(product)}
                            </span>
                         </div>
                         <div className="flex items-center gap-1">
                            <button 
-                              disabled={toggleStatusMutation.isPending}
+                              disabled={toggleStatusMutation.isPending || product.hiddenByAdmin}
                               onClick={() => handleToggleStatus(product)}
+                              title={toggleLabel(product)}
+                              aria-label={toggleLabel(product)}
                               className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition disabled:opacity-50"
                            >
                               {product.isActive ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -265,21 +274,22 @@ export default function SellerProductsPage() {
                                  </span>
                               </td>
                               <td className="px-6 py-4">
-                                 <span className={`px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide ${
+                                 <span className={`whitespace-nowrap px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide ${
                                     product.isActive 
                                        ? 'bg-green-100 text-green-700' 
-                                       : 'bg-slate-100 text-slate-600'
+                                       : product.hiddenByAdmin ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-600'
                                  }`}>
-                                    {product.isActive ? 'Active' : 'Draft'}
+                                    {statusLabel(product)}
                                  </span>
                               </td>
                               <td className="px-6 py-4 text-right">
                                  <div className="flex items-center justify-end gap-2">
                                     <button 
-                                       disabled={toggleStatusMutation.isPending}
+                                       disabled={toggleStatusMutation.isPending || product.hiddenByAdmin}
                                        onClick={() => handleToggleStatus(product)}
                                        className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition disabled:opacity-50"
-                                       title={product.isActive ? "Deactivate" : "Activate"}
+                                       title={toggleLabel(product)}
+                                       aria-label={toggleLabel(product)}
                                     >
                                        {product.isActive ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                                     </button>

@@ -27,14 +27,14 @@ import { redisService } from './redis.service.js';
  * Flash Sales have a separate 10-minute cache and support pagination.
  */
 
-const HOMEPAGE_CACHE_KEY = 'homepage:feeds';
+export const HOMEPAGE_CACHE_KEY = 'homepage:feeds';
 const HOMEPAGE_CACHE_TTL = 900; // 15 minutes
 const FEED_LIMIT = 12;
 const CATEGORY_FEED_LIMIT = 8;
 const MAX_CATEGORY_ROWS = 6;
 
 // Flash Sales specific constants
-const FLASH_SALES_CACHE_PREFIX = 'flash-sales';
+export const FLASH_SALES_CACHE_PREFIX = 'flash-sales';
 const FLASH_SALES_CACHE_TTL = 600; // 10 minutes
 const FLASH_SALES_TOP_PICKS_LIMIT = 6;
 const FLASH_SALES_DEFAULT_LIMIT = 20;

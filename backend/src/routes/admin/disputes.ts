@@ -1,103 +1,103 @@
-import { Router, Request, Response } from 'express';
+import { Router } from 'express';
+import { DisputeStatus, FlagStatus } from '@prisma/client';
+import { z } from 'zod';
 import prisma from '../../config/database.js';
+import { logAction } from '../../middleware/adminLogger.js';
+import { validate } from '../../middleware/validate.middleware.js';
+import { clearProductCaches } from '../../services/product.service.js';
+import { asyncHandler } from '../../utils/async-handler.js';
 
 const router = Router();
 
-// ==========================================
-// ORDER DISPUTES
-// ==========================================
+const MAX_ROWS = 200;
 
-router.get('/', async (req: Request, res: Response) => {
-  try {
-    const disputes = await prisma.dispute.findMany({
-      include: {
-        order: { select: { orderNumber: true } },
-        user: { select: { firstName: true, lastName: true, email: true } },
-        seller: { select: { businessName: true } }
-      },
-      orderBy: { createdAt: 'desc' }
-    });
+// ==================== ORDER DISPUTES ====================
 
-    const formattedDisputes = disputes.map((d: any) => ({
+router.get('/', asyncHandler(async (_req, res) => {
+  const disputes = await prisma.dispute.findMany({
+    include: {
+      order: { select: { orderNumber: true } },
+      user: { select: { firstName: true, lastName: true } },
+      seller: { select: { businessName: true } },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: MAX_ROWS,
+  });
+
+  res.json({
+    success: true,
+    data: disputes.map((d) => ({
       id: d.id,
       orderNumber: d.order.orderNumber,
       customerName: `${d.user.firstName} ${d.user.lastName}`,
       sellerName: d.seller.businessName,
       reason: d.reason,
       status: d.status,
-      date: d.createdAt.toISOString()
-    }));
+      date: d.createdAt.toISOString(),
+    })),
+  });
+}));
 
-    res.status(200).json({ success: true, data: formattedDisputes });
-  } catch (error) {
-    console.error('[Admin Disputes] Fetch Error:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch disputes' });
-  }
-});
-
-router.put('/:id/status', async (req: Request, res: Response) => {
-  try {
+router.put(
+  '/:id/status',
+  validate(z.object({ status: z.nativeEnum(DisputeStatus) })),
+  asyncHandler(async (req, res) => {
     const { id } = req.params;
-    const { status } = req.body;
+    const { status } = req.body as { status: DisputeStatus };
+    const dispute = await prisma.dispute.update({ where: { id }, data: { status } });
+    logAction(req, 'UPDATE_DISPUTE_STATUS', 'dispute', id, { status });
+    res.json({ success: true, data: dispute });
+  }),
+);
 
-    const dispute = await prisma.dispute.update({
-      where: { id },
-      data: { status }
-    });
+// ==================== FLAGGED PRODUCTS ====================
 
-    res.status(200).json({ success: true, data: dispute });
-  } catch (error) {
-    console.error('[Admin Disputes] Update Status Error:', error);
-    res.status(500).json({ success: false, error: 'Failed to update dispute status' });
-  }
-});
+router.get('/flagged-products', asyncHandler(async (_req, res) => {
+  const flagged = await prisma.flaggedProduct.findMany({
+    include: {
+      product: { select: { name: true, seller: { select: { businessName: true } } } },
+      user: { select: { firstName: true, lastName: true } },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: MAX_ROWS,
+  });
 
-// ==========================================
-// FLAGGED PRODUCTS
-// ==========================================
-
-router.get('/flagged-products', async (req: Request, res: Response) => {
-  try {
-    const flagged = await prisma.flaggedProduct.findMany({
-      include: {
-        product: { select: { name: true, seller: { select: { businessName: true } } } },
-        user: { select: { firstName: true, lastName: true } }
-      },
-      orderBy: { createdAt: 'desc' }
-    });
-
-    const formattedFlagged = flagged.map((f: any) => ({
+  res.json({
+    success: true,
+    data: flagged.map((f) => ({
       id: f.id,
       productName: f.product.name,
       sellerName: f.product.seller?.businessName || 'Unknown Seller',
       reportedBy: f.user ? `${f.user.firstName} ${f.user.lastName}` : 'Anonymous',
       reason: f.reason,
       status: f.status,
-      date: f.createdAt.toISOString()
-    }));
+      date: f.createdAt.toISOString(),
+    })),
+  });
+}));
 
-    res.status(200).json({ success: true, data: formattedFlagged });
-  } catch (error) {
-    console.error('[Admin Disputes] Fetch Flagged Products Error:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch flagged products' });
-  }
-});
-
-router.put('/flagged-products/:id/status', async (req: Request, res: Response) => {
-  try {
+router.put(
+  '/flagged-products/:id/status',
+  validate(z.object({ status: z.nativeEnum(FlagStatus) })),
+  asyncHandler(async (req, res) => {
     const { id } = req.params;
-    const { status } = req.body;
-
-    const flagged = await prisma.flaggedProduct.update({
-      where: { id },
-      data: { status }
+    const { status } = req.body as { status: FlagStatus };
+    const { report: flagged, hidden } = await prisma.$transaction(async (tx) => {
+      const report = await tx.flaggedProduct.update({ where: { id }, data: { status } });
+      // Acting on a report takes the product off the store. Only an admin can restore it, in Products.
+      const hidden = status === 'ACTION_TAKEN'
+        ? await tx.product.update({
+            where: { id: report.productId },
+            data: { isActive: false, hiddenByAdmin: true },
+            select: { id: true, slug: true, sku: true },
+          })
+        : null;
+      return { report, hidden };
     });
-
-    res.status(200).json({ success: true, data: flagged });
-  } catch (error) {
-    console.error('[Admin Disputes] Update Flagged Product Status Error:', error);
-    res.status(500).json({ success: false, error: 'Failed to update flagged product status' });
-  }
-});
+    if (hidden) await clearProductCaches(hidden);
+    logAction(req, 'UPDATE_FLAGGED_PRODUCT_STATUS', 'flagged_product', id, { status });
+    res.json({ success: true, data: flagged });
+  }),
+);
 
 export default router;

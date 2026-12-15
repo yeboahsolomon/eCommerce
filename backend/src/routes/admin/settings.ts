@@ -1,146 +1,73 @@
-import { Router, Request, Response } from 'express';
+import { Router } from 'express';
+import { z } from 'zod';
 import prisma from '../../config/database.js';
-import bcrypt from 'bcryptjs';
+import { ApiError } from '../../middleware/error.middleware.js';
+import { logAction } from '../../middleware/adminLogger.js';
+import { adminTwoFactorLimiter } from '../../middleware/adminRateLimit.js';
+import { validate } from '../../middleware/validate.middleware.js';
+import { adminAuthService } from '../../services/admin-auth.service.js';
+import { asyncHandler } from '../../utils/async-handler.js';
 
 const router = Router();
 
-// Profile
-router.get('/profile', async (req: Request, res: Response) => {
-  try {
-    const adminId = (req as any).admin.id;
-    const admin = await prisma.superAdmin.findUnique({
-      where: { id: adminId },
-      select: { id: true, name: true, email: true, phone: true, avatarUrl: true, lastLoginAt: true }
-    });
-    
-    if (!admin) {
-      return res.status(404).json({ success: false, error: 'Admin not found' });
-    }
+const PROFILE_FIELDS = { id: true, name: true, email: true, phone: true, avatarUrl: true, lastLoginAt: true } as const;
 
-    res.status(200).json({ success: true, data: admin });
-  } catch (error) {
-    console.error('[Admin Settings] Fetch Profile Error:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch profile' });
-  }
+const updateProfileSchema = z.object({
+  name: z.string().trim().min(1, 'Enter your name').max(100),
+  email: z.string().trim().toLowerCase().email('Enter a valid email').max(254),
+  phone: z.string().trim().max(20).nullish(),
+  /** Needed only to change the email, which is what you sign in with. */
+  currentPassword: z.string().max(200).optional(),
 });
 
-router.put('/profile', async (req: Request, res: Response) => {
-  try {
-    const adminId = (req as any).admin.id;
-    const { name, email, phone, currentPassword, newPassword } = req.body;
+// PlatformSettings also has maintenanceMode, autoApproveSellers,
+// maxProductsPerSeller and payoutProcessingDays, but nothing reads them, so
+// they can't be changed here until something does.
+const updateConfigSchema = z.object({ commissionRate: z.number().min(0).max(50) });
 
-    const admin = await prisma.superAdmin.findUnique({ where: { id: adminId } });
-    if (!admin) return res.status(404).json({ success: false, error: 'Admin not found' });
+// ==================== PROFILE ====================
+// Passwords and sessions are under /api/admin/auth.
 
-    let updateData: any = { name, email, phone };
+router.get('/profile', asyncHandler(async (req, res) => {
+  const admin = await prisma.superAdmin.findUnique({ where: { id: req.admin!.id }, select: PROFILE_FIELDS });
+  res.json({ success: true, data: admin });
+}));
 
-    if (currentPassword && newPassword) {
-      const isValid = await bcrypt.compare(currentPassword, admin.passwordHash);
-      if (!isValid) {
-        return res.status(400).json({ success: false, error: 'Invalid current password' });
-      }
-      updateData.passwordHash = await bcrypt.hash(newPassword, 10);
-    }
+router.put('/profile', adminTwoFactorLimiter, validate(updateProfileSchema), asyncHandler(async (req, res) => {
+  const { name, email, phone, currentPassword } = req.body as z.infer<typeof updateProfileSchema>;
+  const { id: adminId, email: oldEmail } = req.admin!;
 
-    const updatedAdmin = await prisma.superAdmin.update({
-      where: { id: adminId },
-      data: updateData,
-      select: { id: true, name: true, email: true, phone: true, avatarUrl: true }
-    });
-
-    res.status(200).json({ success: true, data: updatedAdmin });
-  } catch (error) {
-    console.error('[Admin Settings] Update Profile Error:', error);
-    res.status(500).json({ success: false, error: 'Failed to update profile' });
+  // An open session alone must not be enough to take the account over.
+  if (email !== oldEmail && !(currentPassword && (await adminAuthService.checkPassword(adminId, currentPassword)))) {
+    throw new ApiError(400, 'Enter your current password to change your email.');
   }
-});
 
-// Config
-router.get('/config', async (req: Request, res: Response) => {
-  try {
-    let config = await prisma.platformSettings.findUnique({ where: { id: 'global' } });
-    
-    // Auto-create if it doesn't exist
-    if (!config) {
-      config = await prisma.platformSettings.create({
-        data: { id: 'global' }
-      });
-    }
+  const admin = await prisma.superAdmin.update({
+    where: { id: adminId },
+    data: { name, email, phone: phone || null },
+    select: PROFILE_FIELDS,
+  });
+  logAction(req, 'UPDATE_ADMIN_PROFILE', 'super_admin', adminId, email !== oldEmail ? { oldEmail, newEmail: email } : undefined);
+  res.json({ success: true, message: 'Profile updated', data: admin });
+}));
 
-    res.status(200).json({ success: true, data: config });
-  } catch (error) {
-    console.error('[Admin Settings] Fetch Config Error:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch config' });
-  }
-});
+// ==================== PLATFORM CONFIG ====================
 
-router.put('/config', async (req: Request, res: Response) => {
-  try {
-    const adminId = (req as any).admin.id;
-    const { commissionRate, maintenanceMode, autoApproveSellers, maxProductsPerSeller, payoutProcessingDays } = req.body;
+router.get('/config', asyncHandler(async (_req, res) => {
+  const config = await prisma.platformSettings.upsert({ where: { id: 'global' }, update: {}, create: { id: 'global' } });
+  res.json({ success: true, data: config });
+}));
 
-    const config = await prisma.platformSettings.upsert({
-      where: { id: 'global' },
-      update: {
-        commissionRate: parseFloat(commissionRate),
-        maintenanceMode,
-        autoApproveSellers,
-        maxProductsPerSeller: parseInt(maxProductsPerSeller, 10),
-        payoutProcessingDays: parseInt(payoutProcessingDays, 10),
-        updatedBy: adminId
-      },
-      create: {
-        id: 'global',
-        commissionRate: parseFloat(commissionRate),
-        maintenanceMode,
-        autoApproveSellers,
-        maxProductsPerSeller: parseInt(maxProductsPerSeller, 10),
-        payoutProcessingDays: parseInt(payoutProcessingDays, 10),
-        updatedBy: adminId
-      }
-    });
-
-    res.status(200).json({ success: true, data: config });
-  } catch (error) {
-    console.error('[Admin Settings] Update Config Error:', error);
-    res.status(500).json({ success: false, error: 'Failed to update config' });
-  }
-});
-
-// Sessions
-router.get('/sessions', async (req: Request, res: Response) => {
-  try {
-    const adminId = (req as any).admin.id;
-    
-    // Fetch sessions from the tracking table
-    const sessions = await prisma.adminSession.findMany({
-      where: { adminId },
-      orderBy: { lastSeenAt: 'desc' }
-    });
-
-    // If none exist (since JWT doesn't insert them yet), mock current session
-    if (sessions.length === 0) {
-      return res.status(200).json({
-        success: true,
-        data: [
-          {
-            id: 'current-jwt',
-            device: 'Current Device',
-            browser: 'Chrome / Web',
-            os: 'Windows 11',
-            ipAddress: req.ip || '127.0.0.1',
-            lastSeenAt: new Date().toISOString(),
-            status: 'ACTIVE'
-          }
-        ]
-      });
-    }
-
-    res.status(200).json({ success: true, data: sessions });
-  } catch (error) {
-    console.error('[Admin Settings] Fetch Sessions Error:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch sessions' });
-  }
-});
+router.put('/config', validate(updateConfigSchema), asyncHandler(async (req, res) => {
+  const changes = req.body as z.infer<typeof updateConfigSchema>;
+  const data = { ...changes, updatedBy: req.admin!.id };
+  const config = await prisma.platformSettings.upsert({
+    where: { id: 'global' },
+    update: data,
+    create: { id: 'global', ...data },
+  });
+  logAction(req, 'UPDATE_PLATFORM_SETTINGS', 'platform_settings', 'global', changes);
+  res.json({ success: true, message: 'Settings saved', data: config });
+}));
 
 export default router;

@@ -64,12 +64,17 @@ export async function authenticate(
         email: true,
         role: true,
         emailVerified: true,
+        status: true,
         sellerProfile: { select: { id: true, isActive: true } },
       },
     });
 
     if (!user) {
       throw new ApiError(401, "User no longer exists.");
+    }
+    // An admin can suspend an account while its access token is still valid.
+    if (user.status === "SUSPENDED" || user.status === "DEACTIVATED") {
+      throw new ApiError(401, "This account is not active.");
     }
 
     // Attach user to request
@@ -92,9 +97,11 @@ export async function authenticate(
 }
 
 /**
- * Middleware to check if user has admin role
+ * Sellers only. There is deliberately no "or admin" here: store accounts have
+ * no admin powers, whatever their role. Admins sign in separately, with an
+ * authenticator code (see admin-auth.middleware.ts).
  */
-export function requireAdmin(
+export function requireSeller(
   req: Request,
   res: Response,
   next: NextFunction,
@@ -104,29 +111,8 @@ export function requireAdmin(
     return;
   }
 
-  if (req.user.role !== "SUPERADMIN") {
-    next(new ApiError(403, "Admin access required."));
-    return;
-  }
-
-  next();
-}
-
-/**
- * Middleware to check if user has seller or admin role
- */
-export function requireSellerOrAdmin(
-  req: Request,
-  res: Response,
-  next: NextFunction,
-): void {
-  if (!req.user) {
-    next(new ApiError(401, "Authentication required."));
-    return;
-  }
-
-  if (req.user.role !== "SUPERADMIN" && req.user.role !== "SELLER") {
-    next(new ApiError(403, "Seller or Admin access required."));
+  if (req.user.role !== "SELLER") {
+    next(new ApiError(403, "Seller access required."));
     return;
   }
 
@@ -199,11 +185,12 @@ export async function optionalAuth(
         email: true,
         role: true,
         emailVerified: true,
+        status: true,
         sellerProfile: { select: { id: true, isActive: true } },
       },
     });
 
-    if (user) {
+    if (user && user.status !== "SUSPENDED" && user.status !== "DEACTIVATED") {
       req.user = {
         id: user.id,
         email: user.email,

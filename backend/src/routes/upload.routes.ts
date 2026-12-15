@@ -1,6 +1,6 @@
 
 import { Router, Request, Response, NextFunction } from 'express';
-import { authenticate, requireSellerOrAdmin } from '../middleware/auth.middleware.js';
+import { authenticate, requireSeller } from '../middleware/auth.middleware.js';
 import { prisma } from '../config/database.js';
 import { r2Service } from '../services/r2.service.js';
 import { v4 as uuidv4 } from 'uuid';
@@ -62,7 +62,7 @@ router.post(
 router.post(
   '/url',
   authenticate,
-  requireSellerOrAdmin,
+  requireSeller,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { fileName, fileType, productId } = req.body;
@@ -87,15 +87,13 @@ router.post(
       }
 
       // Check ownership if SELLER
-      if (req.user?.role === 'SELLER') {
-          if (!req.user.sellerProfile) {
-              throw new ApiError(403, 'Seller profile not found');
-          }
-           // Allow if owner OR if product has no seller (admin created?) - strictly enforce owner for now
-          if (product.sellerId !== req.user.sellerProfile.id) {
-            throw new ApiError(403, 'You can only upload images for your own products');
-          }
-      }
+        if (!req.user!.sellerProfile) {
+            throw new ApiError(403, 'Seller profile not found');
+        }
+         // Allow if owner OR if product has no seller (admin created?) - strictly enforce owner for now
+        if (product.sellerId !== req.user!.sellerProfile.id) {
+          throw new ApiError(403, 'You can only upload images for your own products');
+        }
 
 
       const extension = fileName.split('.').pop();
@@ -128,7 +126,7 @@ router.post(
 router.post(
   '/persist',
   authenticate,
-  requireSellerOrAdmin,
+  requireSeller,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { productId, storageKey, fileSize, mimeType, isPrimary } = req.body;
@@ -147,11 +145,9 @@ router.post(
         throw new ApiError(404, 'Product not found');
       }
 
-      if (req.user?.role === 'SELLER') {
-          if (product.sellerId !== req.user.sellerProfile?.id) {
-            throw new ApiError(403, 'Unauthorized');
-          }
-      }
+        if (product.sellerId !== req.user!.sellerProfile?.id) {
+          throw new ApiError(403, 'Unauthorized');
+        }
 
       // Construct Public URL
       const publicUrl = r2Service.getPublicUrl(storageKey);
@@ -200,7 +196,7 @@ router.post(
 router.delete(
   '/:imageId',
   authenticate,
-  requireSellerOrAdmin,
+  requireSeller,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { imageId } = req.params;
@@ -215,11 +211,9 @@ router.delete(
       }
 
       // Verify ownership
-      if (req.user?.role === 'SELLER') {
-          if (image.product.sellerId !== req.user.sellerProfile?.id) {
-            throw new ApiError(403, 'Unauthorized');
-          }
-      }
+        if (image.product.sellerId !== req.user!.sellerProfile?.id) {
+          throw new ApiError(403, 'Unauthorized');
+        }
 
       // Delete from R2 if storageKey exists
       if (image.storageKey) {
@@ -268,7 +262,7 @@ router.delete(
 router.put(
     '/reorder',
     authenticate,
-    requireSellerOrAdmin,
+    requireSeller,
     async (req: Request, res: Response, next: NextFunction) => {
         try {
             const { productId, imageIds } = req.body; // Array of IDs in order
@@ -281,11 +275,9 @@ router.put(
             const product = await prisma.product.findUnique({ where: { id: productId }});
              if (!product) throw new ApiError(404, "Product not found");
              
-             if (req.user?.role === 'SELLER') {
-                 if (product.sellerId !== req.user.sellerProfile?.id) {
-                     throw new ApiError(403, "Unauthorized");
-                 }
-             }
+               if (product.sellerId !== req.user!.sellerProfile?.id) {
+                   throw new ApiError(403, "Unauthorized");
+               }
 
             // Update sortOrders
             // Transaction?

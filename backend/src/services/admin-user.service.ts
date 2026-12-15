@@ -1,13 +1,16 @@
+import type { Request } from 'express';
+import type { Prisma, Role, AccountStatus } from '@prisma/client';
+import { ApiError } from '../middleware/error.middleware.js';
 import { prisma } from '../config/database.js';
-import { logAdminActivity } from './admin-activity.service.js';
+import { logAdminActivity, type AdminAction } from './admin-activity.service.js';
 
 export class AdminUserService {
   /**
    * Get a paginated list of users with optional filtering
    */
-  async getUsers(page: number = 1, limitValue: number = 20, search?: string, status?: string, role?: string) {
+  async getUsers(page: number = 1, limitValue: number = 20, search?: string, status?: AccountStatus, role?: Role) {
     const limit = Math.min(limitValue, 100);
-    const where: any = {};
+    const where: Prisma.UserWhereInput = {};
 
     if (search) {
       where.OR = [
@@ -97,7 +100,7 @@ export class AdminUserService {
     });
 
     if (!user) {
-      throw new Error('User not found');
+      throw new ApiError(404, 'User not found');
     }
 
     return user;
@@ -106,18 +109,14 @@ export class AdminUserService {
   /**
    * Update a user's status (e.g. ACTIVE, SUSPENDED, DEACTIVATED)
    */
-  async updateUserStatus(userId: string, status: string, req: any) {
-    if (!['ACTIVE', 'SUSPENDED', 'DEACTIVATED'].includes(status)) {
-      throw new Error('Invalid status');
-    }
-
+  async updateUserStatus(userId: string, status: AccountStatus, req: Request) {
     const user = await prisma.user.update({
       where: { id: userId },
-      data: { status: status as 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED' },
+      data: { status },
       select: { id: true, email: true, status: true },
     });
 
-    const actionMap: Record<string, any> = {
+    const actionMap: Record<AccountStatus, AdminAction> = {
       ACTIVE: 'ACTIVATE_USER',
       SUSPENDED: 'SUSPEND_USER',
       DEACTIVATED: 'DEACTIVATE_USER',
@@ -137,12 +136,7 @@ export class AdminUserService {
   /**
    * Perform a soft-delete (deactivation) of a user
    */
-  async deactivateUser(userId: string, req: any) {
-    // Prevent deleting self
-    if (userId === req.user?.id) {
-      throw new Error('Cannot delete your own account');
-    }
-
+  async deactivateUser(userId: string, req: Request) {
     const user = await prisma.user.update({
       where: { id: userId },
       data: { status: 'DEACTIVATED' },

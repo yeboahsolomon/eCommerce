@@ -26,17 +26,16 @@ export const useAdminAuthStore = create<AdminAuthState>((set) => ({
 
   checkAuth: async () => {
     set({ isLoading: true });
-    try {
-      const response = await adminAuthApi.getMe();
-      if (response.success && response.admin) {
-        set({ admin: response.admin, isAuthenticated: true });
-      } else {
-        set({ admin: null, isAuthenticated: false });
-      }
-    } catch {
-      set({ admin: null, isAuthenticated: false });
-    } finally {
-      set({ isLoading: false });
+    const response = await adminAuthApi.getMe();
+    if (response.success && response.admin) {
+      set({ admin: response.admin, isAuthenticated: true, isLoading: false });
+    } else if (response.status === 401) {
+      set({ admin: null, isAuthenticated: false, isLoading: false });
+    } else {
+      // The server is busy or unreachable, which says nothing about the
+      // session. proxy.ts let the page open, so stay; each request is still
+      // checked by the API.
+      set({ isAuthenticated: true, isLoading: false });
     }
   },
 

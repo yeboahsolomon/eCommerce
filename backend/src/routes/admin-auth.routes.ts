@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { adminAuthService } from '../services/admin-auth.service.js';
+import { adminAuthService, adminPasswordSchema } from '../services/admin-auth.service.js';
 import { admin2faService } from '../services/admin-2fa.service.js';
 import {
   ADMIN_CHALLENGE_COOKIE,
@@ -12,6 +12,12 @@ import { ApiResponseHandler } from '../utils/response.js';
 import { adminTwoFactorLimiter } from '../middleware/adminRateLimit.js';
 import { config } from '../config/env.js';
 import prisma from '../config/database.js';
+import { z } from 'zod';
+import { validate } from '../middleware/validate.middleware.js';
+import { ApiError } from '../middleware/error.middleware.js';
+import { ADMIN_SESSION_TTL_MS, adminSessionService } from '../services/admin-session.service.js';
+import { asyncHandler } from '../utils/async-handler.js';
+import { clientIp } from '../utils/client-ip.js';
 
 // ─────────────────────────────────────────────────────────────
 // Admin sign-in is two steps, and both are required:
@@ -32,17 +38,22 @@ import prisma from '../config/database.js';
 const publicRouter = Router();
 const router = Router();
 
-const SESSION_MAX_AGE_MS = 8 * 60 * 60 * 1000; // 8 hours, matches the JWT
+const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Enter your current password').max(200),
+    newPassword: adminPasswordSchema,
+  })
+  .refine((v) => v.currentPassword !== v.newPassword, {
+    path: ['newPassword'],
+    message: 'The new password must be different from the current one',
+  });
 
-function clientIp(req: Request): string {
-  return (
-    (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
-    req.socket?.remoteAddress ||
-    'unknown'
-  );
-}
+// One answer for every way the password step can fail, so it can't be used
+// to find out which emails are admins or whether an account is locked.
+const LOGIN_REFUSED =
+  'Incorrect email or password. After 5 failed attempts an account is locked for 15 minutes.';
 
-function challengeCookieOptions() {
+function adminCookieOptions() {
   return {
     httpOnly: true,
     secure: config.nodeEnv === 'production',
@@ -55,7 +66,7 @@ async function logSecurityEvent(req: Request, email: string, status: 'SUCCESS' |
   try {
     await prisma.securityLog.create({
       data: {
-        email: email.toLowerCase(),
+        email: email.toLowerCase().slice(0, 254),
         ipAddress: clientIp(req),
         status,
         userAgent: `[admin] ${note}: ${req.headers['user-agent'] ?? 'unknown'}`.slice(0, 500),
@@ -65,23 +76,6 @@ async function logSecurityEvent(req: Request, email: string, status: 'SUCCESS' |
     // A failed log write must not decide whether someone can sign in.
     console.error('Admin security log write failed:', error);
   }
-}
-
-/** Count a wrong second-factor code toward the account lockout. Returns true when now locked. */
-async function recordFailedSecondFactor(adminId: string): Promise<boolean> {
-  const updated = await prisma.superAdmin.update({
-    where: { id: adminId },
-    data: { failedLoginAttempts: { increment: 1 } },
-    select: { failedLoginAttempts: true },
-  });
-  if (updated.failedLoginAttempts >= 5) {
-    await prisma.superAdmin.update({
-      where: { id: adminId },
-      data: { lockedUntil: new Date(Date.now() + 15 * 60 * 1000) },
-    });
-    return true;
-  }
-  return false;
 }
 
 /**
@@ -99,12 +93,12 @@ async function adminFromChallenge(req: Request, res: Response) {
 
   const admin = await prisma.superAdmin.findUnique({ where: { id: challenge.adminId } });
   if (!admin || !admin.isActive) {
-    res.clearCookie(ADMIN_CHALLENGE_COOKIE, challengeCookieOptions());
+    res.clearCookie(ADMIN_CHALLENGE_COOKIE, adminCookieOptions());
     ApiResponseHandler.error(res, 'Your sign-in has expired. Please enter your email and password again.', 401);
     return null;
   }
   if (admin.lockedUntil && admin.lockedUntil > new Date()) {
-    res.clearCookie(ADMIN_CHALLENGE_COOKIE, challengeCookieOptions());
+    res.clearCookie(ADMIN_CHALLENGE_COOKIE, adminCookieOptions());
     ApiResponseHandler.error(res, 'Account locked due to too many failed attempts. Try again later.', 403);
     return null;
   }
@@ -115,12 +109,11 @@ async function adminFromChallenge(req: Request, res: Response) {
 async function completeSignIn(req: Request, res: Response, admin: { id: string; name: string; email: string }) {
   await adminAuthService.handleSuccessfulLogin(admin.id, clientIp(req));
 
-  res.clearCookie(ADMIN_CHALLENGE_COOKIE, challengeCookieOptions());
-  res.cookie('admin_token', signAdminToken({ adminId: admin.id, email: admin.email, role: 'superadmin' }), {
-    httpOnly: true,
-    secure: config.nodeEnv === 'production',
-    sameSite: 'lax',
-    maxAge: SESSION_MAX_AGE_MS,
+  res.clearCookie(ADMIN_CHALLENGE_COOKIE, adminCookieOptions());
+  const sessionId = await adminSessionService.create(admin, req);
+  res.cookie('admin_token', signAdminToken({ adminId: admin.id, email: admin.email, role: 'superadmin', sessionId }), {
+    ...adminCookieOptions(),
+    maxAge: ADMIN_SESSION_TTL_MS,
   });
 
   return { name: admin.name, email: admin.email, role: 'superadmin' as const };
@@ -132,42 +125,36 @@ async function completeSignIn(req: Request, res: Response, admin: { id: string; 
 
 publicRouter.post('/login', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { email, password } = req.body;
-
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
     if (!email || !password) {
       return ApiResponseHandler.error(res, 'Email and password are required', 400);
     }
 
     const admin = await adminAuthService.getAdminByEmail(email);
+    // Compared even when there is no such admin, so both take the same time.
+    const isMatch = await adminAuthService.comparePassword(password, admin?.passwordHash);
 
     if (!admin) {
-      return ApiResponseHandler.error(res, 'Invalid credentials', 401);
+      await logSecurityEvent(req, email, 'FAILED', 'unknown email');
+      return ApiResponseHandler.error(res, LOGIN_REFUSED, 401);
     }
-
-    if (!admin.isActive) {
-      return ApiResponseHandler.error(res, 'Admin account has been deactivated', 403);
+    if (!admin.isActive || (admin.lockedUntil && admin.lockedUntil > new Date())) {
+      await logSecurityEvent(req, admin.email, 'BLOCKED', admin.isActive ? 'account locked' : 'account deactivated');
+      return ApiResponseHandler.error(res, LOGIN_REFUSED, 401);
     }
-
-    // Check if account is locked
-    if (admin.lockedUntil && admin.lockedUntil > new Date()) {
-      return ApiResponseHandler.error(res, 'Account locked due to too many failed attempts. Try again later.', 403);
-    }
-
-    const isMatch = await adminAuthService.comparePassword(password, admin.passwordHash);
-
     if (!isMatch) {
-      await logSecurityEvent(req, admin.email, 'FAILED', 'wrong password');
-      await adminAuthService.handleFailedLogin(admin.id, admin.failedLoginAttempts);
-      // The service throws an ApiError which will be caught by the error handler
-      return;
+      const locked = await adminAuthService.recordFailedAttempt(admin.id);
+      await logSecurityEvent(req, admin.email, locked ? 'BLOCKED' : 'FAILED', 'wrong password');
+      return ApiResponseHandler.error(res, LOGIN_REFUSED, 401);
     }
 
     // The password is right, but that alone never opens a session. The
     // failed-attempt counter is only reset once the second factor passes too,
     // so wrong codes and wrong passwords share one lockout.
-    res.clearCookie('admin_token', { path: '/' });
+    res.clearCookie('admin_token', adminCookieOptions());
     res.cookie(ADMIN_CHALLENGE_COOKIE, signAdminChallengeToken(admin.id), {
-      ...challengeCookieOptions(),
+      ...adminCookieOptions(),
       maxAge: ADMIN_CHALLENGE_TTL_MS,
     });
 
@@ -205,10 +192,10 @@ publicRouter.post('/2fa/verify', adminTwoFactorLimiter, async (req: Request, res
       : await admin2faService.verifyCode(admin.id, code);
 
     if (!check.ok) {
-      const locked = await recordFailedSecondFactor(admin.id);
+      const locked = await adminAuthService.recordFailedAttempt(admin.id);
       await logSecurityEvent(req, admin.email, locked ? 'BLOCKED' : 'FAILED', recoveryCode ? 'wrong recovery code' : 'wrong 2FA code');
       if (locked) {
-        res.clearCookie(ADMIN_CHALLENGE_COOKIE, challengeCookieOptions());
+        res.clearCookie(ADMIN_CHALLENGE_COOKIE, adminCookieOptions());
         return ApiResponseHandler.error(res, 'Account locked due to too many failed attempts. Try again in 15 minutes.', 403);
       }
       return ApiResponseHandler.error(
@@ -270,10 +257,10 @@ publicRouter.post('/2fa/enable', adminTwoFactorLimiter, async (req: Request, res
     const recoveryCodes = code ? await admin2faService.confirmSetup(admin.id, code) : null;
 
     if (!recoveryCodes) {
-      const locked = await recordFailedSecondFactor(admin.id);
+      const locked = await adminAuthService.recordFailedAttempt(admin.id);
       await logSecurityEvent(req, admin.email, locked ? 'BLOCKED' : 'FAILED', 'wrong code during 2FA setup');
       if (locked) {
-        res.clearCookie(ADMIN_CHALLENGE_COOKIE, challengeCookieOptions());
+        res.clearCookie(ADMIN_CHALLENGE_COOKIE, adminCookieOptions());
         return ApiResponseHandler.error(res, 'Account locked due to too many failed attempts. Try again in 15 minutes.', 403);
       }
       return ApiResponseHandler.error(res, 'That code is not valid. Scan the QR code again and enter the newest code.', 401);
@@ -293,12 +280,14 @@ publicRouter.post('/2fa/enable', adminTwoFactorLimiter, async (req: Request, res
 // ============================================================
 
 /**
- * Clear the admin session by removing the `admin_token` cookie.
+ * End this session on the server as well as in the browser, so a copy of
+ * the cookie is no use afterwards.
  */
 router.post('/logout', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    res.clearCookie('admin_token', { path: '/' });
-    res.clearCookie(ADMIN_CHALLENGE_COOKIE, challengeCookieOptions());
+    await adminSessionService.end(req.admin!.id, req.admin!.sessionId);
+    res.clearCookie('admin_token', adminCookieOptions());
+    res.clearCookie(ADMIN_CHALLENGE_COOKIE, adminCookieOptions());
     return res.json({ success: true });
   } catch (error) {
     next(error);
@@ -313,19 +302,9 @@ router.post('/logout', async (req: Request, res: Response, next: NextFunction) =
  * Return the currently authenticated admin's profile.
  * Requires `requireSuperAdmin` (applied by centralized router).
  */
-router.get('/me', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const adminId = req.admin!.adminId ?? req.admin!.id;
-    const admin = await adminAuthService.getAdminById(adminId);
-
-    if (!admin) {
-      return ApiResponseHandler.error(res, 'Admin not found', 404);
-    }
-
-    return res.json({ success: true, admin });
-  } catch (error) {
-    next(error);
-  }
+router.get('/me', (req: Request, res: Response) => {
+  const { adminId: _adminId, sessionId: _sessionId, ...admin } = req.admin!;
+  res.json({ success: true, admin });
 });
 
 // ============================================================
@@ -380,47 +359,56 @@ router.post('/2fa/recovery-codes', adminTwoFactorLimiter, async (req: Request, r
 });
 
 // ============================================================
+// Sessions: see where this account is signed in, and end sessions
+// ============================================================
+
+router.get('/sessions', asyncHandler(async (req, res) => {
+  const sessions = await adminSessionService.listActive(req.admin!.id, req.admin!.sessionId);
+  ApiResponseHandler.success(res, sessions);
+}));
+
+/** End every other session ("sign out everywhere else"). */
+router.delete('/sessions', asyncHandler(async (req, res) => {
+  const ended = await adminSessionService.endOthers(req.admin!.id, req.admin!.sessionId);
+  await logSecurityEvent(req, req.admin!.email, 'SUCCESS', `signed out ${ended} other session(s)`);
+  ApiResponseHandler.success(res, { ended }, 'Signed out everywhere else.');
+}));
+
+router.delete('/sessions/:id', asyncHandler(async (req, res) => {
+  if (req.params.id === req.admin!.sessionId) {
+    throw new ApiError(400, 'This is the session you are using. Use Log out instead.');
+  }
+  const ended = await adminSessionService.end(req.admin!.id, req.params.id);
+  if (!ended) throw new ApiError(404, 'That session has already ended.');
+  await logSecurityEvent(req, req.admin!.email, 'SUCCESS', 'ended another session');
+  ApiResponseHandler.success(res, null, 'Session ended.');
+}));
+
+// ============================================================
 // POST /api/admin/auth/change-password
 // ============================================================
 
 /**
- * Change the current admin's password.
- * Requires `requireSuperAdmin` (applied by centralized router).
+ * Change the signed-in admin's password, and sign out every other session:
+ * if the old password had leaked, whoever used it is out at once.
  */
-router.post('/change-password', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { currentPassword, newPassword } = req.body;
+router.post('/change-password', adminTwoFactorLimiter, validate(changePasswordSchema), asyncHandler(async (req, res) => {
+  const { currentPassword, newPassword } = req.body as z.infer<typeof changePasswordSchema>;
+  const { id: adminId, email, sessionId } = req.admin!;
 
-    if (!currentPassword || !newPassword) {
-      return ApiResponseHandler.error(res, 'Current and new passwords are required', 400);
-    }
-
-    const adminId = req.admin!.adminId ?? req.admin!.id;
-    // We need the full record to get the hash
-    const admin = await prisma.superAdmin.findUnique({ where: { id: adminId } });
-
-    if (!admin) {
-      return ApiResponseHandler.error(res, 'Admin not found', 404);
-    }
-
-    const isMatch = await adminAuthService.comparePassword(currentPassword, admin.passwordHash);
-
-    if (!isMatch) {
-      return ApiResponseHandler.error(res, 'Incorrect current password', 401);
-    }
-
-    const newHash = await adminAuthService.hashPassword(newPassword);
-
-    await prisma.superAdmin.update({
-      where: { id: adminId },
-      data: { passwordHash: newHash }
-    });
-
-    return res.json({ success: true });
-  } catch (error) {
-    next(error);
+  if (!(await adminAuthService.checkPassword(adminId, currentPassword))) {
+    await logSecurityEvent(req, email, 'FAILED', 'password change refused');
+    throw new ApiError(400, 'Your current password is incorrect.');
   }
-});
+
+  await prisma.superAdmin.update({
+    where: { id: adminId },
+    data: { passwordHash: await adminAuthService.hashPassword(newPassword) },
+  });
+  await adminSessionService.endOthers(adminId, sessionId);
+  await logSecurityEvent(req, email, 'SUCCESS', 'password changed');
+  ApiResponseHandler.success(res, null, 'Password changed. Your other sessions were signed out.');
+}));
 
 export { publicRouter as adminAuthPublicRoutes };
 export default router;

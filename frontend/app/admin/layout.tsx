@@ -22,8 +22,8 @@ export default function AdminLayout({
   const isMobileMenuOpen = menuOpenOn === pathname;
   const setIsMobileMenuOpen = (open: boolean) => setMenuOpenOn(open ? pathname : null);
 
-  // Allow access to login/register pages without auth
-  const isAuthPage = pathname === "/admin/login" || pathname === "/admin/register";
+  // Allow access to the login page without auth
+  const isAuthPage = pathname === "/admin/login";
 
   // proxy.ts has already checked the session cookie before this page was
   // served, so the shell and the page render straight away, and the

@@ -87,6 +87,9 @@ export interface PaystackRefundResponse {
   data: any;
 }
 
+/** Paystack answered, and said no: nothing was sent. (A timeout is not this.) */
+export class PaystackRejectedError extends Error {}
+
 class PaystackService {
   private secretKey: string;
   private publicKey: string;
@@ -466,7 +469,9 @@ class PaystackService {
 
       const data = await response.json() as any;
       if (!data.status) {
-        throw new Error(data.message || 'Failed to initiate transfer');
+        const message = data.message || 'Failed to initiate transfer';
+        // Only a 4xx is a clear "no"; after a 5xx the transfer may still exist.
+        throw response.status < 500 ? new PaystackRejectedError(message) : new Error(message);
       }
 
       return {
