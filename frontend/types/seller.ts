@@ -140,6 +140,19 @@ export interface SellerOrderSummary {
   };
 }
 
+/** Result of a seller cancelling or refunding their part of an order. */
+export interface SellerOrderCloseResult {
+  sellerOrderId: string;
+  status: 'CANCELLED' | 'REFUNDED';
+  /** The customer's whole order; closed once every seller's part is. */
+  orderStatus: string;
+  /** Pesewas returned to the customer for this seller's part */
+  refundedInPesewas: number;
+  /** ORIGINAL_PAYMENT: refunded via Paystack; MOBILE_MONEY: sent to the customer's MoMo number; NONE: nothing had been paid */
+  refund: 'ORIGINAL_PAYMENT' | 'MOBILE_MONEY' | 'NONE';
+  restocked: boolean;
+}
+
 export interface SellerDashboardStats {
   stats: {
     /** Pesewas */

@@ -1,5 +1,7 @@
 import { prisma } from '../config/database.js';
 import { logAdminActivity } from './admin-activity.service.js';
+import { ApiError } from '../middleware/error.middleware.js';
+import { releaseSellerEarnings } from './seller-order.service.js';
 
 export class AdminOrderService {
   async getOrders(page: number = 1, limitValue: number = 20, status?: string, search?: string) {
@@ -55,21 +57,29 @@ export class AdminOrderService {
   }
 
   async updateOrderStatus(orderId: string, status: string, trackingNumber?: string, notes?: string, req?: any) {
+    // Cancelling and refunding belong to the sellers (POST /api/seller/orders/:id/cancel
+    // and /refund), which also refund the customer, take back the seller's
+    // earnings and restore stock. Admins only move fulfilment along.
+    if (status === 'CANCELLED' || status === 'REFUNDED') {
+      throw new ApiError(400, 'Orders are cancelled or refunded by their sellers, from the seller dashboard.');
+    }
     const validStatuses = [
       'PENDING', 'PAYMENT_PENDING', 'CONFIRMED', 'PROCESSING',
-      'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED', 'REFUNDED', 'FAILED',
+      'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'FAILED',
     ];
 
     if (!validStatuses.includes(status)) {
-      throw new Error('Invalid order status');
+      throw new ApiError(400, 'Invalid order status');
+    }
+
+    const current = await prisma.order.findUnique({ where: { id: orderId }, select: { status: true } });
+    if (!current) throw new ApiError(404, 'Order not found');
+    if (current.status === 'CANCELLED' || current.status === 'REFUNDED') {
+      throw new ApiError(409, `This order was ${current.status.toLowerCase()} by its sellers and can't be changed.`);
     }
 
     const updateData: any = { status };
     if (status === 'CONFIRMED') updateData.confirmedAt = new Date();
-    if (status === 'CANCELLED') {
-      updateData.cancelledAt = new Date();
-      updateData.cancellationReason = notes || 'Cancelled by admin';
-    }
     if (notes) updateData.notes = notes;
 
     const order = await prisma.$transaction(async (tx) => {
@@ -81,40 +91,19 @@ export class AdminOrderService {
 
       if (status === 'DELIVERED') {
         const sellerOrders = await tx.sellerOrder.findMany({
-          where: { orderId, status: { not: 'DELIVERED' } },
-          include: { seller: { include: { wallet: true } } },
+          // Parts a seller cancelled or refunded stay closed.
+          where: { orderId, status: { in: ['PENDING', 'PROCESSING', 'SHIPPED'] } },
         });
 
         for (const sellerOrder of sellerOrders) {
-          await tx.sellerOrder.update({
-            where: { id: sellerOrder.id },
-            data: { status: 'DELIVERED' },
+          // Guarded, so a part the seller changed meanwhile isn't settled twice.
+          const { count } = await tx.sellerOrder.updateMany({
+            where: { id: sellerOrder.id, status: sellerOrder.status },
+            data: { status: 'DELIVERED', deliveredAt: new Date() },
           });
+          if (count === 0) continue;
 
-          const payoutAmount = sellerOrder.payoutAmountInPesewas;
-          const wallet = sellerOrder.seller?.wallet;
-
-          if (wallet && payoutAmount > 0) {
-            await tx.sellerWallet.update({
-              where: { id: wallet.id },
-              data: {
-                pendingBalance: { decrement: payoutAmount },
-                currentBalance: { increment: payoutAmount },
-              },
-            });
-
-            await tx.transaction.create({
-              data: {
-                walletId: wallet.id,
-                type: 'SALE_CLEARED',
-                amount: payoutAmount,
-                balanceBefore: wallet.currentBalance,
-                balanceAfter: wallet.currentBalance + payoutAmount,
-                description: `Payment cleared for delivered order #${updatedOrder.orderNumber}`,
-                referenceId: sellerOrder.id,
-              },
-            });
-          }
+          await releaseSellerEarnings(tx, sellerOrder, updatedOrder.orderNumber);
         }
       }
 

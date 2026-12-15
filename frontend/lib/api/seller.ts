@@ -5,6 +5,7 @@ import type {
   PayoutRequestResult,
   PublicSellerProfile,
   SellerDashboardStats,
+  SellerOrderCloseResult,
   SellerOrderSummary,
   SellerProfile,
   SellerProfileBase,
@@ -50,6 +51,16 @@ export const sellerApi = {
 
   async updateSellerOrderStatus(orderId: string, status: string) {
     return request<{ order: { id: string; status: string } }>('PATCH', `/seller/orders/${orderId}/status`, { status });
+  },
+
+  /** Cancel an order that hasn't shipped: refunds the customer and restores stock. */
+  async cancelSellerOrder(orderId: string, reason: string) {
+    return request<SellerOrderCloseResult>('POST', `/seller/orders/${orderId}/cancel`, { reason });
+  },
+
+  /** Refund a shipped or delivered order; restock if the items came back. */
+  async refundSellerOrder(orderId: string, reason: string, restock: boolean) {
+    return request<SellerOrderCloseResult>('POST', `/seller/orders/${orderId}/refund`, { reason, restock });
   },
 
   // Wallet & Payouts

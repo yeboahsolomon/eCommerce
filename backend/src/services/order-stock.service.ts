@@ -7,7 +7,8 @@ type Tx = Prisma.TransactionClient;
 const UNPAID_STATUSES = ['PENDING', 'PAYMENT_PENDING'] as const;
 
 /**
- * Put back the stock an order reserved when it was created.
+ * Put back the stock an order reserved when it was created (or, with
+ * sellerOrderId, only the stock of one seller's items).
  * Mirrors the decrement in order.service: variant stock for variant lines,
  * product stock otherwise, and only for products that track inventory.
  */
@@ -16,9 +17,11 @@ export async function restoreOrderStock(
   orderId: string,
   notes: string,
   userId?: string | null,
+  options: { sellerOrderId?: string } = {},
 ) {
   const items = await tx.orderItem.findMany({
-    where: { orderId },
+    // One seller's part of the order, or the whole order.
+    where: options.sellerOrderId ? { orderId, sellerOrderId: options.sellerOrderId } : { orderId },
     include: { product: true, variant: true },
   });
 

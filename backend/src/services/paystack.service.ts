@@ -267,9 +267,14 @@ class PaystackService {
     }
   }
 
-  // Create a refund
+  // Create a refund. Like checkout, this goes to Paystack whenever a secret key
+  // is set (a test key refunds test payments); it is only simulated without one.
   async createRefund(reference: string, amount?: number): Promise<boolean> {
-    if (!this.secretKey || config.nodeEnv !== 'production') {
+    if (!this.secretKey) {
+      if (config.nodeEnv === 'production') {
+        console.error('Paystack refund refused: no secret key configured');
+        return false;
+      }
       console.log('💳 [Paystack Sandbox] Refund created for:', reference);
       return true;
     }
@@ -293,6 +298,21 @@ class PaystackService {
       console.error('Paystack refund error:', error);
       return false;
     }
+  }
+
+  /**
+   * The mobile money network of a Ghana phone number (0XX…, 233XX…, +233XX…),
+   * by prefix, as accepted by getMomoProviderCode; null if it isn't one.
+   */
+  momoNetworkFromPhone(phone: string | null | undefined): 'MTN' | 'TELECEL' | 'AIRTELTIGO' | null {
+    const digits = (phone || '').replace(/\D/g, '');
+    const local = digits.startsWith('233') ? `0${digits.slice(3)}` : digits;
+    if (!/^0\d{9}$/.test(local)) return null;
+    const prefix = local.slice(0, 3);
+    if (['024', '025', '053', '054', '055', '059'].includes(prefix)) return 'MTN';
+    if (['020', '050'].includes(prefix)) return 'TELECEL';
+    if (['026', '027', '056', '057'].includes(prefix)) return 'AIRTELTIGO';
+    return null;
   }
 
   // Get public key (for frontend)

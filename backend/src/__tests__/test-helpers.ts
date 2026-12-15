@@ -17,6 +17,7 @@ import { signAdminToken } from '../utils/adminJwt.js';
 function createMockModel() {
   return {
     findUnique: vi.fn(),
+    findUniqueOrThrow: vi.fn(),
     findFirst: vi.fn(),
     findMany: vi.fn(),
     create: vi.fn(),
@@ -91,6 +92,10 @@ export const mockPaystackService = {
   verifyWebhookSignature: vi.fn(),
   getBanks: vi.fn(),
   createRefund: vi.fn(),
+  createTransferRecipient: vi.fn(),
+  initiateTransfer: vi.fn(),
+  getMomoProviderCode: vi.fn(),
+  momoNetworkFromPhone: vi.fn(),
   getPublicKey: vi.fn(() => 'pk_test_mock'),
 };
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useQuery,useMutation,useQueryClient } from "@tanstack/react-query";
 import {
@@ -14,6 +14,9 @@ ShoppingBag
 } from "lucide-react";
 import { toast } from "sonner";
 import Image from "next/image";
+import type { SellerOrderCloseResult, SellerOrderSummary } from "@/types/seller";
+
+type CloseKind = "CANCEL" | "REFUND";
 
 const formatCurrency = (amountInPesewas: number | undefined) => {
   return typeof amountInPesewas === 'number' 
@@ -60,6 +63,33 @@ export default function SellerOrdersPage() {
      }
   });
 
+  // Cancel (not shipped yet) or refund (shipped/delivered) this seller's part of an order.
+  const [closing, setClosing] = useState<{ order: SellerOrderSummary; kind: CloseKind } | null>(null);
+  const closeOrderMutation = useMutation({
+     mutationFn: async ({ order, kind, reason, restock }: { order: SellerOrderSummary; kind: CloseKind; reason: string; restock: boolean }) => {
+        const res = kind === "CANCEL"
+           ? await api.cancelSellerOrder(order.id, reason)
+           : await api.refundSellerOrder(order.id, reason, restock);
+        if (!res.success || !res.data) throw new Error(res.message || "Something went wrong");
+        return res.data;
+     },
+     onSuccess: (result: SellerOrderCloseResult, { kind }) => {
+        const done = kind === "CANCEL" ? "Order cancelled." : "Order refunded.";
+        const amount = formatCurrency(result.refundedInPesewas);
+        const money =
+           result.refund === "ORIGINAL_PAYMENT" ? ` ${amount} is on its way back to the customer's original payment method.`
+           : result.refund === "MOBILE_MONEY" ? ` ${amount} is on its way to the customer's mobile money.`
+           : " The customer hadn't paid yet, so there was nothing to refund.";
+        toast.success(done + money);
+        setClosing(null);
+        // Orders, stats and wallet all change.
+        void queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith("seller") });
+     },
+     onError: (err: Error) => {
+        toast.error(err.message || "Couldn't update the order");
+     },
+  });
+
   const toggleExpand = (id: string) => {
     setExpandedOrder(expandedOrder === id ? null : id);
   };
@@ -71,6 +101,7 @@ export default function SellerOrdersPage() {
       case 'SHIPPED': return 'bg-purple-100 text-purple-700';
       case 'DELIVERED': return 'bg-green-100 text-green-700';
       case 'CANCELLED': return 'bg-red-100 text-red-700';
+      case 'REFUNDED': return 'bg-pink-100 text-pink-700';
       default: return 'bg-slate-100 text-slate-700';
     }
   };
@@ -92,7 +123,7 @@ export default function SellerOrdersPage() {
 
       {/* Filters */}
       <div className="bg-white p-4 rounded-xl border border-slate-100 flex gap-4 overflow-x-auto">
-         {['ALL', 'PENDING', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED'].map((status) => (
+         {['ALL', 'PENDING', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'REFUNDED'].map((status) => (
             <button
                key={status}
                onClick={() => {
@@ -215,6 +246,22 @@ export default function SellerOrdersPage() {
                                              {updateStatusMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Mark as Shipped"}
                                           </button>
                                        )}
+                                       {(order.status === 'PENDING' || order.status === 'PROCESSING') && (
+                                          <button
+                                            onClick={() => setClosing({ order, kind: "CANCEL" })}
+                                            className="bg-white border border-red-200 text-red-600 px-4 py-2 rounded-lg text-sm font-bold hover:bg-red-50 transition"
+                                          >
+                                             Cancel order
+                                          </button>
+                                       )}
+                                       {(order.status === 'SHIPPED' || order.status === 'DELIVERED') && (
+                                          <button
+                                            onClick={() => setClosing({ order, kind: "REFUND" })}
+                                            className="bg-white border border-red-200 text-red-600 px-4 py-2 rounded-lg text-sm font-bold hover:bg-red-50 transition"
+                                          >
+                                             Refund order
+                                          </button>
+                                       )}
                                        <button className="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm font-bold hover:bg-slate-50 transition">
                                           Print Invoice
                                        </button>
@@ -250,6 +297,113 @@ export default function SellerOrdersPage() {
             </>
          )}
       </div>
+
+      {closing && (
+         <CloseOrderDialog
+            key={closing.order.id + closing.kind}
+            order={closing.order}
+            kind={closing.kind}
+            isPending={closeOrderMutation.isPending}
+            onClose={() => setClosing(null)}
+            onSubmit={(reason, restock) => closeOrderMutation.mutate({ order: closing.order, kind: closing.kind, reason, restock })}
+         />
+      )}
+    </div>
+  );
+}
+
+function CloseOrderDialog({
+  order,
+  kind,
+  isPending,
+  onClose,
+  onSubmit,
+}: {
+  order: SellerOrderSummary;
+  kind: CloseKind;
+  isPending: boolean;
+  onClose: () => void;
+  onSubmit: (reason: string, restock: boolean) => void;
+}) {
+  const [reason, setReason] = useState("");
+  const [restock, setRestock] = useState(true);
+  const isCancel = kind === "CANCEL";
+  const amount = formatCurrency(order.totalAmount);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !isPending) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isPending, onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-slate-900/50" onClick={isPending ? undefined : onClose} aria-hidden="true" />
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="close-order-title"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (reason.trim().length >= 3) onSubmit(reason.trim(), restock);
+        }}
+        className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4"
+      >
+        <h2 id="close-order-title" className="text-lg font-bold text-slate-900">
+          {isCancel ? "Cancel" : "Refund"} order #{order.orderNumber}?
+        </h2>
+        <p className="text-sm text-slate-600">
+          {isCancel
+            ? `If the customer paid online, they get ${amount} back for your items. The items go back into stock and this sale is taken out of your earnings.`
+            : `The customer gets ${amount} back for your items and this sale is taken out of your earnings${order.status === "DELIVERED" ? ", including your available balance. For a cash-on-delivery order, the refund is sent to the customer's mobile money and charged to your balance, since you collected the cash" : ""}.`}{" "}
+          This can&apos;t be undone.
+        </p>
+        <label className="block">
+          <span className="block text-sm font-medium text-slate-700 mb-1">
+            Reason <span className="font-normal text-slate-400">(the customer will see this)</span>
+          </span>
+          <textarea
+            autoFocus
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            rows={3}
+            maxLength={500}
+            placeholder={isCancel ? "e.g. This item is out of stock" : "e.g. The item arrived damaged"}
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </label>
+        {!isCancel && (
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={restock}
+              onChange={(e) => setRestock(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-slate-300"
+            />
+            The items came back to me. Put them back in stock.
+          </label>
+        )}
+        <div className="flex justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isPending}
+            className="px-4 py-2 rounded-lg text-sm font-bold text-slate-700 border border-slate-300 hover:bg-slate-50 transition disabled:opacity-50"
+          >
+            Keep order
+          </button>
+          <button
+            type="submit"
+            disabled={isPending || reason.trim().length < 3}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold text-white bg-red-600 hover:bg-red-700 transition disabled:opacity-50"
+          >
+            {isPending && <Loader2 className="w-4 h-4 animate-spin" />}
+            {isCancel ? "Cancel order" : `Refund ${amount}`}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

@@ -31,11 +31,6 @@ const paystackPaymentSchema = z.object({
     .optional(),
 });
 
-const refundSchema = z.object({
-  reason: z.string().min(5, "Refund reason must be at least 5 characters"),
-  amountInPesewas: z.number().int().positive().optional(),
-});
-
 // ==================== MTN MOMO (Direct) ====================
 
 router.post(
@@ -343,55 +338,6 @@ router.get("/methods", (req: Request, res: Response) => {
 });
 
 // ==================== REFUNDS ====================
-
-router.post(
-  "/refund/:orderId",
-  authMiddleware,
-  validate(refundSchema),
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { orderId } = req.params;
-      const user = (req as any).user;
-
-      if (user.role !== "SUPERADMIN") {
-        return res
-          .status(403)
-          .json({ success: false, message: "Admin access required" });
-      }
-
-      const { reason, amountInPesewas } = req.body;
-
-      const data = await paymentService.processRefund(
-        orderId,
-        reason,
-        amountInPesewas,
-        user.id,
-      );
-      res.json({
-        success: true,
-        message: "Refund processed successfully",
-        data,
-      });
-    } catch (error: any) {
-      if (
-        error.message === "Order not found" ||
-        error.message === "No successful payment to refund" ||
-        error.message.startsWith("Maximum refundable")
-      ) {
-        res
-          .status(error.message === "Order not found" ? 404 : 400)
-          .json({ success: false, message: error.message });
-        return;
-      }
-      // Specific error handling for gateway failed
-      if (error.message.startsWith("Refund processing failed")) {
-        res.status(500).json({ success: false, message: error.message });
-        return;
-      }
-      next(error);
-    }
-  },
-);
 
 router.get(
   "/refunds/:orderId",

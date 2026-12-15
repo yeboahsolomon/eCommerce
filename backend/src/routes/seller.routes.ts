@@ -18,6 +18,7 @@ import { emailService } from '../services/email.service.js';
 import { config } from '../config/env.js';
 import prisma from '../config/database.js';
 import { ApiError } from '../middleware/error.middleware.js';
+import { closeSellerOrder } from '../services/seller-order.service.js';
 
 const router = Router();
 const sellerService = new SellerService();
@@ -433,6 +434,51 @@ router.patch(
     }
   }
 );
+
+/**
+ * POST /api/seller/orders/:id/cancel   body: { reason }
+ * POST /api/seller/orders/:id/refund   body: { reason, restock? }
+ * The seller closes their own part of an order: the customer is refunded,
+ * the seller's earnings for it are taken back, and stock is put back.
+ * Cancel is for orders not yet shipped; refund for shipped or delivered ones.
+ */
+for (const kind of ['cancel', 'refund'] as const) {
+  router.post(
+    `/orders/:id/${kind}`,
+    authenticate,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+        if (reason.length < 3 || reason.length > 500) {
+          throw new ApiError(400, 'Give a reason between 3 and 500 characters. The customer will see it.');
+        }
+        if (req.body?.restock !== undefined && typeof req.body.restock !== 'boolean') {
+          throw new ApiError(400, 'restock must be true or false');
+        }
+
+        const profile = await prisma.sellerProfile.findUnique({
+          where: { userId: req.user!.id },
+          select: { id: true },
+        });
+        if (!profile) throw new ApiError(404, 'Seller profile not found');
+
+        const result = await closeSellerOrder(
+          profile.id,
+          req.params.id,
+          { kind: kind === 'cancel' ? 'CANCEL' : 'REFUND', reason, restock: req.body?.restock },
+          req.user!.id,
+        );
+        res.json({
+          success: true,
+          message: kind === 'cancel' ? 'Order cancelled' : 'Order refunded',
+          data: result,
+        });
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
+}
 
 
 

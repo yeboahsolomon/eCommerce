@@ -3,6 +3,7 @@ import { config } from '../config/env.js';
 import { CreateSellerProfileInput, UpdateSellerProfileInput } from '../utils/validators.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { paystackService } from './paystack.service.js';
+import { releaseSellerEarnings } from './seller-order.service.js';
 
 export class SellerService {
   
@@ -272,6 +273,18 @@ export class SellerService {
     const profile = await this.getProfileByUserId(userId);
     if (!profile) throw new ApiError(404, 'Seller profile not found');
 
+    if (status === 'CANCELLED' || status === 'REFUNDED') {
+      throw new ApiError(
+        400,
+        'Use the Cancel or Refund action on the order, so the customer gets their money back and stock is updated.',
+      );
+    }
+    // Fulfilment only moves forward, one step at a time.
+    const NEXT: Record<string, string> = { PENDING: 'PROCESSING', PROCESSING: 'SHIPPED', SHIPPED: 'DELIVERED' };
+    if (!Object.values(NEXT).includes(status)) {
+      throw new ApiError(400, 'Invalid order status');
+    }
+
     const order = await prisma.sellerOrder.findUnique({
       where: { id: orderId },
     });
@@ -283,40 +296,33 @@ export class SellerService {
     if (order.status === status) {
       return order; // No change needed
     }
+    if (NEXT[order.status] !== status) {
+      throw new ApiError(409, `A ${order.status.toLowerCase()} order can't be marked ${status.toLowerCase()}.`);
+    }
 
     return await prisma.$transaction(async (tx) => {
-      const updatedOrder = await tx.sellerOrder.update({
+      // Guarded on the current status, so a double click can't apply it twice
+      // (and release the seller's earnings twice on DELIVERED).
+      const { count } = await tx.sellerOrder.updateMany({
+        where: { id: orderId, status: order.status },
+        data: {
+          status: status as any,
+          ...(status === 'SHIPPED' ? { shippedAt: new Date() } : {}),
+          ...(status === 'DELIVERED' ? { deliveredAt: new Date() } : {}),
+        },
+      });
+      if (count === 0) {
+        throw new ApiError(409, 'This order was just updated. Refresh the page and try again.');
+      }
+      const updatedOrder = await tx.sellerOrder.findUniqueOrThrow({
         where: { id: orderId },
-        data: { status: status as any },
-        include: { seller: { include: { wallet: true } }, order: true }
+        include: { order: true }
       });
 
-      // Move pending to current balance when DELIVERED
+      // Settle the seller's wallet for this delivery (pending → available,
+      // or the platform fee for a cash-on-delivery order).
       if (status === 'DELIVERED') {
-         const payoutAmount = updatedOrder.payoutAmountInPesewas;
-         const wallet = updatedOrder.seller?.wallet;
-         if (wallet && payoutAmount > 0) {
-            await tx.sellerWallet.update({
-              where: { id: wallet.id },
-              data: {
-                pendingBalance: { decrement: payoutAmount },
-                currentBalance: { increment: payoutAmount }
-              }
-            });
-
-            // Create a transaction record for this clearance
-            await tx.transaction.create({
-              data: {
-                walletId: wallet.id,
-                type: 'SALE_CLEARED',
-                amount: payoutAmount,
-                balanceBefore: wallet.currentBalance,
-                balanceAfter: wallet.currentBalance + payoutAmount,
-                description: `Payment cleared for delivered order #${updatedOrder.order.orderNumber}`,
-                referenceId: updatedOrder.id
-              }
-            });
-         }
+        await releaseSellerEarnings(tx, updatedOrder, updatedOrder.order.orderNumber);
       }
 
       return updatedOrder;

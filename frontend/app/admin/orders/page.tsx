@@ -26,7 +26,7 @@ const statusColors: Record<string, string> = {
   FAILED: "text-red-500",
 };
 
-// Every status the backend accepts, in the order an order moves through them.
+// Every order status, in the order an order moves through them (for filtering).
 const statusOptions = [
   "PENDING",
   "PAYMENT_PENDING",
@@ -40,13 +40,17 @@ const statusOptions = [
   "FAILED",
 ];
 
+// Cancelling and refunding are done by each seller from the seller dashboard
+// (that refunds the customer and restores stock), so admins can't pick them,
+// and an order the sellers have closed can't be changed here.
+const CLOSED_STATUSES = new Set(["CANCELLED", "REFUNDED"]);
+const adminStatusOptions = statusOptions.filter((s) => !CLOSED_STATUSES.has(s));
+
 // Changes with lasting effects are confirmed first; the rest apply at once.
-// What each one does (or doesn't do) on the server, in admin-order.service.ts:
+// What each one does on the server, in admin-order.service.ts:
 const CONFIRM_STATUSES: Record<string, string> = {
   DELIVERED: "This releases the sellers' earnings for this order into their withdrawable balance, and can't be undone.",
-  CANCELLED: "This only changes the status: no refund is issued and stock isn't put back.",
-  REFUNDED: "This only changes the status: no money is sent back to the customer by this action.",
-  FAILED: "This only changes the status.",
+  FAILED: "This only changes the status: no refund is issued and stock isn't put back.",
 };
 
 const PAGE_SIZE = 20;
@@ -203,6 +207,14 @@ function AdminOrders() {
                       ₵{((order.totalInPesewas || 0) / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                     </td>
                     <td className="py-3 px-4">
+                      {CLOSED_STATUSES.has(order.status) ? (
+                        <span
+                          className={`px-2 py-1 rounded text-xs font-medium bg-slate-700/60 ${statusColors[order.status] || "text-slate-400"}`}
+                          title={`${orderStatusLabel(order.status)} by the seller`}
+                        >
+                          {orderStatusLabel(order.status)}
+                        </span>
+                      ) : (
                       <div className="flex items-center gap-2">
                         <select
                           value={order.status}
@@ -211,7 +223,7 @@ function AdminOrders() {
                           aria-label={`Status of order ${order.orderNumber}`}
                           className={`px-2 py-1 rounded text-xs font-medium border-0 cursor-pointer bg-slate-700 disabled:opacity-50 ${statusColors[order.status] || "text-slate-400"}`}
                         >
-                          {statusOptions.map((status) => (
+                          {adminStatusOptions.map((status) => (
                             <option key={status} value={status} className="bg-slate-800 text-white">
                               {orderStatusLabel(status)}
                             </option>
@@ -219,6 +231,7 @@ function AdminOrders() {
                         </select>
                         {updatingId === order.id && <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />}
                       </div>
+                      )}
                     </td>
                     <td className="py-3 px-4">
                       <div className="flex items-center justify-end">
