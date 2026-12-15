@@ -16,6 +16,7 @@ import transactionRoutes from './transactions.js';
 import settingsRoutes from './settings.js';
 import disputeRoutes from './disputes.js';
 import announcementRoutes from './announcements.js';
+import notificationRoutes from './notifications.js';
 
 // ─────────────────────────────────────────────────────────────
 // Centralised Admin Router
@@ -26,7 +27,8 @@ import announcementRoutes from './announcements.js';
 //
 // Route structure:
 //   /api/admin/auth                → login (+ 2FA step), logout, me, change-password, 2fa/*, sessions
-//   /api/admin/dashboard|analytics|alerts|badges → overview numbers
+//   /api/admin/dashboard|analytics|badges → overview numbers
+//   /api/admin/notifications       → the bell: activity, work waiting, read marks
 //   /api/admin/sellers             → seller management
 //   /api/admin/seller-applications → seller applications
 //   /api/admin/seller-docs         → applicants' identity documents (private files)
@@ -107,6 +109,7 @@ adminRouter.use('/coupons', couponRoutes);
 adminRouter.use('/transactions', transactionRoutes);
 adminRouter.use('/disputes', disputeRoutes);
 adminRouter.use('/announcements', announcementRoutes);
+adminRouter.use('/notifications', notificationRoutes);
 adminRouter.use('/settings', settingsRoutes);
 
 export default adminRouter;

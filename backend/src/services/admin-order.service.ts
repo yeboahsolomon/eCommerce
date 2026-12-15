@@ -2,15 +2,17 @@ import type { Request } from 'express';
 import type { OrderStatus, Prisma } from '@prisma/client';
 import { prisma } from '../config/database.js';
 import { logAdminActivity } from './admin-activity.service.js';
+import { FLAGGED_ORDERS } from './admin-notifications.service.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { releaseSellerEarnings } from './seller-order.service.js';
 
 export class AdminOrderService {
-  async getOrders(page: number = 1, limitValue: number = 20, status?: OrderStatus, search?: string) {
+  async getOrders(page: number = 1, limitValue: number = 20, status?: OrderStatus | 'FLAGGED', search?: string) {
     const limit = Math.min(limitValue, 100);
     const where: Prisma.OrderWhereInput = {};
 
-    if (status) where.status = status;
+    if (status === 'FLAGGED') Object.assign(where, FLAGGED_ORDERS);
+    else if (status) where.status = status;
     if (search) {
       where.OR = [
         { orderNumber: { contains: search, mode: 'insensitive' } },
@@ -30,6 +32,8 @@ export class AdminOrderService {
           shippingFullName: true,
           customerEmail: true,
           createdAt: true,
+          internalRiskFlag: true,
+          riskReason: true,
           _count: { select: { items: true } },
           payment: { select: { status: true, method: true } },
         },
@@ -50,6 +54,7 @@ export class AdminOrderService {
         customerName: o.shippingFullName,
         customerEmail: o.customerEmail,
         itemCount: o._count.items,
+        riskReason: o.internalRiskFlag ? o.riskReason || 'Flagged for review' : null,
         paymentStatus: o.payment?.status,
         paymentMethod: o.payment?.method,
         createdAt: o.createdAt,

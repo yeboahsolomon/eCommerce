@@ -1087,6 +1087,16 @@ model AdminSession {
   @@index([status])
 }
 
+// What each admin has read in the notification bell. The notifications are read from
+// the orders, payouts, etc. themselves. key = "order:<id>", or "all": everything up to readAt.
+model AdminNotificationRead {
+  adminId String
+  key     String
+  readAt  DateTime @default(now())
+
+  @@id([adminId, key])
+}
+
 enum DisputeStatus {
   OPEN
   UNDER_REVIEW

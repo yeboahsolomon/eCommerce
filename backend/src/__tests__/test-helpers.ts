@@ -70,6 +70,7 @@ export const mockPrisma = {
   flaggedProduct: createMockModel(),
   adminLog: createMockModel(),
   adminSession: createMockModel(),
+  adminNotificationRead: createMockModel(),
   superAdmin: createMockModel(),
   $transaction: vi.fn(),
 };

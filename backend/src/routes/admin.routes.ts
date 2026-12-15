@@ -6,7 +6,6 @@ import { logAction } from '../middleware/adminLogger.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
 import { getActivityLogs } from '../services/admin-activity.service.js';
-import { adminAlertsService } from '../services/admin-alerts.service.js';
 import { adminDashboardService } from '../services/admin-dashboard.service.js';
 import { adminInventoryService } from '../services/admin-inventory.service.js';
 import { adminOrderService } from '../services/admin-order.service.js';
@@ -102,18 +101,6 @@ router.get('/dashboard/recent-orders', asyncHandler(async (req, res) => {
       createdAt: o.createdAt,
     })),
   });
-}));
-
-// ==================== ALERTS (Smart Notification Center) ====================
-
-// All alerts grouped by severity
-router.get('/alerts', asyncHandler(async (_req, res) => {
-  res.json({ success: true, data: await adminAlertsService.getAlerts() });
-}));
-
-// Just the badge count (lightweight)
-router.get('/alerts/count', asyncHandler(async (_req, res) => {
-  res.json({ success: true, data: { count: await adminAlertsService.getAlertCount() } });
 }));
 
 // ==================== ANALYTICS ====================
@@ -243,7 +230,7 @@ router.get('/orders', asyncHandler(async (req, res) => {
   const data = await adminOrderService.getOrders(
     page,
     limit,
-    queryOneOf(req.query.status, Object.values(OrderStatus)),
+    queryOneOf(req.query.status, [...Object.values(OrderStatus), 'FLAGGED'] as const),
     queryText(req.query.search),
   );
   res.json({ success: true, data });
