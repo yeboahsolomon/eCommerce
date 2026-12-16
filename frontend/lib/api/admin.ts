@@ -11,6 +11,7 @@ import type {
   AdminPayout,
   AdminProduct,
   AdminRecentOrder,
+  AdminSearchResults,
   AdminSellerApplication,
   AdminSellerDetail,
   AdminSellerSummary,
@@ -40,6 +41,11 @@ import type {
 type JsonBody = Record<string, unknown>;
 
 export const adminApi = {
+  // The top bar's search box
+  async adminSearch(q: string) {
+    return request<AdminSearchResults>('GET', '/admin/search', undefined, { params: { q } });
+  },
+
   // Dashboard
   async getAdminDashboardStats() {
     return request<AdminDashboardStats>('GET', '/admin/dashboard/stats');

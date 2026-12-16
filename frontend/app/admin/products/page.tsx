@@ -30,9 +30,9 @@ function stockBadge(p: AdminProduct) {
   return { text: String(p.stockQuantity), className: "text-slate-300" };
 }
 
-function AdminProducts({ initialFilter }: { initialFilter: string }) {
+function AdminProducts({ initialFilter, initialSearch }: { initialFilter: string; initialSearch: string }) {
   const queryClient = useQueryClient();
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(initialSearch);
   const [filter, setFilter] = useState(initialFilter);
   const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -311,7 +311,10 @@ export default function AdminProductsPage() {
   return (
     <UrlFilters>
       {(params) => (
-        <AdminProducts initialFilter={FILTERS.find((f) => f.value === params.get("status"))?.value ?? "all"} />
+        <AdminProducts
+          initialFilter={FILTERS.find((f) => f.value === params.get("status"))?.value ?? "all"}
+          initialSearch={params.get("search") ?? ""}
+        />
       )}
     </UrlFilters>
   );

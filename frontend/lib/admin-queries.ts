@@ -47,6 +47,9 @@ export const adminQueries = {
       refetchOnWindowFocus: true,
     }),
 
+  search: (query: string) =>
+    queryOptions({ queryKey: ['admin', 'search', query], queryFn: () => unwrap(api.adminSearch(query)), staleTime: 30_000 }),
+
   dashboardStats: () =>
     queryOptions({ queryKey: ['admin', 'dashboard', 'stats'], queryFn: () => unwrap(api.getAdminDashboardStats()) }),
   recentOrders: () =>

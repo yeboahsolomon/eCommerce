@@ -96,6 +96,13 @@ export interface AdminAction {
   link: string;
 }
 
+export interface AdminSearchResults {
+  orders: { id: string; orderNumber: string; shippingFullName: string; status: string; totalInPesewas: number }[];
+  sellers: { id: string; businessName: string; user: { firstName: string; lastName: string } }[];
+  products: { id: string; name: string; seller: { businessName: string } | null }[];
+  users: { id: string; firstName: string; lastName: string; email: string }[];
+}
+
 export interface AdminNotifications {
   /** When the list was made: "mark all as read" covers everything up to here. */
   asOf: string;

@@ -28,6 +28,7 @@ import notificationRoutes from './notifications.js';
 // Route structure:
 //   /api/admin/auth                → login (+ 2FA step), logout, me, change-password, 2fa/*, sessions
 //   /api/admin/dashboard|analytics|badges → overview numbers
+//   /api/admin/search              → the top bar's search box
 //   /api/admin/notifications       → the bell: activity, work waiting, read marks
 //   /api/admin/sellers             → seller management
 //   /api/admin/seller-applications → seller applications

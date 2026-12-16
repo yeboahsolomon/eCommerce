@@ -1,53 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useState, useRef, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Menu, User, Key, LogOut, Shield, ExternalLink } from "lucide-react";
 import { useAdminAuthStore } from "@/store/useAdminAuthStore";
+import AdminSearch from "@/components/admin/AdminSearch";
 import AdminNotificationCenter from "@/components/admin/AdminNotificationCenter";
-
-// Page titles by route segment.
-const titleMap: Record<string, string> = {
-  admin: "Dashboard",
-  analytics: "Analytics",
-  applications: "Seller Applications",
-  sellers: "Sellers",
-  orders: "Orders",
-  products: "Products",
-  users: "Users",
-  transactions: "Transactions",
-  payouts: "Payouts",
-  coupons: "Coupons",
-  disputes: "Disputes",
-  announcements: "Announcements",
-  "audit-logs": "Audit Logs",
-  settings: "Settings",
-};
-
-// Detail pages (/admin/sellers/<id>) are titled after their section.
-const detailTitles: Record<string, string> = {
-  applications: "Application Review",
-  sellers: "Seller Details",
-  users: "User Details",
-  orders: "Order Details",
-};
-
-function pageTitle(pathname: string): string {
-  const segments = pathname.split("/").filter(Boolean);
-  const last = segments[segments.length - 1];
-  if (titleMap[last]) return titleMap[last];
-  const parent = segments[segments.length - 2];
-  return detailTitles[parent] ?? titleMap[parent] ?? "Dashboard";
-}
 
 interface TopbarProps {
   setIsMobileMenuOpen: (val: boolean) => void;
 }
 
 export default function Topbar({ setIsMobileMenuOpen }: TopbarProps) {
-  const pathname = usePathname();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { admin, logout } = useAdminAuthStore();
@@ -94,8 +60,8 @@ export default function Topbar({ setIsMobileMenuOpen }: TopbarProps) {
   return (
     <header className="bg-[#0f1117]/95 backdrop-blur px-4 md:px-8 py-3.5 sticky top-0 z-30 border-b border-slate-800">
       <div className="flex items-center justify-between gap-4">
-        {/* Left: Mobile Toggle & Page Title */}
-        <div className="flex items-center gap-3 min-w-0">
+        {/* Left: Mobile Toggle & Search. Each page shows its own title. */}
+        <div className="flex flex-1 items-center gap-1 min-w-0">
           <button
             type="button"
             className="md:hidden p-2 -ml-2 text-slate-400 hover:text-white"
@@ -104,7 +70,7 @@ export default function Topbar({ setIsMobileMenuOpen }: TopbarProps) {
           >
             <Menu className="h-6 w-6" />
           </button>
-          <h2 className="text-lg md:text-xl font-semibold text-white truncate">{pageTitle(pathname)}</h2>
+          <AdminSearch />
         </div>
 
         {/* Right: Actions & Profile */}

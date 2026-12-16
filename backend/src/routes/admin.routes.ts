@@ -9,6 +9,7 @@ import { getActivityLogs } from '../services/admin-activity.service.js';
 import { adminDashboardService } from '../services/admin-dashboard.service.js';
 import { adminInventoryService } from '../services/admin-inventory.service.js';
 import { adminOrderService } from '../services/admin-order.service.js';
+import { adminSearch } from '../services/admin-search.service.js';
 import { adminSellerService } from '../services/admin-seller.service.js';
 import { adminUserService } from '../services/admin-user.service.js';
 import { asyncHandler } from '../utils/async-handler.js';
@@ -42,6 +43,12 @@ const stockSchema = z.object({
   reason: z.string().trim().max(500).optional(),
 });
 const productStatusSchema = z.object({ isActive: z.boolean() });
+
+// ==================== SEARCH (top bar) ====================
+
+router.get('/search', asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await adminSearch(queryText(req.query.q) ?? '') });
+}));
 
 // ==================== DASHBOARD OVERVIEW ====================
 
