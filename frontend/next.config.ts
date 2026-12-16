@@ -23,6 +23,10 @@ const nextConfig = {
       },
     ];
   },
+  // Browsers and search engines also ask for this address by themselves
+  async rewrites() {
+    return [{ source: '/favicon.ico', destination: '/app-icon/tab' }];
+  },
   // Legacy seller product routes → canonical dashboard routes
   async redirects() {
     return [

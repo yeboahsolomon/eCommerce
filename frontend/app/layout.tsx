@@ -11,6 +11,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
   title: SITE.name,
   description: SITE.description,
+  icons: { icon: "/app-icon/tab", apple: "/app-icon/192" },
 };
 
 export default function RootLayout({
