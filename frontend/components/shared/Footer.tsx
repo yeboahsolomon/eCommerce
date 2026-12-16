@@ -23,14 +23,6 @@ const FOOTER_LINKS = {
     { label: "Terms & Conditions", href: "/terms" },
     { label: "Privacy Policy", href: "/privacy" },
   ],
-  categories: [
-    { label: "Groceries & Foodstuff", href: "/category/groceries" },
-    { label: "Electronics & Phones", href: "/category/electronics" },
-    { label: "Fashion & Clothing", href: "/category/fashion" },
-    { label: "Home & Kitchen", href: "/category/home-kitchen" },
-    { label: "Beauty & Personal Care", href: "/category/beauty-personal-care" },
-    { label: "All Categories", href: "/categories" },
-  ]
 };
 
 // Only profiles configured in .env.local (NEXT_PUBLIC_SOCIAL_*) are shown.
@@ -60,6 +52,18 @@ export default function Footer() {
     },
     enabled: isAuthenticated,
   });
+
+  const { data: categories = [] } = useQuery({
+    queryKey: ['categories'],
+    queryFn: async () => {
+        const res = await api.getCategories();
+        return res.success && res.data?.categories ? res.data.categories : [];
+    },
+  });
+  const categoryLinks = [
+    ...categories.filter((c) => !c.parentId).slice(0, 5).map((c) => ({ label: c.name, href: `/category/${c.slug}` })),
+    { label: "All Categories", href: "/categories" },
+  ];
 
   let shopLinks = FOOTER_LINKS.shop;
   if (!isAuthenticated) {
@@ -146,7 +150,7 @@ export default function Footer() {
               Categories
             </h4>
             <ul className="space-y-3">
-              {FOOTER_LINKS.categories.map((link) => (
+              {categoryLinks.map((link) => (
                 <li key={link.href}>
                   <Link 
                     href={link.href} 

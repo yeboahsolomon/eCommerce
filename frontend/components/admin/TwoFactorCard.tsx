@@ -1,29 +1,64 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ShieldCheck, ShieldAlert, RefreshCw, Loader2 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ShieldCheck, ShieldAlert, RefreshCw, Loader2, Smartphone } from 'lucide-react';
 import { toast } from 'sonner';
 import { QueryErrorBanner } from '@/components/admin/AdminUI';
 import { adminAuthApi } from '@/lib/api/adminAuth';
+import AuthenticatorQrCode from '@/components/admin/AuthenticatorQrCode';
 import RecoveryCodesList from '@/components/admin/RecoveryCodesList';
-import type { TwoFactorStatus } from '@/types/admin';
+import type { TwoFactorSetup, TwoFactorStatus } from '@/types/admin';
 
 const inputClass =
   'w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors';
+const labelClass = 'block text-sm font-medium text-slate-300 mb-1.5';
+const secondaryButton =
+  'flex items-center gap-2 px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white text-sm font-medium rounded-lg transition-colors';
 
 /**
- * Two-step verification status for the signed-in admin, and a way to replace
- * the recovery codes (needs the password and a current authenticator code).
+ * idle     → the two buttons
+ * codes    → password + code, to replace the recovery codes
+ * change   → password + code (or a recovery code), to start moving to a new phone
+ * scan     → the new phone scans the QR code; the old one works until this is finished
+ * newCodes → the new recovery codes, shown once
+ */
+type Step = 'idle' | 'codes' | 'change' | 'scan' | 'newCodes';
+
+function CodeInput({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <input
+      id={id}
+      type="text"
+      inputMode="numeric"
+      autoComplete="one-time-code"
+      maxLength={6}
+      value={value}
+      onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 6))}
+      className={`${inputClass} font-mono tracking-widest`}
+      placeholder="000000"
+      required
+    />
+  );
+}
+
+/**
+ * Two-step verification status for the signed-in admin, and ways to move it
+ * to a new phone and to replace the recovery codes.
  */
 export default function TwoFactorCard() {
+  const queryClient = useQueryClient();
   const [status, setStatus] = useState<TwoFactorStatus | null>(null);
   const [loadError, setLoadError] = useState<Error | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const [formOpen, setFormOpen] = useState(false);
+  const [attempt, setAttempt] = useState(0); // a new number loads the status again
+  const [step, setStep] = useState<Step>('idle');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
+  const [recoveryCode, setRecoveryCode] = useState('');
+  const [noOldPhone, setNoOldPhone] = useState(false);
+  const [setup, setSetup] = useState<TwoFactorSetup | null>(null);
+  const [newCodes, setNewCodes] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
-  const [newCodes, setNewCodes] = useState<string[] | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -37,28 +72,81 @@ export default function TwoFactorCard() {
     };
   }, [attempt]);
 
-  const regenerate = async (e: React.FormEvent) => {
+  /** Every step starts with empty fields. */
+  const goTo = (next: Step) => {
+    setStep(next);
+    setPassword('');
+    setCode('');
+    setRecoveryCode('');
+    setNoOldPhone(false);
+    if (next !== 'scan') setSetup(null);
+    if (next !== 'newCodes') setNewCodes([]);
+  };
+
+  const showNewCodes = (codes: string[], message: string) => {
+    goTo('newCodes');
+    setNewCodes(codes);
+    setAttempt((n) => n + 1);
+    toast.success(message);
+  };
+
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setSubmitting(true);
     try {
-      const res = await adminAuthApi.regenerateRecoveryCodes({ password, code });
-      if (!res.success || !res.data) {
+      if (step === 'codes') {
+        const res = await adminAuthApi.regenerateRecoveryCodes({ password, code });
+        if (res.success && res.data) {
+          showNewCodes(res.data.recoveryCodes, 'New recovery codes created. The old ones no longer work.');
+          return;
+        }
         toast.error(res.message || 'Could not create new recovery codes');
-        setCode('');
-        return;
+      } else if (step === 'change') {
+        const res = await adminAuthApi.startAuthenticatorChange(
+          noOldPhone ? { password, recoveryCode: recoveryCode.trim() } : { password, code },
+        );
+        if (res.success && res.data) {
+          goTo('scan');
+          setSetup(res.data);
+          if (noOldPhone) setAttempt((n) => n + 1); // one recovery code fewer
+          return;
+        }
+        toast.error(res.message || 'Could not start the change');
+      } else if (step === 'scan') {
+        const res = await adminAuthApi.confirmAuthenticatorChange(code);
+        if (res.success && res.data) {
+          showNewCodes(res.data.recoveryCodes, 'Your new phone is set up. The old one no longer works.');
+          void queryClient.invalidateQueries({ queryKey: ['admin', 'settings', 'sessions'] });
+          return;
+        }
+        toast.error(res.message || 'That code is not valid');
       }
-      setNewCodes(res.data.recoveryCodes);
-      setStatus((prev) => (prev ? { ...prev, recoveryCodesRemaining: res.data!.recoveryCodes.length } : prev));
-      setFormOpen(false);
-      setPassword('');
       setCode('');
-      toast.success('New recovery codes created. The old ones no longer work.');
     } finally {
       setSubmitting(false);
     }
   };
 
   const lowOnCodes = status?.enabled && status.recoveryCodesRemaining <= 3;
+  const proofReady = noOldPhone ? recoveryCode.trim().length >= 10 : code.length === 6;
+  const ready = step === 'scan' ? code.length === 6 : !!password && proofReady;
+
+  const formButtons = (label: string) => (
+    <div className="flex gap-2">
+      <button
+        type="submit"
+        disabled={submitting || !ready}
+        className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-medium rounded-lg transition-colors"
+      >
+        {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+        {label}
+      </button>
+      <button type="button" onClick={() => goTo('idle')} disabled={submitting} className={secondaryButton}>
+        Cancel
+      </button>
+    </div>
+  );
 
   return (
     <div className="bg-slate-800 rounded-xl border border-slate-700/50 p-6 shadow-sm">
@@ -67,17 +155,20 @@ export default function TwoFactorCard() {
         Two-Step Verification
       </h2>
 
-      {loadError ? (
-        <QueryErrorBanner
-          error={loadError}
-          onRetry={() => {
-            setLoadError(null);
-            setAttempt(attempt + 1);
-          }}
-        />
-      ) : !status ? (
-        <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
-      ) : (
+      {/* Never replaces the steps: a failed refresh must not hide codes that are shown once. */}
+      {loadError && (
+        <div className={status ? 'mb-5' : ''}>
+          <QueryErrorBanner
+            error={loadError}
+            onRetry={() => {
+              setLoadError(null);
+              setAttempt((n) => n + 1);
+            }}
+          />
+        </div>
+      )}
+      {!status && !loadError && <Loader2 className="w-5 h-5 animate-spin text-slate-400" />}
+      {status && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="space-y-3 text-sm">
             <div className="flex items-center gap-2">
@@ -109,27 +200,30 @@ export default function TwoFactorCard() {
               </p>
             )}
             <p className="text-slate-500 text-xs">
-              Every admin sign-in needs a code from your authenticator app. Lost your phone and your recovery codes?
-              Someone with server access can reset it with <code className="text-slate-300">npm run admin:reset-2fa</code>.
+              Every admin sign-in needs a code from your authenticator app. If you lose your phone, sign in with a
+              recovery code and set up the new phone here. Lost your recovery codes too? Someone with server access can
+              reset it with <code className="text-slate-300">npm run admin:reset-2fa</code>.
             </p>
           </div>
 
           {status.enabled && (
             <div>
-              {newCodes ? (
+              {step === 'idle' && (
                 <div className="space-y-3">
-                  <p className="text-sm text-slate-300">Your new recovery codes. You will only see them once.</p>
-                  <RecoveryCodesList codes={newCodes} />
-                  <button type="button" onClick={() => setNewCodes(null)} className="text-sm text-blue-400 hover:text-blue-300">
-                    I have saved them
+                  <button type="button" onClick={() => goTo('change')} className={secondaryButton}>
+                    <Smartphone className="w-4 h-4" /> Move to a new phone
                   </button>
+                  <button type="button" onClick={() => goTo('codes')} className={secondaryButton}>
+                    <RefreshCw className="w-4 h-4" /> Create new recovery codes
+                  </button>
+                  <p className="text-xs text-slate-500">Either one makes your old recovery codes stop working.</p>
                 </div>
-              ) : formOpen ? (
-                <form onSubmit={regenerate} className="space-y-3 max-w-sm">
+              )}
+
+              {(step === 'codes' || step === 'change') && (
+                <form onSubmit={submit} className="space-y-3 max-w-sm">
                   <div>
-                    <label htmlFor="twofa-password" className="block text-sm font-medium text-slate-300 mb-1.5">
-                      Current password
-                    </label>
+                    <label htmlFor="twofa-password" className={labelClass}>Current password</label>
                     <input
                       id="twofa-password"
                       type="password"
@@ -140,56 +234,70 @@ export default function TwoFactorCard() {
                       required
                     />
                   </div>
-                  <div>
-                    <label htmlFor="twofa-code" className="block text-sm font-medium text-slate-300 mb-1.5">
-                      Authenticator code
-                    </label>
-                    <input
-                      id="twofa-code"
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      maxLength={6}
-                      value={code}
-                      onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      className={`${inputClass} font-mono tracking-widest`}
-                      placeholder="000000"
-                      required
-                    />
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="submit"
-                      disabled={submitting || !password || code.length !== 6}
-                      className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-medium rounded-lg transition-colors"
-                    >
-                      {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-                      Create new codes
-                    </button>
+                  {noOldPhone ? (
+                    <div>
+                      <label htmlFor="twofa-recovery" className={labelClass}>Recovery code</label>
+                      <input
+                        id="twofa-recovery"
+                        type="text"
+                        autoComplete="off"
+                        value={recoveryCode}
+                        onChange={(e) => setRecoveryCode(e.target.value)}
+                        className={`${inputClass} font-mono tracking-widest`}
+                        placeholder="xxxxx-xxxxx"
+                        required
+                      />
+                    </div>
+                  ) : (
+                    <div>
+                      <label htmlFor="twofa-code" className={labelClass}>
+                        {step === 'change' ? 'Code from your current phone' : 'Authenticator code'}
+                      </label>
+                      <CodeInput id="twofa-code" value={code} onChange={setCode} />
+                    </div>
+                  )}
+                  {step === 'change' && (
                     <button
                       type="button"
                       onClick={() => {
-                        setFormOpen(false);
-                        setPassword('');
+                        setNoOldPhone(!noOldPhone);
                         setCode('');
+                        setRecoveryCode('');
                       }}
-                      className="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white text-sm font-medium rounded-lg transition-colors"
+                      className="text-sm text-blue-400 hover:text-blue-300"
                     >
-                      Cancel
+                      {noOldPhone ? 'I have the old phone' : "I don't have the old phone"}
                     </button>
-                  </div>
+                  )}
+                  {formButtons(step === 'change' ? 'Continue' : 'Create new codes')}
                 </form>
-              ) : (
-                <div className="space-y-2">
-                  <p className="text-sm text-slate-400">
-                    Creating new recovery codes makes all the old ones stop working.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setFormOpen(true)}
-                    className="flex items-center gap-2 px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white text-sm font-medium rounded-lg transition-colors"
-                  >
-                    <RefreshCw className="w-4 h-4" /> Create new recovery codes
+              )}
+
+              {step === 'scan' && setup && (
+                <form onSubmit={submit} className="space-y-4 max-w-sm text-sm">
+                  <div>
+                    <p className="font-medium text-white">1. Scan this QR code with the app on your new phone</p>
+                    <AuthenticatorQrCode setup={setup} />
+                  </div>
+                  <div>
+                    <label htmlFor="twofa-new-code" className="block font-medium text-white mb-2">
+                      2. Enter the 6-digit code the new phone shows
+                    </label>
+                    <CodeInput id="twofa-new-code" value={code} onChange={setCode} />
+                    <p className="text-xs text-slate-500 mt-2">
+                      Your old phone keeps working until you finish. Your other devices are then signed out.
+                    </p>
+                  </div>
+                  {formButtons('Finish')}
+                </form>
+              )}
+
+              {step === 'newCodes' && (
+                <div className="space-y-3">
+                  <p className="text-sm text-slate-300">Your new recovery codes. You will only see them once.</p>
+                  <RecoveryCodesList codes={newCodes} />
+                  <button type="button" onClick={() => goTo('idle')} className="text-sm text-blue-400 hover:text-blue-300">
+                    I have saved them
                   </button>
                 </div>
               )}

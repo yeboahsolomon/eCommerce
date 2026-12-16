@@ -1,13 +1,13 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useAdminAuthStore } from '@/store/useAdminAuthStore';
 import { adminAuthApi } from '@/lib/api/adminAuth';
+import AuthenticatorQrCode from '@/components/admin/AuthenticatorQrCode';
 import RecoveryCodesList from '@/components/admin/RecoveryCodesList';
 import type { AdminUser, TwoFactorSetup } from '@/types/admin';
-import { Eye, EyeOff, ShieldAlert, ShieldCheck, Smartphone, Loader2, Copy, ArrowLeft, KeyRound } from 'lucide-react';
+import { Eye, EyeOff, ShieldAlert, ShieldCheck, Smartphone, Loader2, ArrowLeft, KeyRound } from 'lucide-react';
 import { toast } from 'sonner';
 
 // Admin sign-in has two required steps: the password, then a code from an
@@ -179,16 +179,6 @@ export default function AdminLoginPage() {
     if (value.length === 6 && !submitting) submit(value);
   };
 
-  const copyKey = async () => {
-    if (!setup) return;
-    try {
-      await navigator.clipboard.writeText(setup.manualEntryKey.replace(/\s/g, ''));
-      toast.success('Key copied');
-    } catch {
-      toast.error('Could not copy the key');
-    }
-  };
-
   // Show loading while checking auth
   if (isLoading || isAuthenticated) {
     return (
@@ -333,31 +323,7 @@ export default function AdminLoginPage() {
               </li>
               <li>
                 <p className="font-medium text-white">2. Scan this QR code with the app</p>
-                <div className="mt-3 flex justify-center">
-                  <div className="bg-white p-2 rounded-lg">
-                    <Image
-                      src={setup.qrCodeDataUrl}
-                      alt={`QR code to add ${setup.accountName} to your authenticator app`}
-                      width={200}
-                      height={200}
-                      unoptimized
-                    />
-                  </div>
-                </div>
-                <p className="text-slate-400 mt-3">Can&apos;t scan it? Enter this key in the app instead:</p>
-                <div className="mt-2 flex items-center gap-2">
-                  <code className="flex-1 px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg font-mono text-xs text-slate-100 break-all select-all">
-                    {setup.manualEntryKey}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={copyKey}
-                    aria-label="Copy key"
-                    className="p-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-white transition-colors"
-                  >
-                    <Copy className="w-4 h-4" />
-                  </button>
-                </div>
+                <AuthenticatorQrCode setup={setup} />
               </li>
               <li>
                 <p className="font-medium text-white mb-3">3. Enter the 6-digit code the app shows</p>

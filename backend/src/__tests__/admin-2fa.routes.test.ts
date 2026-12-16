@@ -348,4 +348,46 @@ describe('Admin two-factor sign-in', () => {
     expect(ok.body.data.recoveryCodes).toHaveLength(10);
     expect(ok.body.data.recoveryCodes).not.toContain(recoveryCodes[0]);
   });
+
+  it('moves to a new authenticator with the password and a current code', async () => {
+    const { secret, enable, recoveryCodes } = await enrol();
+    const session = `admin_token=${setCookie(enable, 'admin_token')}`;
+    vi.setSystemTime(new Date('2026-12-14T10:01:00Z'));
+    const start = (body: object) => request(app).post('/api/admin/auth/2fa/change').set('Cookie', session).send(body);
+    const confirm = (code: string) =>
+      request(app).post('/api/admin/auth/2fa/change/confirm').set('Cookie', session).send({ code });
+
+    // A wrong password neither starts it nor uses up the recovery code.
+    expect((await start({ password: 'wrong', recoveryCode: recoveryCodes[0] })).status).toBe(400);
+    expect(row.twoFactorRecoveryCodes).toHaveLength(10);
+    expect((await start({ password: PASSWORD })).status).toBe(400);
+    expect((await confirm(generateTotp(secret))).status).toBe(400); // nothing was started
+
+    const started = await start({ password: PASSWORD, code: generateTotp(secret) });
+    expect(started.status).toBe(200);
+    const newSecret = (started.body.data.manualEntryKey as string).replace(/\s/g, '');
+    expect(newSecret).not.toBe(secret);
+
+    // Until the new phone is confirmed the old one is still the one in use.
+    expect(decryptSecret(row.twoFactorSecret as string)).toBe(secret);
+    expect((await confirm(generateTotp(secret))).status).toBe(400);
+
+    const done = await confirm(generateTotp(newSecret));
+    expect(done.status).toBe(200);
+    expect(done.body.data.recoveryCodes).toHaveLength(10);
+    expect(decryptSecret(row.twoFactorSecret as string)).toBe(newSecret);
+    expect(mockPrisma.adminSession.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ status: 'ACTIVE' }), data: { status: 'TERMINATED' } }),
+    );
+  });
+
+  it('a recovery code also works when the old phone is gone, and is then used up', async () => {
+    const { enable, recoveryCodes } = await enrol();
+    const res = await request(app)
+      .post('/api/admin/auth/2fa/change')
+      .set('Cookie', `admin_token=${setCookie(enable, 'admin_token')}`)
+      .send({ password: PASSWORD, recoveryCode: recoveryCodes[0] });
+    expect(res.status).toBe(200);
+    expect(row.twoFactorRecoveryCodes).toHaveLength(9);
+  });
 });

@@ -4,6 +4,8 @@ import type {
   AdminAccount,
   AdminBadges,
   AdminApplicationDetail,
+  AdminCategory,
+  AdminCategoryInput,
   AdminDashboardStats,
   AdminNotifications,
   AdminOrderDetail,
@@ -69,6 +71,29 @@ export const adminApi = {
 
   async setAdminProductStock(id: string, stockQuantity: number, notes?: string) {
     return request<unknown>('PUT', `/admin/inventory/${id}`, { stockQuantity, notes });
+  },
+
+  // Categories
+  async getAdminCategories() {
+    return request<AdminCategory[]>('GET', '/admin/categories');
+  },
+
+  async createAdminCategory(input: AdminCategoryInput) {
+    return request<unknown>('POST', '/admin/categories', input);
+  },
+
+  async updateAdminCategory(id: string, input: Partial<AdminCategoryInput>) {
+    return request<unknown>('PUT', `/admin/categories/${id}`, input);
+  },
+
+  /** Save the order of one group: the main categories, or the subcategories of one. */
+  async orderAdminCategories(ids: string[]) {
+    return request<unknown>('PUT', '/admin/categories/order', { ids });
+  },
+
+  /** A category with products needs another one to move them to. */
+  async deleteAdminCategory(id: string, moveProductsTo?: string) {
+    return request<unknown>('DELETE', `/admin/categories/${id}`, { moveProductsTo });
   },
 
   // Notifications (the bell)

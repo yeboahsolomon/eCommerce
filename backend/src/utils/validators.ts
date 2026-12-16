@@ -266,11 +266,9 @@ export const updateStoreSettingsSchema = z.object({
 // ==================== CATEGORY SCHEMAS ====================
 
 export const createCategorySchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters'),
-  description: z.string().optional(),
-  image: z.string().url().optional(),
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(60, 'Name can be at most 60 characters'),
+  description: z.string().trim().max(500).optional(),
   parentId: z.string().cuid().optional().nullable(),
-  sortOrder: z.number().int().optional().default(0),
   isActive: z.boolean().optional().default(true),
 });
 
@@ -308,7 +306,6 @@ export type ProductQueryInput = z.infer<typeof productQuerySchema>;
 export type AddToCartInput = z.infer<typeof addToCartSchema>;
 export type UpdateCartItemInput = z.infer<typeof updateCartItemSchema>;
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
-export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
 export type PaymentCallbackInput = z.infer<typeof paymentCallbackSchema>;
 export type SellerApplicationInput = z.infer<typeof sellerApplicationSchema>;
 export type AdminRejectInput = z.infer<typeof adminRejectApplicationSchema>;

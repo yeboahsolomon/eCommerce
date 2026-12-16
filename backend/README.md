@@ -41,7 +41,7 @@ npm run db:deploy        # on every deploy
 npm start
 ```
 
-`db:deploy` updates the tables, then loads the sample data in `prisma/sample-data.json` (the demo products, stores, categories and coupon). It loads them **once per database**. Later deploys leave them alone, so whatever was edited, sold or deleted on the live site stays that way.
+`db:deploy` updates the tables, then loads the sample data in `prisma/sample-data.json` (the demo products, stores, categories and coupon). It loads them **once per database**. Later deploys leave them alone, so whatever was edited, sold or deleted on the live site stays that way. Admins add and change categories in the dashboard, under Categories.
 
 - If a schema change would delete data, `db:deploy` stops and changes nothing. Don't get past that with `--accept-data-loss`, and never run `db:migrate`, `prisma migrate reset`, `db push --force-reset` or `db:seed` on the live database.
 - Back up the live database before each deploy (most hosts have automatic backups; turn them on).

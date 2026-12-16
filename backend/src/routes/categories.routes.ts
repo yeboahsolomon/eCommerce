@@ -1,12 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import prisma from '../config/database.js';
-import { validate } from '../middleware/validate.middleware.js';
-import { requireSuperAdmin } from '../middleware/admin-auth.middleware.js';
-import { logAction } from '../middleware/adminLogger.js';
 import { listingFilters } from '../services/product.service.js';
 import { ApiError } from '../middleware/error.middleware.js';
-import { createCategorySchema, updateCategorySchema, CreateCategoryInput } from '../utils/validators.js';
-import { generateSlug } from '../utils/helpers.js';
 import { redisService } from '../services/redis.service.js';
 import { Prisma } from '@prisma/client';
 import {
@@ -16,6 +11,7 @@ import {
 } from '../services/category-collections.service.js';
 import { VISIBLE_PRODUCT } from '../utils/product-visibility.js';
 
+// Admins add and change categories through routes/admin/categories.ts.
 const router = Router();
 const CACHE_TTL = 3600; // 1 hour
 
@@ -64,7 +60,8 @@ router.get(
       } else {
         // Flat list
         const categories = await prisma.category.findMany({
-          where: { isActive: true },
+          // Hiding a category hides its subcategories with it
+          where: { isActive: true, OR: [{ parentId: null }, { parent: { isActive: true } }] },
           include: {
             parent: {
               select: { id: true, name: true, slug: true },
@@ -306,165 +303,6 @@ router.get(
 
       await redisService.set(cacheKey, body, 600); // 10 min
       res.json(body);
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-
-/**
- * POST /api/categories
- * Create new category (Admin only)
- */
-router.post(
-  '/',
-  requireSuperAdmin,
-  validate(createCategorySchema),
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { name, description, image, parentId, sortOrder, isActive } = req.body as CreateCategoryInput;
-      
-      // Generate slug
-      let slug = generateSlug(name);
-      
-      // Check for duplicate
-      const existing = await prisma.category.findFirst({
-        where: { 
-          OR: [
-            { name: { equals: name, mode: 'insensitive' } },
-            { slug },
-          ],
-        },
-      });
-      
-      if (existing) {
-        throw new ApiError(409, 'A category with this name already exists.');
-      }
-      
-      // Verify parent exists if provided
-      if (parentId) {
-        const parent = await prisma.category.findUnique({ where: { id: parentId } });
-        if (!parent) {
-          throw new ApiError(400, 'Parent category not found.');
-        }
-      }
-      
-      const category = await prisma.category.create({
-        data: {
-          name,
-          slug,
-          description,
-          image,
-          parentId,
-          sortOrder: sortOrder ?? 0,
-          isActive: isActive ?? true,
-        },
-        include: {
-          parent: {
-            select: { id: true, name: true },
-          },
-        },
-      });
-      
-      await redisService.clearPattern('categories:*');
-      logAction(req, 'CREATE_CATEGORY', 'category', category.id, { name });
-      res.status(201).json({
-        success: true,
-        message: 'Category created successfully!',
-        data: { category },
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-
-/**
- * PUT /api/categories/:id
- * Update category (Admin only)
- */
-router.put(
-  '/:id',
-  requireSuperAdmin,
-  validate(updateCategorySchema),
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { id } = req.params;
-      const updateData = req.body;
-      
-      const existing = await prisma.category.findUnique({ where: { id } });
-      if (!existing) {
-        throw new ApiError(404, 'Category not found.');
-      }
-      
-      // If updating name, update slug
-      if (updateData.name && updateData.name !== existing.name) {
-        updateData.slug = generateSlug(updateData.name);
-      }
-      
-      const category = await prisma.category.update({
-        where: { id },
-        data: updateData,
-        include: {
-          parent: {
-            select: { id: true, name: true },
-          },
-        },
-      });
-      
-      await redisService.clearPattern('categories:*');
-      logAction(req, 'UPDATE_CATEGORY', 'category', id, { name: category.name });
-      res.json({
-        success: true,
-        message: 'Category updated successfully!',
-        data: { category },
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-
-/**
- * DELETE /api/categories/:id
- * Delete category (Admin only)
- */
-router.delete(
-  '/:id',
-  requireSuperAdmin,
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { id } = req.params;
-      
-      const category = await prisma.category.findUnique({
-        where: { id },
-        include: {
-          _count: {
-            select: { products: true, children: true },
-          },
-        },
-      });
-      
-      if (!category) {
-        throw new ApiError(404, 'Category not found.');
-      }
-      
-      if (category._count.products > 0) {
-        throw new ApiError(400, 'Cannot delete category with products. Move or delete products first.');
-      }
-      
-      if (category._count.children > 0) {
-        throw new ApiError(400, 'Cannot delete category with subcategories. Delete subcategories first.');
-      }
-      
-      await prisma.category.delete({ where: { id } });
-      
-      await redisService.clearPattern('categories:*');
-      logAction(req, 'DELETE_CATEGORY', 'category', id, { name: category.name });
-      res.json({
-        success: true,
-        message: 'Category deleted successfully!',
-      });
     } catch (error) {
       next(error);
     }

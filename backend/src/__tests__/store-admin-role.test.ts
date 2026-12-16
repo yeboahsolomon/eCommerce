@@ -42,9 +42,9 @@ beforeEach(() => {
 
 describe('A store account with the SUPERADMIN role', () => {
   it.each([
-    ['post', '/api/categories', 401],
-    ['put', '/api/categories/c1', 401],
-    ['delete', '/api/categories/c1', 401],
+    ['post', '/api/categories', 404],
+    ['put', '/api/categories/c1', 404],
+    ['delete', '/api/categories/c1', 404],
     ['put', `/api/products/${testProduct.id}`, 403],
     ['delete', `/api/products/${testProduct.id}`, 403],
     ['post', '/api/seller/approve/s1', 404],
@@ -61,14 +61,6 @@ describe('A store account with the SUPERADMIN role', () => {
     await request(app).get('/api/payments/refunds/o1').set('Cookie', getAuthCookie(testAdmin));
     expect(mockPrisma.order.findFirst.mock.calls[0][0].where).toEqual({ id: 'o1', userId: testAdmin.id });
   });
-});
-
-it('a signed-in admin can create a category, and it is logged', async () => {
-  mockPrisma.category.findFirst.mockResolvedValue(null);
-  mockPrisma.category.create.mockResolvedValue({ id: 'c1', name: 'Phones' });
-  const res = await request(app).post('/api/categories').set('Cookie', getAdminCookie()).send({ name: 'Phones' });
-  expect(res.status).toBe(201);
-  expect(mockPrisma.adminLog.create.mock.calls[0][0].data).toMatchObject({ action: 'CREATE_CATEGORY', targetId: 'c1' });
 });
 
 describe('Store announcements', () => {

@@ -76,7 +76,7 @@ export default function SampleDataCard() {
             {data.categories > 0 && (
               <label className="flex items-start gap-2">
                 <input type="checkbox" checked={categories} onChange={(e) => setCategories(e.target.checked)} className="mt-0.5 h-4 w-4" />
-                <span>Also delete sample categories that end up empty. Best left off: sellers need categories to list products, and the dashboard can&apos;t add new ones yet.</span>
+                <span>Also delete sample categories that end up empty. Sellers need at least one category to list products: you can add your own under Categories.</span>
               </label>
             )}
             <p className="font-medium text-red-400">This can&apos;t be undone.</p>

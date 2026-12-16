@@ -15,6 +15,7 @@ import couponRoutes from '../coupon.routes.js';
 import transactionRoutes from './transactions.js';
 import settingsRoutes from './settings.js';
 import disputeRoutes from './disputes.js';
+import categoryRoutes from './categories.js';
 import announcementRoutes from './announcements.js';
 import notificationRoutes from './notifications.js';
 
@@ -35,6 +36,7 @@ import notificationRoutes from './notifications.js';
 //   /api/admin/seller-docs         → applicants' identity documents (private files)
 //   /api/admin/orders              → order fulfilment
 //   /api/admin/products|inventory  → product moderation and stock
+//   /api/admin/categories          → product categories
 //   /api/admin/users               → user management
 //   /api/admin/transactions        → payments
 //   /api/admin/disputes            → disputes and flagged products
@@ -107,6 +109,7 @@ adminRouter.use('/audit-logs', adminAuditRoutes);
 // Coupons
 adminRouter.use('/coupons', couponRoutes);
 
+adminRouter.use('/categories', categoryRoutes);
 adminRouter.use('/transactions', transactionRoutes);
 adminRouter.use('/disputes', disputeRoutes);
 adminRouter.use('/announcements', announcementRoutes);

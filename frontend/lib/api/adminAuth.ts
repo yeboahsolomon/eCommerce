@@ -41,6 +41,16 @@ export const adminAuthApi = {
     return request<{ recoveryCodes: string[] }>('POST', '/admin/auth/2fa/recovery-codes', data);
   },
 
+  /** Start moving to a new phone: the QR code to scan. The old phone works until it is confirmed. */
+  async startAuthenticatorChange(data: { password: string } & ({ code: string } | { recoveryCode: string })) {
+    return request<TwoFactorSetup>('POST', '/admin/auth/2fa/change', data);
+  },
+
+  /** Confirm the new phone's first code; returns new recovery codes (shown once). */
+  async confirmAuthenticatorChange(code: string) {
+    return request<{ recoveryCodes: string[] }>('POST', '/admin/auth/2fa/change/confirm', { code });
+  },
+
   async logout() {
     return request<never>('POST', '/admin/auth/logout');
   },

@@ -84,6 +84,8 @@ export const adminQueries = {
     queryOptions({ queryKey: ['admin', 'users', params], queryFn: () => unwrap(api.getAdminUsers(params)), ...list }),
   user: (id: string) =>
     queryOptions({ queryKey: ['admin', 'users', 'detail', id], queryFn: () => unwrap(api.getAdminUser(id)) }),
+  categories: () =>
+    queryOptions({ queryKey: ['admin', 'categories'], queryFn: () => unwrap(api.getAdminCategories()) }),
   products: (params: ListParams) =>
     queryOptions({ queryKey: ['admin', 'products', params], queryFn: () => unwrap(api.getAdminProducts(params)), ...list }),
   payouts: (params: ListParams) =>
@@ -129,6 +131,7 @@ export const adminPagePrefetch: Record<string, () => { queryKey: readonly unknow
     adminQueries.topCategories(8),
     adminQueries.salesByRegion(),
   ],
+  '/admin/categories': () => [adminQueries.categories()],
   '/admin/applications': () => [adminQueries.applications({ page: 1, limit: 15 })],
   '/admin/sellers': () => [adminQueries.sellers({ page: 1, limit: 15 })],
   '/admin/orders': () => [adminQueries.orders({ page: 1, limit: 20 })],

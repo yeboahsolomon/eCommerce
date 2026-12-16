@@ -41,6 +41,24 @@ export interface AdminBadges {
   pendingPayouts: number;
 }
 
+/** A category as the admin sees it (hidden ones included). */
+export interface AdminCategory {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  parentId: string | null;
+  isActive: boolean;
+  productCount: number;
+}
+
+export interface AdminCategoryInput {
+  name: string;
+  description?: string;
+  parentId?: string | null;
+  isActive?: boolean;
+}
+
 /** A product as the admin products list shows it (hidden ones included). */
 export interface AdminProduct {
   id: string;

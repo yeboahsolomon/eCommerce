@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { ArrowRight,ChevronLeft,ChevronRight } from 'lucide-react';
 import useEmblaCarousel from 'embla-carousel-react';
 import Autoplay from 'embla-carousel-autoplay';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '@/lib/api';
 
 const slides = [
   {
@@ -62,6 +64,17 @@ export default function HeroCarousel({ appendMobileSlide }: HeroCarouselProps) {
     Autoplay({ delay: 5000, stopOnInteraction: false, stopOnMouseEnter: true })
   ]);
   
+  const { data: categories } = useQuery({
+    queryKey: ['categories'],
+    queryFn: async () => {
+      const res = await api.getCategories();
+      return res.success && res.data?.categories ? res.data.categories : [];
+    },
+  });
+  // A slide whose category was deleted or hidden leads to all products instead.
+  const slideLink = (link: string) =>
+    categories?.length && !categories.some((c) => `/category/${c.slug}` === link) ? '/products' : link;
+
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isMobile, setIsMobile] = useState(false);
 
@@ -139,7 +152,7 @@ export default function HeroCarousel({ appendMobileSlide }: HeroCarouselProps) {
                   </p>
                   <div className="flex flex-wrap gap-4">
                     <Link 
-                      href={slide.link}
+                      href={slideLink(slide.link)}
                       className="bg-orange-600 hover:bg-orange-700 text-white px-8 py-3.5 rounded-xl font-bold text-lg transition-all shadow-lg hover:shadow-orange-600/40 hover:-translate-y-1 active:scale-95 flex items-center gap-2"
                     >
                       {slide.cta} <ArrowRight className="h-5 w-5" />

@@ -359,6 +359,55 @@ router.post('/2fa/recovery-codes', adminTwoFactorLimiter, async (req: Request, r
 });
 
 // ============================================================
+// Moving to a new authenticator (a new phone) while signed in
+//
+//   1. POST /2fa/change          password + a code from the current
+//                                authenticator, or a recovery code → QR code
+//   2. POST /2fa/change/confirm  first code from the new one → recovery codes
+//
+// The old authenticator keeps working until step 2 succeeds.
+// ============================================================
+
+const startChangeSchema = z
+  .object({
+    password: z.string().min(1).max(200),
+    code: z.string().max(20).optional(),
+    recoveryCode: z.string().max(40).optional(),
+  })
+  .refine((v) => v.code || v.recoveryCode, { message: 'Enter a code from your authenticator app or a recovery code.' });
+
+router.post('/2fa/change', adminTwoFactorLimiter, validate(startChangeSchema), asyncHandler(async (req, res) => {
+  const { password, code, recoveryCode } = req.body as z.infer<typeof startChangeSchema>;
+  const { id, email } = req.admin!;
+
+  // Password first: a recovery code must not be used up by a wrong password.
+  const ok =
+    (await adminAuthService.checkPassword(id, password)) &&
+    (recoveryCode ? await admin2faService.verifyRecoveryCode(id, recoveryCode) : await admin2faService.verifyCode(id, code!)).ok;
+  if (!ok) {
+    await logSecurityEvent(req, email, 'FAILED', 'authenticator change refused');
+    throw new ApiError(400, recoveryCode ? 'Incorrect password or recovery code.' : 'Incorrect password or authenticator code.');
+  }
+
+  ApiResponseHandler.success(res, await admin2faService.beginSetup({ id, email }));
+}));
+
+router.post('/2fa/change/confirm', adminTwoFactorLimiter, asyncHandler(async (req, res) => {
+  const { id, email, sessionId } = req.admin!;
+  const code = typeof req.body?.code === 'string' ? req.body.code : '';
+  const recoveryCodes = code ? await admin2faService.confirmSetup(id, code) : null;
+  if (!recoveryCodes) {
+    await logSecurityEvent(req, email, 'FAILED', 'wrong code while changing authenticator');
+    throw new ApiError(400, 'That code is not valid. Enter the newest code from the new phone.');
+  }
+
+  // Like a password change: whoever used the old one is out.
+  await adminSessionService.endOthers(id, sessionId);
+  await logSecurityEvent(req, email, 'SUCCESS', 'authenticator changed');
+  ApiResponseHandler.success(res, { recoveryCodes }, 'Your new phone is set up. The old one no longer works.');
+}));
+
+// ============================================================
 // Sessions: see where this account is signed in, and end sessions
 // ============================================================
 
