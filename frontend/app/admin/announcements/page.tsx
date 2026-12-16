@@ -3,13 +3,14 @@
 import { useState } from "react";
 import { 
   Megaphone, Send, Save, Users, Store, Globe,
-  Trash2, PowerOff, Power, Eye, AlertCircle
+  Trash2, PowerOff, Power, Eye, AlertCircle, Pencil
 } from "lucide-react";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { adminQueries } from "@/lib/admin-queries";
+import { toDateTimeLocal } from "@/lib/datetime-local";
 import { QueryErrorBanner } from "@/components/admin/AdminUI";
 import ConfirmationModal from "@/components/admin/ConfirmationModal";
 import type { Announcement } from "@/types/admin";
@@ -19,6 +20,8 @@ export default function AnnouncementsPage() {
   const [message, setMessage] = useState("");
   const [target, setTarget] = useState<Announcement["target"]>("ALL");
   const [status, setStatus] = useState<Announcement["status"]>("ACTIVE");
+  const [expiresAt, setExpiresAt] = useState("");
+  const [editing, setEditing] = useState<Announcement | null>(null);
   const queryClient = useQueryClient();
   const announcementsQuery = useQuery(adminQueries.announcements());
   const announcements = announcementsQuery.data ?? [];
@@ -28,27 +31,47 @@ export default function AnnouncementsPage() {
 
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["admin", "announcements"] });
 
-  const handleCreate = async () => {
+  const resetForm = () => {
+    setEditing(null);
+    setTitle("");
+    setMessage("");
+    setTarget("ALL");
+    setStatus("ACTIVE");
+    setExpiresAt("");
+  };
+
+  const startEdit = (announcement: Announcement) => {
+    setEditing(announcement);
+    setTitle(announcement.title);
+    setMessage(announcement.message);
+    setTarget(announcement.target);
+    setStatus(announcement.status);
+    setExpiresAt(toDateTimeLocal(announcement.expiresAt));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleSave = async () => {
     if (!title.trim() || !message.trim()) {
       toast.error("Add a title and a message first");
       return;
     }
     setIsSubmitting(true);
     try {
-      const res = await api.createAdminAnnouncement({
+      const input = {
         title: title.trim(),
         message: message.trim(),
         target,
         status,
-      });
+        expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
+      };
+      const res = editing ? await api.updateAdminAnnouncement(editing.id, input) : await api.createAdminAnnouncement(input);
       if (!res.success) {
         // Keep what was typed so nothing is lost.
-        toast.error(res.message || "Failed to create announcement");
+        toast.error(res.message || "Failed to save announcement");
         return;
       }
-      toast.success(status === "ACTIVE" ? "Announcement published" : "Announcement saved as inactive");
-      setTitle("");
-      setMessage("");
+      toast.success(editing ? "Announcement updated" : status === "ACTIVE" ? "Announcement published" : "Announcement saved as inactive");
+      resetForm();
       refresh();
     } finally {
       setIsSubmitting(false);
@@ -74,10 +97,14 @@ export default function AnnouncementsPage() {
       return;
     }
     toast.success("Announcement deleted");
+    if (editing?.id === announcement.id) resetForm();
     refresh();
   };
 
-  const getStatusBadge = (status: Announcement["status"]) => {
+  const getStatusBadge = ({ status, expiresAt }: Announcement) => {
+    if (status === "ACTIVE" && expiresAt && new Date(expiresAt) <= new Date()) {
+      return <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-red-500/15 text-red-400 border border-red-500/30 uppercase">Expired</span>;
+    }
     switch(status) {
       case "ACTIVE": return <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-green-500/15 text-green-400 border border-green-500/30 uppercase">Active</span>;
       case "INACTIVE": return <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-slate-500/15 text-slate-400 border border-slate-500/30 uppercase">Inactive</span>;
@@ -109,7 +136,7 @@ export default function AnnouncementsPage() {
           <div className="bg-slate-800 rounded-xl border border-slate-700/50 p-6 shadow-sm">
             <h2 className="text-lg font-semibold text-white mb-5 flex items-center gap-2">
               <Megaphone className="w-5 h-5 text-blue-400" />
-              Create Announcement
+              {editing ? "Edit Announcement" : "Create Announcement"}
             </h2>
             
             <div className="space-y-4">
@@ -161,10 +188,26 @@ export default function AnnouncementsPage() {
                 </div>
               </div>
               
-              <div className="pt-2 flex justify-end">
-                <button onClick={handleCreate} disabled={isSubmitting} className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors shadow-lg shadow-blue-600/20">
+              <div>
+                <label htmlFor="announcement-expiry" className="block text-sm font-medium text-slate-300 mb-1.5">Stop showing on (optional)</label>
+                <input
+                  id="announcement-expiry"
+                  type="datetime-local"
+                  value={expiresAt}
+                  onChange={(e) => setExpiresAt(e.target.value)}
+                  className="w-full sm:w-auto bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors [color-scheme:dark]"
+                />
+              </div>
+
+              <div className="pt-2 flex justify-end gap-3">
+                {editing && (
+                  <button type="button" onClick={resetForm} className="px-4 py-2.5 text-sm font-medium text-slate-300 bg-slate-700 hover:bg-slate-600 rounded-lg transition-colors">
+                    Cancel
+                  </button>
+                )}
+                <button onClick={handleSave} disabled={isSubmitting} className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors shadow-lg shadow-blue-600/20">
                   {status === "ACTIVE" ? <Send className="w-4 h-4" /> : <Save className="w-4 h-4" />}
-                  {status === "ACTIVE" ? "Publish Announcement" : "Save Announcement"}
+                  {editing ? "Save Changes" : status === "ACTIVE" ? "Publish Announcement" : "Save Announcement"}
                 </button>
               </div>
             </div>
@@ -241,12 +284,15 @@ export default function AnnouncementsPage() {
                       {announcement.target}
                     </div>
                   </td>
-                  <td className="py-4 px-5">{getStatusBadge(announcement.status)}</td>
+                  <td className="py-4 px-5">{getStatusBadge(announcement)}</td>
                   <td className="py-4 px-5 text-slate-400 text-xs">
                     {new Date(announcement.date).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}
                   </td>
                   <td className="py-4 px-5 text-right">
                     <div className="flex items-center justify-end gap-2">
+                      <button onClick={() => startEdit(announcement)} className="p-1.5 text-blue-400 hover:bg-blue-500/10 rounded-lg transition-colors" title="Edit" aria-label={`Edit "${announcement.title}"`}>
+                        <Pencil className="w-4 h-4" />
+                      </button>
                       <button onClick={() => handleToggleStatus(announcement.id, announcement.status)} className="p-1.5 text-orange-400 hover:bg-orange-500/10 rounded-lg transition-colors" title={announcement.status === "INACTIVE" ? "Turn on" : "Turn off"} aria-label={`Turn ${announcement.status === "INACTIVE" ? "on" : "off"} "${announcement.title}"`}>
                         {announcement.status === "INACTIVE" ? <Power className="w-4 h-4" /> : <PowerOff className="w-4 h-4" />}
                       </button>

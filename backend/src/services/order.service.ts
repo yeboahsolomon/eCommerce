@@ -69,7 +69,7 @@ class OrderService {
     }
     // Stock & availability checks
     for (const item of cart.items) {
-      if (!item.product.isActive) {
+      if (!item.product.isActive || item.product.seller?.isActive === false) {
         throw new ApiError(400, `"${item.product.name}" is no longer available.`);
       }
 

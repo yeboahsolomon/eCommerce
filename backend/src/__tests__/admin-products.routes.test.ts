@@ -124,11 +124,12 @@ describe('Admin products and badges', () => {
   it('returns the three navigation badge counts', async () => {
     mockPrisma.sellerApplication.count.mockResolvedValue(4);
     mockPrisma.dispute.count.mockResolvedValue(2);
+    mockPrisma.flaggedProduct.count.mockResolvedValue(3);
     mockPrisma.payout.count.mockResolvedValue(1);
 
     const res = await request(app).get('/api/admin/badges').set('Cookie', getAdminCookie());
 
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ pendingApplications: 4, openDisputes: 2, pendingPayouts: 1 });
+    expect(res.body.data).toEqual({ pendingApplications: 4, openDisputes: 5, pendingPayouts: 1 });
   });
 });

@@ -30,10 +30,11 @@ const updateCouponSchema = z.object({
   discountType: z.enum(['percentage', 'fixed']).optional(),
   discountValue: z.number().int().positive().optional(),
   minOrderInPesewas: z.number().int().min(0).optional(),
-  maxDiscountInPesewas: z.number().int().min(0).optional(),
-  usageLimit: z.number().int().positive().optional(),
+  // null clears the limit
+  maxDiscountInPesewas: z.number().int().min(0).nullish(),
+  usageLimit: z.number().int().positive().nullish(),
   startsAt: z.string().datetime().optional(),
-  expiresAt: z.string().datetime().optional(),
+  expiresAt: z.string().datetime().nullish(),
   isActive: z.boolean().optional(),
 });
 
@@ -155,7 +156,7 @@ router.post(
       if (error instanceof z.ZodError) {
         return res.status(400).json({
           success: false,
-          message: 'Validation failed',
+          message: error.issues[0]?.message || 'Validation failed',
           errors: error.issues,
         });
       }
@@ -215,7 +216,7 @@ router.put(
 
       const updateData: any = { ...data };
       if (data.startsAt) updateData.startsAt = new Date(data.startsAt);
-      if (data.expiresAt) updateData.expiresAt = new Date(data.expiresAt);
+      if (data.expiresAt !== undefined) updateData.expiresAt = data.expiresAt ? new Date(data.expiresAt) : null;
 
       const coupon = await prisma.coupon.update({
         where: { id: req.params.id },
@@ -232,7 +233,7 @@ router.put(
       if (error instanceof z.ZodError) {
         return res.status(400).json({
           success: false,
-          message: 'Validation failed',
+          message: error.issues[0]?.message || 'Validation failed',
           errors: error.issues,
         });
       }

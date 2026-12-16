@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { AlertTriangle, Flag } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -64,7 +65,17 @@ const formatDate = (date: string) =>
   new Date(date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 const th = "py-3.5 px-5";
-const td = "py-4 px-5";
+const td = "py-4 px-5 align-top";
+const link = "font-medium text-white hover:text-blue-400";
+
+function Reason({ reason, description }: { reason: string; description: string | null }) {
+  return (
+    <div className="min-w-[14rem] max-w-sm">
+      <p className="text-slate-200 font-medium">{reason}</p>
+      {description && <p className="mt-1 text-xs text-slate-400 whitespace-pre-line break-words">{description}</p>}
+    </div>
+  );
+}
 
 function Disputes({ initialTab }: { initialTab: "disputes" | "flagged" }) {
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -160,10 +171,10 @@ function Disputes({ initialTab }: { initialTab: "disputes" | "flagged" }) {
                   const open = dispute.status === "OPEN" || dispute.status === "UNDER_REVIEW";
                   return (
                     <tr key={dispute.id} className="hover:bg-slate-700/20 transition-colors">
-                      <td className={`${td} font-mono text-xs text-slate-300`}>{dispute.orderNumber}</td>
-                      <td className={`${td} font-medium text-white`}>{dispute.customerName}</td>
-                      <td className={`${td} font-medium text-white`}>{dispute.sellerName}</td>
-                      <td className={`${td} text-slate-300`}>{dispute.reason}</td>
+                      <td className={`${td} font-mono text-xs`}><Link href={`/admin/orders/${dispute.orderId}`} className={link}>{dispute.orderNumber}</Link></td>
+                      <td className={td}><Link href={`/admin/users/${dispute.customerId}`} className={link}>{dispute.customerName}</Link></td>
+                      <td className={td}><Link href={`/admin/sellers/${dispute.sellerId}`} className={link}>{dispute.sellerName}</Link></td>
+                      <td className={td}><Reason reason={dispute.reason} description={dispute.description} /></td>
                       <td className={td}><StatusBadge {...DISPUTE_STATUS[dispute.status]} /></td>
                       <td className={`${td} text-slate-400 text-xs whitespace-nowrap`}>{formatDate(dispute.date)}</td>
                       <td className={td}>
@@ -210,9 +221,13 @@ function Disputes({ initialTab }: { initialTab: "disputes" | "flagged" }) {
                   const busy = busyId === report.id;
                   return (
                     <tr key={report.id} className="hover:bg-slate-700/20 transition-colors">
-                      <td className={`${td} font-medium text-white`}>{report.productName}</td>
+                      <td className={td}>
+                        {report.productVisible
+                          ? <Link href={`/product/${report.productId}`} target="_blank" className={link}>{report.productName}</Link>
+                          : <span className="text-white">{report.productName} <span className="text-slate-500">(hidden)</span></span>}
+                      </td>
                       <td className={`${td} font-medium text-white`}>{report.sellerName}</td>
-                      <td className={`${td} text-red-400 font-medium`}>{report.reason}</td>
+                      <td className={td}><Reason reason={report.reason} description={report.description} /></td>
                       <td className={`${td} text-slate-300`}>{report.reportedBy}</td>
                       <td className={td}><StatusBadge {...FLAG_STATUS[report.status]} /></td>
                       <td className={`${td} text-slate-400 text-xs whitespace-nowrap`}>{formatDate(report.date)}</td>

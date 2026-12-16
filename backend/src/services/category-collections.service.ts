@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../config/database.js';
+import { VISIBLE_PRODUCT } from '../utils/product-visibility.js';
 
 /**
  * Featured collections for a category (used by the storefront mega menu and
@@ -114,7 +115,7 @@ export function computePriceBands(pricesInPesewas: number[]): PriceBand[] {
 // ─────────────────────────── Menu data ───────────────────────────
 
 export async function getCategoryMenu(categoryIds: string[]) {
-  const base: Prisma.ProductWhereInput = { categoryId: { in: categoryIds }, isActive: true };
+  const base: Prisma.ProductWhereInput = { categoryId: { in: categoryIds }, ...VISIBLE_PRODUCT };
 
   const [counts, prices] = await Promise.all([
     Promise.all(

@@ -41,6 +41,11 @@ export const ordersApi = {
     return request<{ order: Order }>('POST', `/orders/${id}/cancel`);
   },
 
+  /** Report a problem with one seller's part of an order. */
+  async reportOrderProblem(id: string, data: { sellerOrderId: string; reason: string; description: string }) {
+    return request<unknown>('POST', `/orders/${id}/disputes`, data);
+  },
+
   async trackOrder(orderNumber: string) {
     return request<{ order: TrackingOrder }>('GET', `/orders/track/${orderNumber}`);
   },

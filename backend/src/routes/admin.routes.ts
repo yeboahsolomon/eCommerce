@@ -236,6 +236,10 @@ router.get('/orders', asyncHandler(async (req, res) => {
   res.json({ success: true, data });
 }));
 
+router.get('/orders/:orderId', asyncHandler(async (req, res) => {
+  res.json({ success: true, data: { order: await adminOrderService.getOrderDetail(req.params.orderId) } });
+}));
+
 router.put('/orders/:orderId/status', validate(orderStatusSchema), asyncHandler(async (req, res) => {
   const { status, notes } = req.body as z.infer<typeof orderStatusSchema>;
   const order = await adminOrderService.updateOrderStatus(req.params.orderId, status, notes, req);
@@ -281,14 +285,16 @@ router.put('/products/:productId/status', validate(productStatusSchema), asyncHa
 
 // ==================== SIDEBAR BADGES ====================
 
-// Three cheap counts for the admin navigation, fetched on every admin page.
+// Cheap counts for the admin navigation, fetched on every admin page.
 router.get('/badges', asyncHandler(async (_req, res) => {
-  const [pendingApplications, openDisputes, pendingPayouts] = await Promise.all([
+  const [pendingApplications, disputes, reports, pendingPayouts] = await Promise.all([
     prisma.sellerApplication.count({ where: { status: { in: ['PENDING', 'REVIEWING'] } } }),
     prisma.dispute.count({ where: { status: { in: ['OPEN', 'UNDER_REVIEW'] } } }),
+    prisma.flaggedProduct.count({ where: { status: 'PENDING' } }),
     prisma.payout.count({ where: { status: 'PENDING' } }),
   ]);
-  res.json({ success: true, data: { pendingApplications, openDisputes, pendingPayouts } });
+  // Reported products are handled on the disputes page, so they share its badge.
+  res.json({ success: true, data: { pendingApplications, openDisputes: disputes + reports, pendingPayouts } });
 }));
 
 // ==================== ACTIVITY LOGS ====================

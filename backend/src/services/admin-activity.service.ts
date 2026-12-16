@@ -65,7 +65,8 @@ export async function getActivityLogs(params: {
   if (entityType) where.targetCollection = entityType;
   if (entityId) where.targetId = entityId;
   if (adminId) where.adminId = adminId;
-  if (action) where.action = action;
+  // "approve payout" and "APPROVE_PAYOUT" both work, and so does part of a name.
+  if (action) where.action = { contains: action.replace(/\s+/g, '_'), mode: 'insensitive' };
 
   const [logs, total] = await Promise.all([
     prisma.adminLog.findMany({

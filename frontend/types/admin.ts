@@ -52,6 +52,8 @@ export interface AdminProduct {
   stockQuantity: number;
   lowStockThreshold: number;
   trackInventory: boolean;
+  /** Stock is then kept per option, by the seller */
+  hasVariants: boolean;
   isActive: boolean;
   hiddenByAdmin: boolean;
   createdAt: string;
@@ -150,6 +152,49 @@ export interface AdminOrderSummary {
   paymentStatus?: string;
   paymentMethod?: string;
   createdAt: string;
+}
+
+export interface AdminRefund {
+  id: string;
+  amountInPesewas: number;
+  reason: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface AdminOrderDetail {
+  id: string;
+  orderNumber: string;
+  status: string;
+  createdAt: string;
+  subtotalInPesewas: number;
+  shippingFeeInPesewas: number;
+  discountInPesewas: number;
+  totalInPesewas: number;
+  shippingFullName: string;
+  shippingPhone: string;
+  shippingStreetAddress: string;
+  shippingCity: string;
+  shippingRegion: string;
+  internalRiskFlag: boolean;
+  riskReason: string | null;
+  user: { id: string; firstName: string; lastName: string; email: string };
+  payment: {
+    id: string;
+    method: string;
+    status: string;
+    amountInPesewas: number;
+    gatewayReference: string | null;
+    failureReason: string | null;
+    refunds: AdminRefund[];
+  } | null;
+  sellerOrders: {
+    id: string;
+    status: string;
+    seller: { id: string; businessName: string } | null;
+    items: { id: string; productName: string; variantName: string | null; quantity: number; unitPriceInPesewas: number }[];
+  }[];
+  disputes: { id: string; reason: string; status: string; createdAt: string; seller: { businessName: string } }[];
 }
 
 // ==================== SELLER APPLICATIONS ====================
@@ -321,6 +366,18 @@ export interface SecurityLog {
   attempts: number;
 }
 
+export interface InventoryLog {
+  id: string;
+  productId: string;
+  productName: string | null;
+  action: string;
+  quantityChange: number;
+  previousQuantity: number;
+  newQuantity: number;
+  notes: string | null;
+  createdAt: string;
+}
+
 export interface AuditLogPage<T> {
   logs: T[];
   pagination: Pagination;
@@ -359,9 +416,34 @@ export interface Transaction {
   date: string;
 }
 
+export interface TransactionDetail {
+  id: string;
+  gatewayProvider: string | null;
+  gatewayReference: string | null;
+  amountInPesewas: number;
+  method: string;
+  status: Transaction['status'];
+  momoPhoneNumber: string | null;
+  momoNetwork: string | null;
+  cardLast4: string | null;
+  cardBrand: string | null;
+  failureReason: string | null;
+  confirmedAt: string | null;
+  createdAt: string;
+  refunds: AdminRefund[];
+  order: {
+    id: string;
+    orderNumber: string;
+    status: string;
+    customerPhone: string | null;
+    user: { id: string; firstName: string; lastName: string; email: string };
+  };
+}
+
 export interface TransactionsSummary {
-  totalPaidOutInPesewas: number;
-  pendingSettlementsInPesewas: number;
+  /** Paid by customers, less what was refunded */
+  receivedInPesewas: number;
+  awaitingPaymentInPesewas: number;
   failedTransactions: number;
   successRate: number;
 }
@@ -405,19 +487,26 @@ export type FlagStatus = 'PENDING' | 'REVIEWED' | 'DISMISSED' | 'ACTION_TAKEN';
 
 export interface Dispute {
   id: string;
+  orderId: string;
   orderNumber: string;
+  customerId: string;
   customerName: string;
+  sellerId: string;
   sellerName: string;
   reason: string;
+  description: string | null;
   status: DisputeStatus;
   date: string;
 }
 
 export interface FlaggedProduct {
   id: string;
+  productId: string;
   productName: string;
+  productVisible: boolean;
   sellerName: string;
   reason: string;
+  description: string | null;
   reportedBy: string;
   status: FlagStatus;
   date: string;
@@ -430,9 +519,10 @@ export interface Announcement {
   status: 'ACTIVE' | 'INACTIVE';
   date: string;
   message: string;
+  expiresAt?: string | null;
 }
 
-export type AnnouncementInput = Pick<Announcement, 'title' | 'message' | 'target'> & Partial<Pick<Announcement, 'status'>>;
+export type AnnouncementInput = Pick<Announcement, 'title' | 'message' | 'target'> & Partial<Pick<Announcement, 'status' | 'expiresAt'>>;
 
 // ==================== ADMIN AUTH ====================
 

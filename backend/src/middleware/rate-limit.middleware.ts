@@ -120,3 +120,15 @@ export const applicationLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
+
+// Order problems and product reports - 10 per hour
+export const reportLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 10,
+  message: {
+    success: false,
+    message: 'You have sent too many reports. Please try again later.',
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});

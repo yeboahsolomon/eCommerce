@@ -1,4 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import { z } from 'zod';
 import prisma from '../config/database.js';
 import { validate } from '../middleware/validate.middleware.js';
 import { authenticate, optionalAuth } from '../middleware/auth.middleware.js';
@@ -6,6 +7,8 @@ import { ApiError } from '../middleware/error.middleware.js';
 import { createOrderSchema, CreateOrderInput } from '../utils/validators.js';
 import { orderService } from '../services/order.service.js';
 import { closeUnpaidOrder } from '../services/order-stock.service.js';
+import { disputeService } from '../services/dispute.service.js';
+import { reportLimiter } from '../middleware/rate-limit.middleware.js';
 
 const router = Router();
 
@@ -214,7 +217,11 @@ router.get(
             include: {
                seller: { select: { businessName: true, slug: true } }
             }
-          }
+          },
+          disputes: {
+            select: { id: true, sellerId: true, reason: true, status: true, createdAt: true },
+            orderBy: { createdAt: 'desc' },
+          },
         },
       });
       
@@ -233,6 +240,31 @@ router.get(
           },
         },
       });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * POST /api/orders/:id/disputes
+ * Report a problem with one seller's part of an order
+ */
+const disputeSchema = z.object({
+  sellerOrderId: z.string().min(1),
+  reason: z.string().trim().min(1, 'Choose a reason').max(100),
+  description: z.string().trim().min(10, 'Tell us a little more about what went wrong').max(2000),
+});
+
+router.post(
+  '/:id/disputes',
+  authenticate,
+  reportLimiter,
+  validate(disputeSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const dispute = await disputeService.open(req.user!.id, req.params.id, req.body);
+      res.status(201).json({ success: true, message: 'Problem reported. We will look into it.', data: { dispute } });
     } catch (error) {
       next(error);
     }

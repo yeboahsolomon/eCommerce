@@ -6,6 +6,11 @@ export const productsApi = {
     return request<{ products: Product[]; pagination: Pagination }>('GET', '/products', undefined, { params });
   },
 
+  /** Report a listing to the admins. */
+  async reportProduct(id: string, data: { reason: string; description?: string }) {
+    return request<unknown>('POST', `/products/${id}/report`, data);
+  },
+
   /** Filter options (regions, sellers, price range) for a listing */
   async getProductFacets(params?: { category?: string; search?: string }) {
     return request<ProductFacets>('GET', '/products/facets', undefined, { params });

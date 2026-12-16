@@ -1,4 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import { z } from 'zod';
 import { validate, validateQuery } from '../middleware/validate.middleware.js';
 import { authenticate, requireSeller, optionalAuth } from '../middleware/auth.middleware.js';
 import { 
@@ -11,6 +12,8 @@ import {
 } from '../utils/validators.js';
 import { productService } from '../services/product.service.js';
 import { recommendationService } from '../services/recommendation.service.js';
+import { disputeService } from '../services/dispute.service.js';
+import { reportLimiter } from '../middleware/rate-limit.middleware.js';
 
 const router = Router();
 
@@ -219,6 +222,30 @@ router.post(
         message: 'Product created successfully!',
         data,
       });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * POST /api/products/:id/report
+ * Report a listing to the admins
+ */
+const reportSchema = z.object({
+  reason: z.string().trim().min(1, 'Choose a reason').max(100),
+  description: z.string().trim().max(2000).optional(),
+});
+
+router.post(
+  '/:id/report',
+  authenticate,
+  reportLimiter,
+  validate(reportSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await disputeService.reportProduct(req.user!.id, req.params.id, req.body);
+      res.status(201).json({ success: true, message: 'Thank you. We will check this product.', data: null });
     } catch (error) {
       next(error);
     }

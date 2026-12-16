@@ -19,6 +19,7 @@ import { config } from '../config/env.js';
 import prisma from '../config/database.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { closeSellerOrder } from '../services/seller-order.service.js';
+import { VISIBLE_PRODUCT } from '../utils/product-visibility.js';
 
 const router = Router();
 const sellerService = new SellerService();
@@ -536,7 +537,7 @@ router.get(
       // Build product query
       const where: any = {
         sellerId: seller.id,
-        isActive: true,
+        ...VISIBLE_PRODUCT,
       };
 
       if (search) {

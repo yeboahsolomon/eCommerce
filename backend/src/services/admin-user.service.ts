@@ -3,6 +3,7 @@ import type { Prisma, Role, AccountStatus } from '@prisma/client';
 import { ApiError } from '../middleware/error.middleware.js';
 import { prisma } from '../config/database.js';
 import { logAdminActivity, type AdminAction } from './admin-activity.service.js';
+import { clearAllProductCaches } from './product.service.js';
 
 export class AdminUserService {
   /**
@@ -106,15 +107,26 @@ export class AdminUserService {
     return user;
   }
 
+  /** Change the account's status; a seller's store opens and closes with it. */
+  private async setStatus(userId: string, status: AccountStatus) {
+    const { user, stores } = await prisma.$transaction(async (tx) => {
+      const user = await tx.user.update({
+        where: { id: userId },
+        data: { status },
+        select: { id: true, email: true, status: true },
+      });
+      const stores = await tx.sellerProfile.updateMany({ where: { userId }, data: { isActive: status === 'ACTIVE' } });
+      return { user, stores };
+    });
+    if (stores.count > 0) await clearAllProductCaches();
+    return user;
+  }
+
   /**
    * Update a user's status (e.g. ACTIVE, SUSPENDED, DEACTIVATED)
    */
   async updateUserStatus(userId: string, status: AccountStatus, req: Request) {
-    const user = await prisma.user.update({
-      where: { id: userId },
-      data: { status },
-      select: { id: true, email: true, status: true },
-    });
+    const user = await this.setStatus(userId, status);
 
     const actionMap: Record<AccountStatus, AdminAction> = {
       ACTIVE: 'ACTIVATE_USER',
@@ -137,11 +149,7 @@ export class AdminUserService {
    * Perform a soft-delete (deactivation) of a user
    */
   async deactivateUser(userId: string, req: Request) {
-    const user = await prisma.user.update({
-      where: { id: userId },
-      data: { status: 'DEACTIVATED' },
-      select: { id: true, email: true },
-    });
+    const user = await this.setStatus(userId, 'DEACTIVATED');
 
     logAdminActivity({
       req,

@@ -2,11 +2,12 @@
 
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
-import { useCallback, useEffect, useState } from "react";
+import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Loader2,Package,MapPin,CreditCard,ArrowLeft,Download,XCircle,Clock,CheckCircle2,Truck } from "lucide-react";
+import { Loader2,Package,MapPin,CreditCard,ArrowLeft,Printer,AlertCircle,XCircle,Clock,CheckCircle2,Truck } from "lucide-react";
 import { toast } from "sonner";
+import ReportDialog from "@/components/ReportDialog";
 
 interface OrderItem {
   id: string;
@@ -14,7 +15,7 @@ interface OrderItem {
   productName: string;
   productImage: string | null;
   quantity: number;
-  priceInPesewas: number;
+  unitPriceInPesewas: number;
 }
 
 interface OrderDetail {
@@ -24,16 +25,35 @@ interface OrderDetail {
   createdAt: string;
   totalInPesewas: number;
   subtotalInPesewas: number;
-  deliveryFeeInPesewas: number;
+  shippingFeeInPesewas: number;
+  discountInPesewas: number;
   shippingFullName: string;
   shippingPhone: string;
   shippingCity: string;
   shippingRegion: string;
   shippingStreetAddress: string;
-  paymentMethod: string;
-  paymentStatus: string;
+  payment: { method: string; status: string } | null;
+  sellerOrders: { id: string; sellerId: string | null; seller: { businessName: string } | null }[];
+  disputes: { id: string; sellerId: string; reason: string; status: string; createdAt: string }[];
   items: OrderItem[];
 }
+
+const PROBLEM_REASONS = [
+  "Item not received", "Wrong item received", "Damaged or faulty item", "Not as described", "Refund not received", "Other",
+];
+const DISPUTE_LABELS: Record<string, string> = {
+  OPEN: "Waiting for review",
+  UNDER_REVIEW: "Being reviewed",
+  RESOLVED_CUSTOMER: "Settled in your favour",
+  RESOLVED_SELLER: "Settled in the seller's favour",
+  CLOSED: "Closed",
+};
+/** Orders that ended without being delivered have no progress to show. */
+const ENDED: Record<string, string> = {
+  CANCELLED: "This order has been cancelled.",
+  REFUNDED: "This order has been refunded.",
+  FAILED: "This order could not be completed.",
+};
 
 const timelineSteps = [
   { id: 'PENDING', label: 'Order Placed', icon: Clock },
@@ -43,12 +63,15 @@ const timelineSteps = [
   { id: 'DELIVERED', label: 'Delivered', icon: CheckCircle2 },
 ];
 
-export default function OrderDetailPage({ params }: { params: { id: string } }) {
+export default function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isCancelling, setIsCancelling] = useState(false);
   
+  const [isReporting, setIsReporting] = useState(false);
+
   // Review Modal State
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
   const [reviewProductId, setReviewProductId] = useState<string | null>(null);
@@ -60,7 +83,7 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
   const fetchOrder = useCallback(async () => {
     if (!isAuthenticated) return;
     try {
-      const res = await api.getOrder(params.id);
+      const res = await api.getOrder(id);
       if (res.success && res.data?.order) {
         setOrder(res.data.order as unknown as OrderDetail);
       }
@@ -69,7 +92,7 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
     } finally {
       setIsLoading(false);
     }
-  }, [isAuthenticated, params.id]);
+  }, [isAuthenticated, id]);
 
   useEffect(() => {
     if (!authLoading) {
@@ -83,22 +106,6 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
 
     setIsCancelling(true);
     try {
-      // Assuming api.cancelOrder exists or updateOrderStatus
-      // Wait, api.ts doesn't have cancelOrder for user?
-      // Step 296 has updateOrderStatus for admin. 
-      // User cancellation usually implies updating status to CANCELLED if allowed.
-      // I'll assume endpoint POST /orders/:id/cancel exists or I need to create it?
-      // Or use updateOrderStatus if user is allowed.
-      // Let's assume I need to implement it.
-      // For now, I'll allow user to "Request Cancellation" via existing endpoint if possible or add one.
-      // Actually, checking orders.routes.ts... no cancel endpoint for user.
-      // I will simulate it via status update if backend allows, or just show a toast "Cancellation requested feature coming soon".
-      // But user requested "Cancel option".
-      // I should add POST /orders/:id/cancel to backend.
-      // For this turn, I'll implement the UI call and maybe mock it or fail gracefully.
-      // I'll assume we used api.request('POST', `/orders/${order.id}/cancel`) and I need to add that route.
-      // Since I can't restart backend edits easily in this specific tool call chain.
-      // I'll show the button and make it call an endpoint I will implement next.
       const res = await api.cancelOrder(order.id);
       if (res.success) {
         toast.success("Order cancelled successfully");
@@ -153,11 +160,11 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
 
   // Helper to determine timeline state
   const getCurrentStepIndex = (status: string) => {
-    if (status === 'CANCELLED') return -1;
     const index = timelineSteps.findIndex(s => s.id === status);
     // Map intermediate statuses if needed
     if (status === 'PAYMENT_PENDING') return 0;
-    if (status === 'OUT_FOR_DELIVERY') return 3; 
+    if (status === 'PARTIALLY_SHIPPED') return 2;
+    if (status === 'OUT_FOR_DELIVERY') return 3;
     return index;
   };
   
@@ -182,6 +189,13 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
     );
   }
 
+  // The server checks this again (dispute.service.ts).
+  const wasPaid = ["SUCCESS", "REFUNDED", "PARTIALLY_REFUNDED"].includes(order.payment?.status ?? "");
+  const canReport =
+    !["PENDING", "PAYMENT_PENDING", "FAILED"].includes(order.status) && (order.status !== "CANCELLED" || wasPaid);
+  const openWith = new Set(order.disputes.filter((d) => d.status === "OPEN" || d.status === "UNDER_REVIEW").map((d) => d.sellerId));
+  const reportable = canReport ? order.sellerOrders.filter((s) => s.seller && s.sellerId && !openWith.has(s.sellerId)) : [];
+
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
       {/* Back Link */}
@@ -199,10 +213,16 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
-            <button className="flex items-center gap-2 px-4 py-2 border border-slate-300 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-blue-600 transition">
-                <Download className="h-4 w-4" />
-                Invoice
+            <button onClick={() => window.print()} className="print:hidden flex items-center gap-2 px-4 py-2 border border-slate-300 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-blue-600 transition">
+                <Printer className="h-4 w-4" />
+                Print receipt
             </button>
+            {reportable.length > 0 && (
+              <button onClick={() => setIsReporting(true)} className="print:hidden flex items-center gap-2 px-4 py-2 border border-slate-300 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-blue-600 transition">
+                <AlertCircle className="h-4 w-4" />
+                Report a problem
+              </button>
+            )}
             {order.status === 'PENDING' || order.status === 'PAYMENT_PENDING' ? (
                 <button 
                   onClick={handleCancelOrder}
@@ -217,7 +237,7 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
       </div>
 
        {/* Timeline */}
-       {order.status !== 'CANCELLED' && (
+       {!ENDED[order.status] && (
         <div className="bg-white rounded-xl border border-slate-200 p-6 mb-6 overflow-hidden">
              <div className="relative flex justify-between">
                 {/* Progress Bar Background */}
@@ -250,11 +270,20 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
         </div>
        )}
 
-       {order.status === 'CANCELLED' && (
+       {ENDED[order.status] && (
            <div className="bg-red-50 border border-red-100 rounded-xl p-4 mb-6 text-red-700 flex items-center gap-3">
                <XCircle className="h-5 w-5" />
-               <p className="font-medium">This order has been cancelled.</p>
+               <p className="font-medium">{ENDED[order.status]}</p>
            </div>
+       )}
+
+       {order.disputes.length > 0 && (
+         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6 text-sm text-amber-900 space-y-1">
+           <p className="font-semibold">Reported problems</p>
+           {order.disputes.map((d) => (
+             <p key={d.id}>{d.reason}: {DISPUTE_LABELS[d.status] ?? d.status}</p>
+           ))}
+         </div>
        )}
 
       <div className="grid gap-6 md:grid-cols-3">
@@ -283,14 +312,14 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
                     </Link>
                     <p className="text-sm text-slate-500">Qty: {item.quantity}</p>
                     <p className="font-medium text-slate-900 sm:hidden mt-1">
-                      ₵{((item.priceInPesewas * item.quantity) / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                      ₵{((item.unitPriceInPesewas * item.quantity) / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                     </p>
                   </div>
                 </div>
                 
                 <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-3">
                   <p className="font-medium text-slate-900 hidden sm:block">
-                    ₵{((item.priceInPesewas * item.quantity) / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    ₵{((item.unitPriceInPesewas * item.quantity) / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                   </p>
                   {order.status === 'DELIVERED' && item.productId && (
                      <button 
@@ -328,14 +357,14 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
               <CreditCard className="h-5 w-5 text-slate-400" />
               Payment
             </h2>
-            <p className="text-slate-700">{order.paymentMethod.replace(/_/g, " ")}</p>
-            <div className="flex items-center gap-2 mt-1">
+            <p className="text-slate-700">{order.payment?.method.replace(/_/g, " ") ?? "Not paid yet"}</p>
+            {order.payment && <div className="flex items-center gap-2 mt-1">
                 <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                    order.paymentStatus === 'PAID' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
+                    order.payment.status === 'SUCCESS' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
                 }`}>
-                    {order.paymentStatus}
+                    {order.payment.status === 'SUCCESS' ? 'PAID' : order.payment.status.replace(/_/g, " ")}
                 </span>
-            </div>
+            </div>}
           </div>
 
           {/* Totals */}
@@ -347,8 +376,14 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Delivery</span>
-                <span className="text-slate-700">₵{(order.deliveryFeeInPesewas / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                <span className="text-slate-700">₵{(order.shippingFeeInPesewas / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
               </div>
+              {order.discountInPesewas > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Discount</span>
+                  <span className="text-green-600">−₵{(order.discountInPesewas / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                </div>
+              )}
               <div className="flex justify-between pt-2 border-t border-slate-100 font-semibold text-base">
                 <span>Total</span>
                 <span className="text-blue-600">₵{(order.totalInPesewas / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
@@ -357,6 +392,26 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
           </div>
         </div>
       </div>
+
+      {isReporting && (
+        <ReportDialog
+          title="Report a problem"
+          reasons={PROBLEM_REASONS}
+          targets={{ label: "Which seller?", options: reportable.map((s) => ({ id: s.id, name: s.seller!.businessName })) }}
+          minDetails={10}
+          onClose={() => setIsReporting(false)}
+          onSubmit={async ({ targetId, reason, description }) => {
+            const res = await api.reportOrderProblem(order.id, { sellerOrderId: targetId, reason, description });
+            if (!res.success) {
+              toast.error(res.message || "Couldn't send your report");
+              return false;
+            }
+            toast.success("Problem reported. We will look into it.");
+            void fetchOrder();
+            return true;
+          }}
+        />
+      )}
 
       {/* Write Review Modal */}
       {reviewModalOpen && (

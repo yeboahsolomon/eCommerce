@@ -1,5 +1,6 @@
 import prisma from '../config/database.js';
 import { redisService } from './redis.service.js';
+import { VISIBLE_PRODUCT } from '../utils/product-visibility.js';
 
 /**
  * ═══════════════════════════════════════════════════════════════════
@@ -142,7 +143,7 @@ export class RecommendationService {
 
     const candidates = await prisma.product.findMany({
       where: {
-        isActive: true,
+        ...VISIBLE_PRODUCT,
         images: { some: {} },
         // Broaden: include products updated or created in last 14 days,
         // plus any with decent sales/views regardless of age
@@ -184,7 +185,7 @@ export class RecommendationService {
   private async getBestSellers() {
     const products = await prisma.product.findMany({
       where: {
-        isActive: true,
+        ...VISIBLE_PRODUCT,
         salesCount: { gte: 1 },
         images: { some: {} },
       },
@@ -204,7 +205,7 @@ export class RecommendationService {
   private async getTopDeals() {
     const candidates = await prisma.product.findMany({
       where: {
-        isActive: true,
+        ...VISIBLE_PRODUCT,
         comparePriceInPesewas: { not: null },
         images: { some: {} },
         // Ensure in-stock
@@ -253,7 +254,7 @@ export class RecommendationService {
 
     const products = await prisma.product.findMany({
       where: {
-        isActive: true,
+        ...VISIBLE_PRODUCT,
         createdAt: { gte: thirtyDaysAgo },
         images: { some: {} },
       },
@@ -273,7 +274,7 @@ export class RecommendationService {
   private async getTopRated() {
     const products = await prisma.product.findMany({
       where: {
-        isActive: true,
+        ...VISIBLE_PRODUCT,
         averageRating: { gte: 4.0 },
         reviewCount: { gte: 3 },
         images: { some: {} },
@@ -298,7 +299,7 @@ export class RecommendationService {
       where: {
         isActive: true,
         parentId: null, // Root categories only
-        products: { some: { isActive: true, images: { some: {} } } },
+        products: { some: { ...VISIBLE_PRODUCT, images: { some: {} } } },
       },
       include: {
         _count: { select: { products: true } },
@@ -325,7 +326,7 @@ export class RecommendationService {
 
         const candidates = await prisma.product.findMany({
           where: {
-            isActive: true,
+            ...VISIBLE_PRODUCT,
             categoryId: { in: categoryIds },
             images: { some: {} },
           },
@@ -385,7 +386,7 @@ export class RecommendationService {
 
     const candidates = await prisma.product.findMany({
       where: {
-        isActive: true,
+        ...VISIBLE_PRODUCT,
         comparePriceInPesewas: { not: null },
         images: { some: {} },
         OR: [

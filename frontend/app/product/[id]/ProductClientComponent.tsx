@@ -7,8 +7,11 @@ import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { Product, Review, ReviewSummary } from "@/types";
 import { toast } from "sonner";
+import { useAuth } from "@/context/AuthContext";
+import { useRouter } from "next/navigation";
+import ReportDialog from "@/components/ReportDialog";
 import { Star, ShieldCheck, Truck, RotateCcw, ShoppingCart, ChevronRight, 
-  Minus, Plus, Heart, Share2, ImageOff, Loader2, CheckCircle, BadgeCheck, X, MapPin, Store
+  Minus, Plus, Heart, Share2, ImageOff, Loader2, CheckCircle, BadgeCheck, X, MapPin, Store, Flag
 } from "lucide-react";
 import { use, useState, useEffect, useCallback } from "react";
 import ImageZoom from "@/components/product/ImageZoom";
@@ -33,6 +36,9 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
   const [isSellerModalOpen, setIsSellerModalOpen] = useState(false);
   const [pickQuantity, setPickQuantity] = useState(1);
+  const { isAuthenticated } = useAuth();
+  const router = useRouter();
+  const [isReporting, setIsReporting] = useState(false);
 
   // Set default variant
   useEffect(() => {
@@ -400,6 +406,29 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
                   Experience the best quality with the {product.name}. Designed to meet your needs 
                   with premium materials and excellent craftsmanship. Perfect for everyday use.
                 </p>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (isAuthenticated) setIsReporting(true);
+                  else router.push(`/auth/login?redirect=${encodeURIComponent(`/product/${id}`)}`);
+                }}
+                className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-red-600"
+              >
+                <Flag className="h-4 w-4" /> Report this product
+              </button>
+              {isReporting && (
+                <ReportDialog
+                  title="Report this product"
+                  reasons={["Counterfeit or fake", "Prohibited or unsafe item", "Misleading description or photos", "Wrong price", "Offensive content", "Other"]}
+                  onClose={() => setIsReporting(false)}
+                  onSubmit={async ({ reason, description }) => {
+                    const res = await api.reportProduct(product.id, { reason, description });
+                    if (res.success) toast.success("Thank you. We will check this product.");
+                    else toast.error(res.message || "Couldn't send your report");
+                    return res.success;
+                  }}
+                />
               )}
             </div>
           </div>

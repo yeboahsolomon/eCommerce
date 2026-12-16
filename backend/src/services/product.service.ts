@@ -5,6 +5,7 @@ import { redisService } from "./redis.service.js";
 import { FLASH_SALES_CACHE_PREFIX, HOMEPAGE_CACHE_KEY } from "./recommendation.service.js";
 import { generateSlug } from "../utils/helpers.js";
 import { CreateProductInput, UpdateProductInput } from "../utils/validators.js";
+import { VISIBLE_PRODUCT } from '../utils/product-visibility.js';
 
 const CACHE_TTL = 3600;
 
@@ -58,6 +59,20 @@ export async function clearProductCaches(product: { id: string; slug: string; sk
   ]);
 }
 
+/**
+ * Clear every cached product page and list: for changes that touch many
+ * products at once, such as suspending a store.
+ */
+export async function clearAllProductCaches() {
+  await Promise.all([
+    redisService.clearPattern("products:*"),
+    redisService.clearPattern("categories:*"),
+    redisService.del(HOMEPAGE_CACHE_KEY),
+    redisService.clearPattern(`${FLASH_SALES_CACHE_PREFIX}:*`),
+    redisService.del(`deal-of-the-day:${new Date().toISOString().split("T")[0]}`),
+  ]);
+}
+
 export class ProductService {
   /**
    * Filter options for a listing: seller regions, sellers and the price range
@@ -69,7 +84,7 @@ export class ProductService {
     const cached = await redisService.get(cacheKey);
     if (cached) return cached;
 
-    const where: any = { isActive: true };
+    const where: any = { ...VISIBLE_PRODUCT };
     if (query.category) {
       const cat = await prisma.category.findFirst({
         where: { OR: [{ id: query.category }, { slug: query.category }] },
@@ -142,7 +157,7 @@ export class ProductService {
     const cachedData = await redisService.get(cacheKey);
     if (cachedData) return cachedData;
 
-    const where: any = { isActive: true };
+    const where: any = { ...VISIBLE_PRODUCT };
 
     if (category) {
       const cat = await prisma.category.findFirst({
@@ -267,6 +282,7 @@ export class ProductService {
               logoUrl: true,
               ghanaRegion: true,
               businessAddress: true,
+              isActive: true,
             },
           },
           images: { orderBy: { sortOrder: "asc" } },
@@ -289,7 +305,7 @@ export class ProductService {
 
     if (!product) throw new ApiError(404, "Product not found.");
 
-    if (!product.isActive) {
+    if (!product.isActive || product.seller?.isActive === false) {
       const isOwner =
         user?.role === "SELLER" && user?.sellerProfile?.id === product.sellerId;
       if (!isOwner) throw new ApiError(404, "Product not found.");
@@ -331,7 +347,7 @@ export class ProductService {
     const relatedProducts = await prisma.product.findMany({
       where: {
         id: { not: product.id },
-        isActive: true,
+        ...VISIBLE_PRODUCT,
         OR: [{ categoryId: product.categoryId }],
       },
       include: {
@@ -564,7 +580,7 @@ export class ProductService {
     // 2. Fetch eligible products (discounted, in-stock, active, with images)
     const candidates = await prisma.product.findMany({
       where: {
-        isActive: true,
+        ...VISIBLE_PRODUCT,
         comparePriceInPesewas: { not: null },
         stockQuantity: { gte: 5 },
         images: { some: {} },

@@ -3,6 +3,7 @@
 import { api } from "@/lib/api";
 import type { AdminUserSummary } from "@/types/admin";
 import { useState } from "react";
+import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminQueries, useDebouncedValue, useResetPageOn } from "@/lib/admin-queries";
 import { FetchingBar, QueryErrorBanner, TableSkeleton } from "@/components/admin/AdminUI";
@@ -146,7 +147,7 @@ export default function AdminUsersPage() {
                             {user.firstName?.[0]}{user.lastName?.[0]}
                           </div>
                           <div>
-                            <p className="font-medium text-white text-sm">{user.firstName} {user.lastName}</p>
+                            <Link href={`/admin/users/${user.id}`} className="font-medium text-white text-sm hover:text-blue-400">{user.firstName} {user.lastName}</Link>
                             <p className="text-xs text-slate-500">{user.email}</p>
                           </div>
                         </div>
@@ -176,7 +177,7 @@ export default function AdminUsersPage() {
                             >
                               {actionId === user.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ban className="h-4 w-4" />}
                             </button>
-                          ) : user.status === "SUSPENDED" ? (
+                          ) : (
                             <button
                               onClick={() => handleStatusChange(user.id, "ACTIVE")}
                               disabled={actionId === user.id}
@@ -185,8 +186,8 @@ export default function AdminUsersPage() {
                             >
                               <CheckCircle className="h-4 w-4" />
                             </button>
-                          ) : null}
-                          {user.role !== "SUPERADMIN" && user.role !== "ADMIN" && (
+                          )}
+                          {user.status !== "DEACTIVATED" && user.role !== "SUPERADMIN" && user.role !== "ADMIN" && (
                             <button
                               onClick={() => setDeleteUser(user)}
                               disabled={actionId === user.id}
@@ -246,7 +247,7 @@ export default function AdminUsersPage() {
       <ConfirmationModal
         isOpen={!!deleteUser}
         title="Deactivate User"
-        message={`Are you sure you want to deactivate ${deleteUser?.firstName} ${deleteUser?.lastName}? This action will permanently remove their access.`}
+        message={`Are you sure you want to deactivate ${deleteUser?.firstName} ${deleteUser?.lastName}? They lose access until you activate the account again.`}
         confirmLabel="Deactivate User"
         onConfirm={() => deleteUser && handleDelete(deleteUser.id)}
         onCancel={() => setDeleteUser(null)}

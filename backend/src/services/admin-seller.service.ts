@@ -4,6 +4,7 @@ import { ApiError } from '../middleware/error.middleware.js';
 import { prisma } from '../config/database.js';
 import { logAdminActivity } from './admin-activity.service.js';
 import { emailService } from './email.service.js';
+import { clearAllProductCaches } from './product.service.js';
 
 const maskGhanaCard = (idNumber: string | null | undefined) => {
   if (!idNumber) return idNumber;
@@ -41,6 +42,7 @@ export class AdminSellerService {
 
     if (status === 'active') {
       where.sellerProfile = { isActive: true };
+      where.status = 'ACTIVE';
     } else if (status === 'suspended') {
       where.status = 'SUSPENDED';
     } else if (status === 'inactive') {
@@ -192,6 +194,7 @@ export class AdminSellerService {
       prisma.sellerProfile.update({ where: { id: sellerProfileId }, data: { isActive: false } }),
       prisma.user.update({ where: { id: profile.userId }, data: { status: 'SUSPENDED' } }),
     ]);
+    await clearAllProductCaches();
 
     logAdminActivity({
       req,
@@ -216,6 +219,7 @@ export class AdminSellerService {
       prisma.sellerProfile.update({ where: { id: sellerProfileId }, data: { isActive: true } }),
       prisma.user.update({ where: { id: profile.userId }, data: { status: 'ACTIVE' } }),
     ]);
+    await clearAllProductCaches();
 
     logAdminActivity({
       req,

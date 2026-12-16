@@ -6,6 +6,7 @@ import type {
   AdminApplicationDetail,
   AdminDashboardStats,
   AdminNotifications,
+  AdminOrderDetail,
   AdminOrderSummary,
   AdminPayout,
   AdminProduct,
@@ -29,6 +30,7 @@ import type {
   SalesChartData,
   TopCategory,
   Transaction,
+  TransactionDetail,
   TransactionsSummary,
 } from '../../types/admin';
 
@@ -55,6 +57,10 @@ export const adminApi = {
 
   async setAdminProductActive(id: string, isActive: boolean) {
     return request<{ id: string; name: string; isActive: boolean }>('PUT', `/admin/products/${id}/status`, { isActive });
+  },
+
+  async setAdminProductStock(id: string, stockQuantity: number, notes?: string) {
+    return request<unknown>('PUT', `/admin/inventory/${id}`, { stockQuantity, notes });
   },
 
   // Notifications (the bell)
@@ -94,6 +100,10 @@ export const adminApi = {
   // Orders
   async getAdminOrders(params?: { page?: number; limit?: number; status?: string; search?: string }) {
     return request<{ orders: AdminOrderSummary[]; pagination: Pagination }>('GET', '/admin/orders', undefined, { params });
+  },
+
+  async getAdminOrder(id: string) {
+    return request<{ order: AdminOrderDetail }>('GET', `/admin/orders/${id}`);
   },
 
   async updateAdminOrderStatus(orderId: string, status: string, notes?: string) {
@@ -190,7 +200,7 @@ export const adminApi = {
     return request<{ coupon: Coupon }>('POST', '/admin/coupons', data);
   },
 
-  async updateCoupon(id: string, data: Partial<Coupon>) {
+  async updateCoupon(id: string, data: JsonBody) {
     return request<{ coupon: Coupon }>('PUT', `/admin/coupons/${id}`, data);
   },
 
@@ -198,8 +208,12 @@ export const adminApi = {
     return request<unknown>('DELETE', `/admin/coupons/${id}`);
   },
 
-  async getAdminTransactions(params?: { status?: string; method?: string; search?: string }) {
-    return request<Transaction[]>('GET', '/admin/transactions', undefined, { params });
+  async getAdminTransactions(params?: { page?: number; limit?: number; status?: string; method?: string; search?: string }) {
+    return request<{ transactions: Transaction[]; pagination: Pagination }>('GET', '/admin/transactions', undefined, { params });
+  },
+
+  async getAdminTransaction(id: string) {
+    return request<TransactionDetail>('GET', `/admin/transactions/${id}`);
   },
 
   async getAdminTransactionsSummary() {

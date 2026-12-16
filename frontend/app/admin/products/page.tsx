@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Search, ImageOff, Package, ExternalLink, EyeOff, Eye } from "lucide-react";
+import { Loader2, Search, ImageOff, Package, ExternalLink, EyeOff, Eye, Boxes } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { adminQueries, useDebouncedValue, useResetPageOn } from "@/lib/admin-queries";
@@ -37,6 +37,29 @@ function AdminProducts({ initialFilter }: { initialFilter: string }) {
   const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [productToHide, setProductToHide] = useState<AdminProduct | null>(null);
+
+  const [stockEdit, setStockEdit] = useState<{ product: AdminProduct; quantity: string; notes: string } | null>(null);
+
+  const saveStock = async () => {
+    if (!stockEdit) return;
+    const { product, notes } = stockEdit;
+    const quantity = Number(stockEdit.quantity);
+    if (stockEdit.quantity.trim() === "" || !Number.isInteger(quantity) || quantity < 0) {
+      toast.error("Enter a whole number, 0 or more");
+      return;
+    }
+    setStockEdit(null);
+    setBusyId(product.id);
+    const res = await api.setAdminProductStock(product.id, quantity, notes.trim() || undefined);
+    setBusyId(null);
+    if (!res.success) {
+      toast.error(res.message || "Couldn't change the stock");
+      return;
+    }
+    toast.success(`"${product.name}" now has ${quantity} in stock`);
+    void queryClient.invalidateQueries({ queryKey: ["admin", "products"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin", "audit-logs"] });
+  };
 
   const debouncedSearch = useDebouncedValue(searchQuery.trim());
   useResetPageOn(`${filter}|${debouncedSearch}`, setPage);
@@ -191,6 +214,18 @@ function AdminProducts({ initialFilter }: { initialFilter: string }) {
                           >
                             <ExternalLink className="h-4 w-4" />
                           </Link>
+                          {product.trackInventory && !product.hasVariants && (
+                            <button
+                              type="button"
+                              onClick={() => setStockEdit({ product, quantity: String(product.stockQuantity), notes: "" })}
+                              disabled={busyId === product.id}
+                              aria-label={`Change stock of ${product.name}`}
+                              title="Change stock"
+                              className="p-2 text-slate-500 hover:text-blue-400 hover:bg-blue-500/10 rounded-lg transition disabled:opacity-50"
+                            >
+                              <Boxes className="h-4 w-4" />
+                            </button>
+                          )}
                           {product.isActive ? (
                             <button
                               type="button"
@@ -228,6 +263,36 @@ function AdminProducts({ initialFilter }: { initialFilter: string }) {
           <AdminPagination page={pagination.page} pages={pagination.pages} total={pagination.total} onPageChange={setPage} />
         )}
       </div>
+
+      <ConfirmationModal
+        isOpen={!!stockEdit}
+        title="Change stock"
+        message={`Set how many of "${stockEdit?.product.name}" are in stock. The change is recorded in the audit logs.`}
+        confirmLabel="Save stock"
+        onConfirm={() => void saveStock()}
+        onCancel={() => setStockEdit(null)}
+      >
+        {stockEdit && (
+          <div className="space-y-3">
+            {([
+              ["In stock", "quantity", "number"],
+              ["Reason (optional)", "notes", "text"],
+            ] as const).map(([label, key, type]) => (
+              <label key={key} className="block text-sm text-slate-300 space-y-1">
+                <span>{label}</span>
+                <input
+                  type={type}
+                  min={type === "number" ? 0 : undefined}
+                  maxLength={type === "text" ? 200 : undefined}
+                  value={stockEdit[key]}
+                  onChange={(e) => setStockEdit({ ...stockEdit, [key]: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </label>
+            ))}
+          </div>
+        )}
+      </ConfirmationModal>
 
       <ConfirmationModal
         isOpen={!!productToHide}

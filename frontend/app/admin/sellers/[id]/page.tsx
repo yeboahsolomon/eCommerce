@@ -28,7 +28,7 @@ export default function SellerDetailPage() {
         const res = await api.getAdminSeller(id as string);
         if (res.success && res.data?.seller) {
           setSeller(res.data.seller);
-          setCommissionRate(Number(res.data.seller.commissionRate) || 5);
+          setCommissionRate(Number(res.data.seller.commissionRate));
         }
       } catch (err) {
         console.error("Error:", err);
@@ -48,7 +48,7 @@ export default function SellerDetailPage() {
       const res = await api.suspendSeller(id as string);
       if (res.success) {
         toast.success("Seller suspended");
-        setSeller((prev) => (prev ? { ...prev, isActive: false } : prev));
+        setSeller((prev) => (prev ? { ...prev, isActive: false, user: { ...prev.user, status: "SUSPENDED" } } : prev));
       } else toast.error(res.message || "Failed");
     } catch { toast.error("Error suspending seller"); }
     finally { setActionLoading(false); }
@@ -60,7 +60,7 @@ export default function SellerDetailPage() {
       const res = await api.activateSeller(id as string);
       if (res.success) {
         toast.success("Seller activated");
-        setSeller((prev) => (prev ? { ...prev, isActive: true } : prev));
+        setSeller((prev) => (prev ? { ...prev, isActive: true, user: { ...prev.user, status: "ACTIVE" } } : prev));
       } else toast.error(res.message || "Failed");
     } catch { toast.error("Error activating seller"); }
     finally { setActionLoading(false); }
@@ -93,6 +93,9 @@ export default function SellerDetailPage() {
     );
   }
 
+  // Either the store or its owner's account can be switched off.
+  const isOpen = seller.isActive && seller.user.status === "ACTIVE";
+
   const stats = [
     { label: "Total Sales", value: `₵${(seller.totalSalesInCedis || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`, icon: DollarSign, color: "blue" },
     { label: "Products", value: seller._count?.products || 0, icon: Package, color: "purple" },
@@ -119,9 +122,9 @@ export default function SellerDetailPage() {
           <h1 className="text-xl font-bold text-white">{seller.businessName}</h1>
           <div className="flex items-center gap-3 mt-1">
             <span className={`text-[10px] font-semibold px-2.5 py-1 rounded border ${
-              seller.isActive ? "bg-green-500/15 text-green-400 border-green-500/30" : "bg-red-500/15 text-red-400 border-red-500/30"
+              isOpen ? "bg-green-500/15 text-green-400 border-green-500/30" : "bg-red-500/15 text-red-400 border-red-500/30"
             }`}>
-              {seller.isActive ? "ACTIVE" : "SUSPENDED"}
+              {isOpen ? "ACTIVE" : "SUSPENDED"}
             </span>
             {seller.isVerified && (
               <span className="text-[10px] text-blue-400 flex items-center gap-1"><CheckCircle className="h-3 w-3" />Verified</span>
@@ -129,7 +132,7 @@ export default function SellerDetailPage() {
           </div>
         </div>
         <div>
-          {seller.isActive ? (
+          {isOpen ? (
             <button onClick={() => setConfirmSuspend(true)} disabled={actionLoading}
               className="flex items-center gap-1.5 px-4 py-2 bg-red-600/80 hover:bg-red-600 text-white rounded-lg text-sm font-medium transition disabled:opacity-50">
               {actionLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ban className="h-4 w-4" />}
@@ -199,12 +202,12 @@ export default function SellerDetailPage() {
                   className="p-1.5 text-green-400 hover:bg-green-500/10 rounded transition disabled:opacity-50">
                   {savingCommission ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                 </button>
-                <button onClick={() => { setEditingCommission(false); setCommissionRate(Number(seller.commissionRate) || 5); }}
+                <button onClick={() => { setEditingCommission(false); setCommissionRate(Number(seller.commissionRate)); }}
                   className="p-1.5 text-slate-400 hover:bg-slate-700 rounded transition text-xs">Cancel</button>
               </div>
             ) : (
               <div className="flex items-center justify-between">
-                <span className="text-2xl font-bold text-white">{seller.commissionRate || 5}%</span>
+                <span className="text-2xl font-bold text-white">{Number(seller.commissionRate)}%</span>
                 <button onClick={() => setEditingCommission(true)}
                   className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-700 rounded transition">
                   <Edit3 className="h-4 w-4" />

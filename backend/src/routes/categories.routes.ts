@@ -14,6 +14,7 @@ import {
   isCollectionKey,
   getCategoryMenu,
 } from '../services/category-collections.service.js';
+import { VISIBLE_PRODUCT } from '../utils/product-visibility.js';
 
 const router = Router();
 const CACHE_TTL = 3600; // 1 hour
@@ -142,11 +143,11 @@ router.get(
           children: {
             where: { isActive: true },
             include: {
-              _count: { select: { products: { where: { isActive: true } } } },
+              _count: { select: { products: { where: VISIBLE_PRODUCT } } },
             },
             orderBy: { sortOrder: 'asc' },
           },
-          _count: { select: { products: { where: { isActive: true } } } },
+          _count: { select: { products: { where: VISIBLE_PRODUCT } } },
         },
       });
 
@@ -165,7 +166,7 @@ router.get(
 
       const productWhere: Prisma.ProductWhereInput = {
         categoryId: { in: categoryIds },
-        isActive: true,
+        ...VISIBLE_PRODUCT,
         ...(min !== undefined || max !== undefined
           ? { priceInPesewas: { ...(min !== undefined && { gte: min }), ...(max !== undefined && { lt: max }) } }
           : {}),
@@ -275,7 +276,7 @@ router.get(
               id: true,
               name: true,
               slug: true,
-              _count: { select: { products: { where: { isActive: true } } } },
+              _count: { select: { products: { where: VISIBLE_PRODUCT } } },
             },
             orderBy: { sortOrder: 'asc' },
           },

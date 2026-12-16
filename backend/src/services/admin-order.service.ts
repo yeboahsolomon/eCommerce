@@ -63,6 +63,44 @@ export class AdminOrderService {
     };
   }
 
+  /** Everything about one order: buyer, delivery, payment, and each seller's part. */
+  async getOrderDetail(orderId: string) {
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+      include: {
+        user: { select: { id: true, firstName: true, lastName: true, email: true } },
+        payment: {
+          select: {
+            id: true, method: true, status: true, amountInPesewas: true, gatewayProvider: true, gatewayReference: true,
+            failureReason: true, confirmedAt: true,
+            refunds: {
+              select: { id: true, amountInPesewas: true, reason: true, status: true, createdAt: true },
+              orderBy: { createdAt: 'desc' },
+            },
+          },
+        },
+        sellerOrders: {
+          include: {
+            seller: { select: { id: true, businessName: true } },
+            items: {
+              select: {
+                id: true, productId: true, productName: true, variantName: true, productImage: true,
+                quantity: true, unitPriceInPesewas: true, totalPriceInPesewas: true,
+              },
+            },
+          },
+          orderBy: { createdAt: 'asc' },
+        },
+        disputes: {
+          select: { id: true, reason: true, status: true, createdAt: true, seller: { select: { businessName: true } } },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+    if (!order) throw new ApiError(404, 'Order not found');
+    return order;
+  }
+
   async updateOrderStatus(orderId: string, status: OrderStatus, notes: string | undefined, req: Request) {
     // Cancelling and refunding belong to the sellers (POST /api/seller/orders/:id/cancel
     // and /refund), which also refund the customer, take back the seller's

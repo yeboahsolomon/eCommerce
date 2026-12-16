@@ -67,6 +67,8 @@ export const adminQueries = {
 
   orders: (params: ListParams) =>
     queryOptions({ queryKey: ['admin', 'orders', params], queryFn: () => unwrap(api.getAdminOrders(params)), ...list }),
+  order: (id: string) =>
+    queryOptions({ queryKey: ['admin', 'orders', 'detail', id], queryFn: () => unwrap(api.getAdminOrder(id)) }),
   applications: (params: ListParams) =>
     queryOptions({
       queryKey: ['admin', 'applications', params],
@@ -77,16 +79,20 @@ export const adminQueries = {
     queryOptions({ queryKey: ['admin', 'sellers', params], queryFn: () => unwrap(api.getAdminSellers(params)), ...list }),
   users: (params: ListParams & { role?: string }) =>
     queryOptions({ queryKey: ['admin', 'users', params], queryFn: () => unwrap(api.getAdminUsers(params)), ...list }),
+  user: (id: string) =>
+    queryOptions({ queryKey: ['admin', 'users', 'detail', id], queryFn: () => unwrap(api.getAdminUser(id)) }),
   products: (params: ListParams) =>
     queryOptions({ queryKey: ['admin', 'products', params], queryFn: () => unwrap(api.getAdminProducts(params)), ...list }),
   payouts: (params: ListParams) =>
     queryOptions({ queryKey: ['admin', 'payouts', params], queryFn: () => unwrap(api.getAdminPayouts(params)), ...list }),
-  transactions: (params: { status?: string; method?: string; search?: string }) =>
+  transactions: (params: ListParams & { method?: string }) =>
     queryOptions({
       queryKey: ['admin', 'transactions', params],
       queryFn: () => unwrap(api.getAdminTransactions(params)),
       ...list,
     }),
+  transaction: (id: string) =>
+    queryOptions({ queryKey: ['admin', 'transactions', 'detail', id], queryFn: () => unwrap(api.getAdminTransaction(id)) }),
   transactionsSummary: () =>
     queryOptions({ queryKey: ['admin', 'transactions', 'summary'], queryFn: () => unwrap(api.getAdminTransactionsSummary()) }),
   disputes: () => queryOptions({ queryKey: ['admin', 'disputes'], queryFn: () => unwrap(api.getAdminDisputes()) }),
@@ -126,7 +132,7 @@ export const adminPagePrefetch: Record<string, () => { queryKey: readonly unknow
   '/admin/users': () => [adminQueries.users({ page: 1, limit: 20 })],
   '/admin/payouts': () => [adminQueries.payouts({ page: 1, limit: 20 })],
   '/admin/transactions': () => [
-    adminQueries.transactions({ status: 'All', method: 'All', search: '' }),
+    adminQueries.transactions({ page: 1, limit: 20, status: 'All', method: 'All', search: '' }),
     adminQueries.transactionsSummary(),
   ],
   '/admin/disputes': () => [adminQueries.disputes(), adminQueries.flaggedProducts()],

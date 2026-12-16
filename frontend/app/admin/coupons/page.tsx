@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useDebouncedValue } from '@/lib/admin-queries';
+import { unwrap, useDebouncedValue } from '@/lib/admin-queries';
+import { toDateTimeLocal } from '@/lib/datetime-local';
+import { QueryErrorBanner } from '@/components/admin/AdminUI';
 import ConfirmationModal from '@/components/admin/ConfirmationModal';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
@@ -15,9 +17,11 @@ Percent,DollarSign,Copy,ChevronLeft,ChevronRight
 interface CouponForm {
   code: string;
   discountType: 'percentage' | 'fixed';
-  discountValue: number;
-  minOrderInPesewas: number;
-  maxDiscountInPesewas: number | '';
+  /** Percent, or cedis for a fixed amount */
+  discountValue: number | '';
+  /** Amounts are typed in cedis and sent in pesewas */
+  minOrder: number | '';
+  maxDiscount: number | '';
   usageLimit: number | '';
   expiresAt: string;
   isActive: boolean;
@@ -27,12 +31,15 @@ const DEFAULT_FORM: CouponForm = {
   code: '',
   discountType: 'percentage',
   discountValue: 10,
-  minOrderInPesewas: 0,
-  maxDiscountInPesewas: '',
+  minOrder: '',
+  maxDiscount: '',
   usageLimit: '',
   expiresAt: '',
   isActive: true,
 };
+
+const toPesewas = (cedis: number | '') => Math.round(Number(cedis) * 100);
+const optionalNumber = (text: string): number | '' => (text === '' ? '' : Number(text));
 
 function formatDate(dateStr: string) {
   if (!dateStr) return '—';
@@ -56,14 +63,14 @@ export default function AdminCouponsPage() {
   const debouncedSearch = useDebouncedValue(search.trim());
 
   // Fetch coupons
-  const { data, isLoading } = useQuery({
+  const { data, isPending: isLoading, isError, error, refetch } = useQuery({
     queryKey: ['admin', 'coupons', page, debouncedSearch, filter],
-    queryFn: () => api.getAdminCoupons({ page, limit: 15, search: debouncedSearch || undefined, status: filter !== 'all' ? filter : undefined }),
+    queryFn: () => unwrap(api.getAdminCoupons({ page, limit: 15, search: debouncedSearch || undefined, status: filter !== 'all' ? filter : undefined })),
     placeholderData: keepPreviousData,
   });
 
-  const coupons = data?.data?.coupons || [];
-  const pagination = data?.data?.pagination;
+  const coupons = data?.coupons || [];
+  const pagination = data?.pagination;
 
   // Create mutation
   const createMutation = useMutation({
@@ -81,7 +88,7 @@ export default function AdminCouponsPage() {
 
   // Update mutation
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: Partial<Coupon> }) => api.updateCoupon(id, data),
+    mutationFn: ({ id, data }: { id: string; data: Record<string, unknown> }) => api.updateCoupon(id, data),
     onSuccess: (res) => {
       if (res.success) {
         toast.success('Coupon updated!');
@@ -116,11 +123,11 @@ export default function AdminCouponsPage() {
     setForm({
       code: coupon.code,
       discountType: coupon.discountType,
-      discountValue: coupon.discountValue,
-      minOrderInPesewas: coupon.minOrderInPesewas || 0,
-      maxDiscountInPesewas: coupon.maxDiscountInPesewas || '',
+      discountValue: coupon.discountType === 'fixed' ? coupon.discountValue / 100 : coupon.discountValue,
+      minOrder: coupon.minOrderInPesewas ? coupon.minOrderInPesewas / 100 : '',
+      maxDiscount: coupon.maxDiscountInPesewas ? coupon.maxDiscountInPesewas / 100 : '',
       usageLimit: coupon.usageLimit || '',
-      expiresAt: coupon.expiresAt ? new Date(coupon.expiresAt).toISOString().slice(0, 16) : '',
+      expiresAt: toDateTimeLocal(coupon.expiresAt),
       isActive: coupon.isActive,
     });
     setEditingId(coupon.id);
@@ -138,13 +145,14 @@ export default function AdminCouponsPage() {
     const payload: Record<string, unknown> = {
       code: form.code,
       discountType: form.discountType,
-      discountValue: form.discountValue,
-      minOrderInPesewas: form.minOrderInPesewas,
+      discountValue: form.discountType === 'fixed' ? toPesewas(form.discountValue) : form.discountValue,
+      minOrderInPesewas: toPesewas(form.minOrder),
       isActive: form.isActive,
+      // An empty field means "no limit", also when editing one that had a limit.
+      maxDiscountInPesewas: form.discountType === 'percentage' && form.maxDiscount ? toPesewas(form.maxDiscount) : null,
+      usageLimit: form.usageLimit || null,
+      expiresAt: form.expiresAt ? new Date(form.expiresAt).toISOString() : null,
     };
-    if (form.maxDiscountInPesewas !== '') payload.maxDiscountInPesewas = Number(form.maxDiscountInPesewas);
-    if (form.usageLimit !== '') payload.usageLimit = Number(form.usageLimit);
-    if (form.expiresAt) payload.expiresAt = new Date(form.expiresAt).toISOString();
 
     if (editingId) {
       updateMutation.mutate({ id: editingId, data: payload });
@@ -200,11 +208,13 @@ export default function AdminCouponsPage() {
         </div>
       </div>
 
+      {isError && <QueryErrorBanner error={error} onRetry={() => void refetch()} />}
+
       {/* Coupons Table */}
       <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
         {isLoading ? (
           <div className="p-8 text-center text-slate-500">Loading coupons...</div>
-        ) : coupons.length === 0 ? (
+        ) : isError ? null : coupons.length === 0 ? (
           <div className="p-12 text-center space-y-2">
             <Tag className="h-10 w-10 text-slate-600 mx-auto" />
             <p className="text-slate-400 font-medium">No coupons found</p>
@@ -253,7 +263,7 @@ export default function AdminCouponsPage() {
                         </div>
                       </td>
                       <td className="py-3 px-4 text-slate-400 hidden md:table-cell">
-                        {coupon.minOrderInPesewas ? `GH₵${(coupon.minOrderInPesewas / 100).toFixed(0)}` : '—'}
+                        {coupon.minOrderInPesewas ? `GH₵${(coupon.minOrderInPesewas / 100).toFixed(2)}` : '—'}
                       </td>
                       <td className="py-3 px-4 text-slate-400 hidden md:table-cell">
                         {coupon.usageCount}/{coupon.usageLimit || '∞'}
@@ -377,26 +387,30 @@ export default function AdminCouponsPage() {
                   <input
                     type="number"
                     value={form.discountValue}
-                    onChange={(e) => setForm({ ...form, discountValue: Number(e.target.value) })}
-                    min={1}
+                    onChange={(e) => setForm({ ...form, discountValue: optionalNumber(e.target.value) })}
+                    min={form.discountType === 'percentage' ? 1 : 0.01}
+                    max={form.discountType === 'percentage' ? 100 : undefined}
+                    step={form.discountType === 'percentage' ? 1 : 0.01}
                     required
                     className="w-full bg-slate-900 border border-slate-600 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                   <p className="text-xs text-slate-500 mt-0.5">
-                    {form.discountType === 'percentage' ? 'e.g. 10 = 10% off' : 'In pesewas (1000 = GH₵10)'}
+                    {form.discountType === 'percentage' ? 'e.g. 10 = 10% off' : 'In cedis, e.g. 10 = GH₵10 off'}
                   </p>
                 </div>
               </div>
 
-              {/* Min order + Max discount */}
+              {/* Min order + usage limit */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-medium text-slate-300 mb-1">Min Order (₵)</label>
                   <input
                     type="number"
-                    value={form.minOrderInPesewas / 100}
-                    onChange={(e) => setForm({ ...form, minOrderInPesewas: Number(e.target.value) * 100 })}
+                    value={form.minOrder}
+                    onChange={(e) => setForm({ ...form, minOrder: optionalNumber(e.target.value) })}
                     min={0}
+                    step={0.01}
+                    placeholder="None"
                     className="w-full bg-slate-900 border border-slate-600 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
@@ -412,6 +426,22 @@ export default function AdminCouponsPage() {
                   />
                 </div>
               </div>
+
+              {form.discountType === 'percentage' && (
+                <div>
+                  <label htmlFor="coupon-max-discount" className="block text-sm font-medium text-slate-300 mb-1">Max Discount (₵)</label>
+                  <input
+                    id="coupon-max-discount"
+                    type="number"
+                    value={form.maxDiscount}
+                    onChange={(e) => setForm({ ...form, maxDiscount: optionalNumber(e.target.value) })}
+                    min={0.01}
+                    step={0.01}
+                    placeholder="No maximum"
+                    className="w-full bg-slate-900 border border-slate-600 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              )}
 
               {/* Expiry */}
               <div>

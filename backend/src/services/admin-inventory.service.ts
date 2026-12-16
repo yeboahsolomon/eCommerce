@@ -61,6 +61,7 @@ export class AdminInventoryService {
           stockQuantity: true,
           lowStockThreshold: true,
           trackInventory: true,
+          hasVariants: true,
           isActive: true,
           hiddenByAdmin: true,
           createdAt: true,
@@ -111,12 +112,16 @@ export class AdminInventoryService {
   }
 
   async updateStock(productId: string, stockQuantity: number, reason: string | undefined, req: Request) {
+    let slugs = { slug: '', sku: null as string | null };
     const result = await prisma.$transaction(async (tx) => {
       // Lock the row, so a sale going through right now can't make the log wrong.
-      const [product] = await tx.$queryRaw<{ name: string; stockQuantity: number }[]>`
-        SELECT name, "stockQuantity" FROM "Product" WHERE id = ${productId} FOR UPDATE
+      const [product] = await tx.$queryRaw<{ name: string; slug: string; sku: string | null; stockQuantity: number; hasVariants: boolean }[]>`
+        SELECT name, slug, sku, "stockQuantity", "hasVariants" FROM "Product" WHERE id = ${productId} FOR UPDATE
       `;
       if (!product) throw new ApiError(404, 'Product not found');
+      if (product.hasVariants) {
+        throw new ApiError(400, 'This product keeps stock per option, so its seller has to change it.');
+      }
 
       const change = stockQuantity - product.stockQuantity;
       await tx.product.update({ where: { id: productId }, data: { stockQuantity } });
@@ -131,9 +136,11 @@ export class AdminInventoryService {
           notes: reason || 'Stock adjusted by admin',
         },
       });
+      slugs = { slug: product.slug, sku: product.sku };
       return { productName: product.name, previousQuantity: product.stockQuantity, newQuantity: stockQuantity, change };
     });
 
+    await clearProductCaches({ id: productId, ...slugs });
     logAdminActivity({ req, action: 'UPDATE_INVENTORY', entityType: 'product', entityId: productId, details: result });
 
     const { previousQuantity, newQuantity, change } = result;

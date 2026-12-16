@@ -1,4 +1,10 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database.js';
+
+/** Orders that brought in no money: never paid for, or given back. */
+const NOT_A_SALE = {
+  notIn: ['PENDING', 'PAYMENT_PENDING', 'CANCELLED', 'REFUNDED', 'FAILED'],
+} satisfies Prisma.EnumOrderStatusFilter;
 
 /**
  * Orders and revenue per UTC day since `startDate`, counted in the database
@@ -12,7 +18,7 @@ async function dailySales(startDate: Date, days: number) {
            COALESCE(SUM("totalInPesewas"), 0)::float8 AS revenue
     FROM "Order"
     WHERE "createdAt" >= ${startDate}
-      AND "status" NOT IN ('CANCELLED', 'FAILED')
+      AND "status" NOT IN ('PENDING', 'PAYMENT_PENDING', 'CANCELLED', 'REFUNDED', 'FAILED')
     GROUP BY 1
   `;
   const byDay = new Map(rows.map((r) => [r.day, r]));
@@ -72,13 +78,13 @@ export class AdminDashboardService {
       prisma.order.count({ where: { status: 'PENDING' } }),
       prisma.order.aggregate({
         _sum: { totalInPesewas: true },
-        where: { createdAt: { gte: startOfMonth }, status: { notIn: ['CANCELLED', 'FAILED'] } },
+        where: { createdAt: { gte: startOfMonth }, status: NOT_A_SALE },
       }),
       prisma.order.aggregate({
         _sum: { totalInPesewas: true },
         where: {
           createdAt: { gte: startOfLastMonth, lt: startOfMonth },
-          status: { notIn: ['CANCELLED', 'FAILED'] },
+          status: NOT_A_SALE,
         },
       }),
       prisma.sellerApplication.findMany({
@@ -91,7 +97,7 @@ export class AdminDashboardService {
       }),
       prisma.order.aggregate({
         _sum: { totalInPesewas: true },
-        where: { status: { notIn: ['CANCELLED', 'FAILED'] } },
+        where: { status: NOT_A_SALE },
       }),
       prisma.order.count({ where: { createdAt: { gte: startOfMonth } } }),
       prisma.order.count({ where: { createdAt: { gte: startOfLastMonth, lt: startOfMonth } } }),
@@ -181,6 +187,7 @@ export class AdminDashboardService {
 
     const topCategories = await prisma.orderItem.groupBy({
       by: ['productId'],
+      where: { order: { status: NOT_A_SALE } },
       _sum: { quantity: true, totalPriceInPesewas: true },
       orderBy: { _sum: { totalPriceInPesewas: 'desc' } },
       take: 100, // Get enough to aggregate by category
@@ -222,7 +229,7 @@ export class AdminDashboardService {
       by: ['shippingRegion'],
       _count: { _all: true },
       _sum: { totalInPesewas: true },
-      where: { status: { notIn: ['CANCELLED', 'FAILED'] } },
+      where: { status: NOT_A_SALE },
       orderBy: { _sum: { totalInPesewas: 'desc' } },
     });
 
@@ -241,6 +248,7 @@ export class AdminDashboardService {
 
     const topProducts = await prisma.orderItem.groupBy({
       by: ['productId'],
+      where: { order: { status: NOT_A_SALE } },
       _sum: { quantity: true, totalPriceInPesewas: true },
       orderBy: { _sum: { totalPriceInPesewas: 'desc' } },
       take: limit,

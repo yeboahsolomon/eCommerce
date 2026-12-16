@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { adminQueries } from "@/lib/admin-queries";
-import { CardSkeleton, QueryErrorBanner, TableSkeleton } from "@/components/admin/AdminUI";
+import { CardSkeleton, OrderStatusBadge, QueryErrorBanner, TableSkeleton } from "@/components/admin/AdminUI";
 import Link from "next/link";
 import {
 Package,ShoppingCart,Users,DollarSign,
@@ -21,14 +21,6 @@ const STATUS_COLORS: Record<string, string> = {
   APPROVED: "bg-green-500/20 text-green-400 border border-green-500/30",
   REJECTED: "bg-red-500/20 text-red-400 border border-red-500/30",
   INFO_REQUESTED: "bg-orange-500/20 text-orange-400 border border-orange-500/30",
-};
-
-const ORDER_STATUS_COLORS: Record<string, string> = {
-  PENDING: "bg-slate-500/20 text-slate-300 border border-slate-500/30",
-  PROCESSING: "bg-blue-500/20 text-blue-400 border border-blue-500/30",
-  SHIPPED: "bg-amber-500/20 text-amber-400 border border-amber-500/30",
-  DELIVERED: "bg-green-500/20 text-green-400 border border-green-500/30",
-  CANCELLED: "bg-red-500/20 text-red-400 border border-red-500/30",
 };
 
 export interface StatCardData {
@@ -285,16 +277,14 @@ export default function AdminDashboard() {
                     {order.customerName}
                   </td>
                   <td className="py-3.5 px-5">
-                    <span className={`px-2.5 py-1 rounded text-[10px] font-bold tracking-wide ${ORDER_STATUS_COLORS[order.status] || "bg-slate-700 text-slate-300"}`}>
-                      {order.status}
-                    </span>
+                    <OrderStatusBadge status={order.status} />
                   </td>
                   <td className="py-3.5 px-5 text-right font-bold text-white whitespace-nowrap">
                     ₵{order.totalInCedis.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                   </td>
                   <td className="py-3.5 px-5 text-right">
                     <Link
-                      href={`/admin/orders?search=${encodeURIComponent(order.orderNumber)}`}
+                      href={`/admin/orders/${order.id}`}
                       className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-slate-700/50 hover:bg-slate-600 text-slate-300 hover:text-white rounded-lg text-xs font-medium transition-colors"
                     >
                       <Eye className="h-3.5 w-3.5" />

@@ -128,7 +128,7 @@ export default function AdminSellersPage() {
                       </td>
                       <td className="py-3 px-4 text-slate-300 text-sm">{seller.productCount}</td>
                       <td className="py-3 px-4 text-slate-300 text-sm">{seller.orderCount}</td>
-                      <td className="py-3 px-4 text-slate-300 text-sm">{seller.commissionRate || 5}%</td>
+                      <td className="py-3 px-4 text-slate-300 text-sm">{Number(seller.commissionRate ?? 0)}%</td>
                       <td className="py-3 px-4">
                         <span className={`text-[10px] font-semibold px-2 py-1 rounded ${
                           seller.isActive && seller.status !== "SUSPENDED"

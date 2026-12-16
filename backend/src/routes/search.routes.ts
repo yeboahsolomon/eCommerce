@@ -4,6 +4,7 @@ import { optionalAuth } from '../middleware/auth.middleware.js';
 import { searchLimiter } from '../middleware/rate-limit.middleware.js';
 import { cacheSearch } from '../middleware/cache.middleware.js';
 import { z } from 'zod';
+import { VISIBLE_PRODUCT } from '../utils/product-visibility.js';
 
 const router = Router();
 
@@ -56,7 +57,7 @@ router.get(
 
       // Build where clause
       const where: any = {
-        isActive: true,
+        ...VISIBLE_PRODUCT,
         OR: [
           { name: { contains: q, mode: 'insensitive' } },
           { description: { contains: q, mode: 'insensitive' } },
@@ -206,7 +207,7 @@ router.get('/suggestions', searchLimiter, async (req: Request, res: Response) =>
     // Get matching products
     const products = await prisma.product.findMany({
       where: {
-        isActive: true,
+        ...VISIBLE_PRODUCT,
         name: { contains: q, mode: 'insensitive' },
       },
       select: { id: true, name: true, slug: true },
@@ -256,7 +257,7 @@ router.get('/popular', cacheSearch, async (req: Request, res: Response) => {
   try {
     // Get top-selling products as "popular"
     const popular = await prisma.product.findMany({
-      where: { isActive: true },
+      where: VISIBLE_PRODUCT,
       select: {
         id: true,
         name: true,

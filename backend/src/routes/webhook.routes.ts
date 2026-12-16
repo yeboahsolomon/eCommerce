@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import prisma from '../config/database.js';
 import { emailService } from '../services/email.service.js';
 import { failPaymentAndReleaseStock } from '../services/order-stock.service.js';
+import { SETTLED_PAYMENT_STATUSES } from '../services/payment.service.js';
 import { config } from '../config/env.js';
 
 const router = Router();
@@ -111,16 +112,17 @@ async function handleChargeSuccess(data: any): Promise<void> {
   }
 
   // Idempotency: skip if already processed
-  if (order.payment?.status === 'SUCCESS') {
+  if (order.payment && (SETTLED_PAYMENT_STATUSES as readonly string[]).includes(order.payment.status)) {
     console.log(`Webhook: Payment for order ${order.orderNumber} already processed — skipping`);
     return;
   }
 
   // ── 1. Update payment + order status (ACID) ──
-  await prisma.$transaction(async (tx) => {
-    // Mark payment successful
-    await tx.payment.updateMany({
-      where: { orderId },
+  const settled = await prisma.$transaction(async (tx) => {
+    // Mark payment successful. Guarded: the buyer's callback page may settle it
+    // at the same moment, and the sellers must only be credited once.
+    const { count } = await tx.payment.updateMany({
+      where: { orderId, status: { notIn: [...SETTLED_PAYMENT_STATUSES] } },
       data: {
         status: 'SUCCESS',
         gatewayReference: reference,
@@ -130,6 +132,7 @@ async function handleChargeSuccess(data: any): Promise<void> {
         cardBrand: data.authorization?.card_type || null,
       },
     });
+    if (count === 0) return false;
 
     // Advance order to PROCESSING
     await tx.order.update({
@@ -204,7 +207,9 @@ async function handleChargeSuccess(data: any): Promise<void> {
         });
       }
     }
+    return true;
   });
+  if (!settled) return;
 
   // ── 3. Send emails (non-blocking) ──
   const customerName = order.user?.firstName || order.shippingFullName;

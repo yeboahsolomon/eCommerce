@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../config/database.js";
 import { config } from '../config/env.js';
 import { momoService } from "./momo.service.js";
@@ -5,6 +6,9 @@ import { paystackService } from "./paystack.service.js";
 import { payoutService } from "./payout.service.js";
 import { emailService } from "./email.service.js";
 import { failPaymentAndReleaseStock } from "./order-stock.service.js";
+
+/** Money has already been taken for these; they are never settled again. */
+export const SETTLED_PAYMENT_STATUSES = ["SUCCESS", "REFUNDED", "PARTIALLY_REFUNDED"] as const;
 
 export class PaymentService {
   async creditSellerWallets(orderId: string) {
@@ -343,6 +347,31 @@ export class PaymentService {
     };
   }
 
+  /**
+   * Mark a payment as paid and confirm its order, once. The buyer's callback
+   * page and Paystack's webhook both report the same payment, sometimes more
+   * than once; only the first one returns true, and only then may the sellers
+   * be credited.
+   */
+  private async settlePayment(
+    paymentId: string,
+    orderId: string,
+    data: Prisma.PaymentUpdateManyMutationInput,
+  ): Promise<boolean> {
+    return prisma.$transaction(async (tx) => {
+      const { count } = await tx.payment.updateMany({
+        where: { id: paymentId, status: { notIn: [...SETTLED_PAYMENT_STATUSES] } },
+        data: { ...data, status: "SUCCESS" },
+      });
+      if (count === 0) return false;
+      await tx.order.update({
+        where: { id: orderId },
+        data: { status: "CONFIRMED", confirmedAt: new Date() },
+      });
+      return true;
+    });
+  }
+
   async verifyPaystackPayment(reference: string, userId: string) {
     const payment = await prisma.payment.findFirst({
       where: { gatewayReference: reference },
@@ -363,26 +392,18 @@ export class PaymentService {
         method = "MOMO_MTN" as any;
       else if (paystackResponse.data.channel === "card") method = "CARD" as any;
 
-      await prisma.$transaction([
-        prisma.payment.update({
-          where: { id: payment.id },
-          data: {
-            status: "SUCCESS",
-            confirmedAt: new Date(),
-            method: method as any,
-            gatewayResponse: paystackResponse.data as any,
-            cardLast4: paystackResponse.data.authorization?.last4 || null,
-            cardBrand: paystackResponse.data.authorization?.card_type || null,
-          },
-        }),
-        prisma.order.update({
-          where: { id: payment.order.id },
-          data: { status: "CONFIRMED", confirmedAt: new Date() },
-        }),
-      ]);
+      const settled = await this.settlePayment(payment.id, payment.order.id, {
+        confirmedAt: new Date(),
+        method: method as any,
+        gatewayResponse: paystackResponse.data as any,
+        cardLast4: paystackResponse.data.authorization?.last4 || null,
+        cardBrand: paystackResponse.data.authorization?.card_type || null,
+      });
 
-      this.creditSellerWallets(payment.order.id).catch(console.error);
-      this.sendPaymentConfirmationEmail(payment.order.id).catch(console.error);
+      if (settled) {
+        this.creditSellerWallets(payment.order.id).catch(console.error);
+        this.sendPaymentConfirmationEmail(payment.order.id).catch(console.error);
+      }
 
       return {
         status: "SUCCESS",
@@ -420,25 +441,16 @@ export class PaymentService {
       if (event.data.channel === "mobile_money") method = "MOMO_MTN" as any;
       else if (event.data.channel === "card") method = "CARD" as any;
 
-      await prisma.$transaction([
-        prisma.payment.update({
-          where: { id: payment.id },
-          data: {
-            status: "SUCCESS",
-            confirmedAt: event.data.paid_at
-              ? new Date(event.data.paid_at)
-              : new Date(),
-            method: method as any,
-            gatewayResponse: event.data,
-            cardLast4: event.data.authorization?.last4 || null,
-            cardBrand: event.data.authorization?.card_type || null,
-          },
-        }),
-        prisma.order.update({
-          where: { id: payment.orderId },
-          data: { status: "CONFIRMED", confirmedAt: new Date() },
-        }),
-      ]);
+      const settled = await this.settlePayment(payment.id, payment.orderId, {
+        confirmedAt: event.data.paid_at
+          ? new Date(event.data.paid_at)
+          : new Date(),
+        method: method as any,
+        gatewayResponse: event.data,
+        cardLast4: event.data.authorization?.last4 || null,
+        cardBrand: event.data.authorization?.card_type || null,
+      });
+      if (!settled) return;
       await this.creditSellerWallets(payment.orderId).catch(console.error);
       await this.sendPaymentConfirmationEmail(payment.orderId).catch(
         console.error,

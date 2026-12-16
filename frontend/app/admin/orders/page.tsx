@@ -197,7 +197,7 @@ function AdminOrders({ initialSearch, initialStatus }: { initialSearch: string; 
                 {orders.map((order) => (
                   <tr key={order.id} className="border-t border-slate-700/50 hover:bg-slate-700/30 transition">
                     <td className="py-3 px-4 font-medium text-white whitespace-nowrap">
-                      #{order.orderNumber}
+                      <Link href={`/admin/orders/${order.id}`} className="hover:text-blue-400">#{order.orderNumber}</Link>
                       {order.riskReason && (
                         <p className="max-w-[200px] whitespace-normal text-xs font-normal text-amber-400">{order.riskReason}</p>
                       )}
