@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { 
   UserCircle, LogIn, Package, MapPin, Heart, Settings,
-  ChevronRight, Loader2, ShoppingBag, Star, Clock, Truck, CheckCircle2
+  ChevronRight, Loader2, ShoppingBag, Star, Bell, Clock, Truck, CheckCircle2
 } from "lucide-react";
 import Image from "next/image";
 
@@ -18,10 +18,13 @@ const ORDER_STATUS_CONFIG: Record<string, { label: string; color: string; icon: 
   PAYMENT_PENDING: { label: "Awaiting Payment", color: "text-amber-600 bg-amber-50", icon: Clock },
   CONFIRMED: { label: "Confirmed", color: "text-blue-600 bg-blue-50", icon: CheckCircle2 },
   PROCESSING: { label: "Processing", color: "text-blue-600 bg-blue-50", icon: Package },
+  PARTIALLY_SHIPPED: { label: "Partly Shipped", color: "text-indigo-600 bg-indigo-50", icon: Truck },
   SHIPPED: { label: "Shipped", color: "text-indigo-600 bg-indigo-50", icon: Truck },
   OUT_FOR_DELIVERY: { label: "Out for Delivery", color: "text-violet-600 bg-violet-50", icon: Truck },
   DELIVERED: { label: "Delivered", color: "text-green-600 bg-green-50", icon: CheckCircle2 },
   CANCELLED: { label: "Cancelled", color: "text-red-600 bg-red-50", icon: Clock },
+  REFUNDED: { label: "Refunded", color: "text-pink-600 bg-pink-50", icon: CheckCircle2 },
+  FAILED: { label: "Failed", color: "text-red-600 bg-red-50", icon: Clock },
 };
 
 export default function AccountPage() {
@@ -136,12 +139,13 @@ export default function AccountPage() {
         </div>
 
         {/* Quick Links Grid */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
           {[
             { label: "My Orders", icon: Package, href: "/account/orders", count: recentOrders.length || undefined, color: "bg-blue-50 text-blue-600" },
             { label: "Addresses", icon: MapPin, href: "/account/addresses", count: addresses.length || undefined, color: "bg-green-50 text-green-600" },
             { label: "Wishlist", icon: Heart, href: "/account/wishlist", color: "bg-pink-50 text-pink-600" },
             { label: "My Reviews", icon: Star, href: "/account/reviews", color: "bg-amber-50 text-amber-600" },
+            { label: "Notifications", icon: Bell, href: "/account/notifications", color: "bg-violet-50 text-violet-600" },
           ].map((item) => (
             <Link 
               key={item.href}
@@ -190,7 +194,7 @@ export default function AccountPage() {
                       <p className="font-bold text-sm text-slate-900">Order #{order.orderNumber}</p>
                       <p className="text-xs text-slate-400 mt-0.5">
                         {new Date(order.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-                        {" · "}{order.items?.length || 0} item{(order.items?.length || 0) !== 1 ? 's' : ''}
+                        {" · "}{order.itemCount ?? 0} item{order.itemCount !== 1 ? 's' : ''}
                       </p>
                     </div>
                     <div className="text-right flex-shrink-0">

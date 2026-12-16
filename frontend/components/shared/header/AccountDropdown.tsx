@@ -2,7 +2,7 @@
 
 import type { MySellerApplication } from "@/types/seller";
 import Link from "next/link";
-import { User,Store,Heart,LogOut,Package,Settings,ChevronDown } from "lucide-react";
+import { User,Store,Heart,Bell,Star,LogOut,Package,Settings,ChevronDown } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useRef,useState,useEffect } from "react";
 import { cn } from "@/lib/utils";
@@ -93,6 +93,20 @@ export default function AccountDropdown({ sellerApplication }: { sellerApplicati
                 className="flex items-center gap-3 px-5 py-2.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition-colors"
             >
                 <Heart className="h-4 w-4" /> Saved Items
+            </Link>
+            <Link
+                href="/account/reviews"
+                onClick={() => setIsOpen(false)}
+                className="flex items-center gap-3 px-5 py-2.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition-colors"
+            >
+                <Star className="h-4 w-4" /> My Reviews
+            </Link>
+            <Link
+                href="/account/notifications"
+                onClick={() => setIsOpen(false)}
+                className="flex items-center gap-3 px-5 py-2.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition-colors"
+            >
+                <Bell className="h-4 w-4" /> Notifications
             </Link>
              <Link 
                 href="/account/settings" 

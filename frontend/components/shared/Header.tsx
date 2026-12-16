@@ -21,6 +21,7 @@ import AccountDropdown from "@/components/shared/header/AccountDropdown";
 import MegaMenu from "@/components/shared/header/MegaMenu";
 import MiniCart from "@/components/shared/header/MiniCart";
 import MobileMenu from "@/components/shared/header/MobileMenu";
+import { NotificationBell } from "@/components/dashboard/NotificationBell";
 
 import { SITE } from "@/lib/site";
 export default function Header() {
@@ -173,6 +174,9 @@ export default function Header() {
                  </div>
                  <span className="hidden xl:block text-xs font-bold text-slate-600 group-hover:text-red-600">Wishlist</span>
              </Link>
+
+             {/* Notifications (signed-in shoppers) */}
+             <NotificationBell />
 
              {/* Cart */}
              <button 

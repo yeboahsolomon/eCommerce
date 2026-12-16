@@ -12,6 +12,9 @@ Wallet,
 Settings,
 LogOut,
 Menu,Store,
+RotateCcw,
+MessageCircleQuestion,
+Star,
 ChevronRight
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -50,6 +53,9 @@ export default function SellerDashboardLayout({ children }: { children: React.Re
     { name: "Overview", href: "/seller/dashboard", icon: LayoutDashboard },
     { name: "Products", href: "/seller/dashboard/products", icon: Package },
     { name: "Orders", href: "/seller/dashboard/orders", icon: ShoppingBag },
+    { name: "Returns", href: "/seller/dashboard/returns", icon: RotateCcw },
+    { name: "Questions", href: "/seller/dashboard/questions", icon: MessageCircleQuestion },
+    { name: "Reviews", href: "/seller/dashboard/reviews", icon: Star },
     { name: "Payouts", href: "/seller/dashboard/payouts", icon: Wallet },
     { name: "Settings", href: "/seller/dashboard/settings", icon: Settings },
   ];

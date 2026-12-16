@@ -283,6 +283,7 @@ export class ProductService {
               ghanaRegion: true,
               businessAddress: true,
               isActive: true,
+              isVerified: true,
             },
           },
           images: { orderBy: { sortOrder: "asc" } },

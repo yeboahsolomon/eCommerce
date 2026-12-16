@@ -35,7 +35,10 @@ import webhookRoutes from './routes/webhook.routes.js';
 import payoutRoutes from './routes/payout.routes.js';
 import announcementRoutes from './routes/announcements.routes.js';
 import notificationRoutes from './routes/notifications.routes.js';
+import questionRoutes from './routes/questions.routes.js';
+import stockAlertRoutes from './routes/stock-alerts.routes.js';
 import { startCartRecoveryJob } from './jobs/cart-recovery.job.js';
+import { startShopperAlertsJob } from './jobs/shopper-alerts.job.js';
 
 const app = express();
 
@@ -171,6 +174,8 @@ app.use('/api/upload', uploadRoutes);
 app.use('/api/wishlist', wishlistRoutes);
 app.use('/api/addresses', addressRoutes);
 app.use('/api/reviews', reviewRoutes);
+app.use('/api/questions', questionRoutes);
+app.use('/api/stock-alerts', stockAlertRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/announcements', announcementRoutes);
@@ -230,5 +235,6 @@ app.listen(config.port, () => {
 
 // Start Background Jobs
 startCartRecoveryJob();
+startShopperAlertsJob();
 
 export default app;

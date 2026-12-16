@@ -8,7 +8,8 @@ const UNPAID_STATUSES = ['PENDING', 'PAYMENT_PENDING'] as const;
 
 /**
  * Put back the stock an order reserved when it was created (or, with
- * sellerOrderId, only the stock of one seller's items).
+ * sellerOrderId, only the stock of one seller's items; with lines, only those
+ * order lines and quantities). Units already returned are left out.
  * Mirrors the decrement in order.service: variant stock for variant lines,
  * product stock otherwise, and only for products that track inventory.
  */
@@ -17,7 +18,7 @@ export async function restoreOrderStock(
   orderId: string,
   notes: string,
   userId?: string | null,
-  options: { sellerOrderId?: string } = {},
+  options: { sellerOrderId?: string; lines?: { orderItemId: string; quantity: number }[] } = {},
 ) {
   const items = await tx.orderItem.findMany({
     // One seller's part of the order, or the whole order.
@@ -27,29 +28,33 @@ export async function restoreOrderStock(
 
   for (const item of items) {
     if (!item.product?.trackInventory) continue;
+    const quantity = options.lines
+      ? options.lines.find((l) => l.orderItemId === item.id)?.quantity ?? 0
+      : item.quantity - item.returnedQuantity;
+    if (quantity <= 0) continue;
 
     let previousQuantity: number;
     let newQuantity: number;
     if (item.variantId && item.variant) {
       const updated = await tx.productVariant.update({
         where: { id: item.variantId },
-        data: { stockQuantity: { increment: item.quantity } },
+        data: { stockQuantity: { increment: quantity } },
       });
       newQuantity = updated.stockQuantity;
     } else {
       const updated = await tx.product.update({
         where: { id: item.productId },
-        data: { stockQuantity: { increment: item.quantity } },
+        data: { stockQuantity: { increment: quantity } },
       });
       newQuantity = updated.stockQuantity;
     }
-    previousQuantity = newQuantity - item.quantity;
+    previousQuantity = newQuantity - quantity;
 
     await tx.inventoryLog.create({
       data: {
         productId: item.productId,
         action: 'RETURN',
-        quantityChange: item.quantity,
+        quantityChange: quantity,
         previousQuantity,
         newQuantity,
         orderId,
@@ -86,6 +91,15 @@ export async function closeUnpaidOrder(
       data: { status: 'CANCELLED' },
     });
     await restoreOrderStock(tx, orderId, notes, options.userId);
+
+    // Nothing was bought, so the coupon can be used again.
+    const order = await tx.order.findUnique({ where: { id: orderId }, select: { couponCode: true } });
+    if (order?.couponCode) {
+      await tx.coupon.updateMany({
+        where: { code: order.couponCode, usageCount: { gt: 0 } },
+        data: { usageCount: { decrement: 1 } },
+      });
+    }
     return true;
   };
 

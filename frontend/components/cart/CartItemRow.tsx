@@ -4,6 +4,7 @@ import Image from "next/image";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { CartItem } from "@/types";
 import { useCart } from "@/context/CartContext";
+import { cartUnitPrice } from "@/lib/utils";
 
 interface Props {
   item: CartItem;
@@ -46,7 +47,7 @@ export default function CartItemRow({ item }: Props) {
             )}
           </div>
           <p className="text-sm font-bold text-slate-900">
-            ₵{((item.product.priceInPesewas / 100) * item.quantity).toLocaleString()}
+            ₵{((cartUnitPrice(item) / 100) * item.quantity).toLocaleString()}
           </p>
         </div>
 

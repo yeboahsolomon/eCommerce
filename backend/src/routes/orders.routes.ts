@@ -8,7 +8,8 @@ import { createOrderSchema, CreateOrderInput } from '../utils/validators.js';
 import { orderService } from '../services/order.service.js';
 import { closeUnpaidOrder } from '../services/order-stock.service.js';
 import { disputeService } from '../services/dispute.service.js';
-import { reportLimiter } from '../middleware/rate-limit.middleware.js';
+import { returnService } from '../services/return.service.js';
+import { reportLimiter, trackLimiter } from '../middleware/rate-limit.middleware.js';
 
 const router = Router();
 
@@ -56,44 +57,30 @@ router.post(
  */
 router.get(
   '/track/:orderNumber',
+  trackLimiter,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { orderNumber } = req.params;
-
+      // Anyone with the number can open this, so nothing here may identify the
+      // buyer: no name, street, phone or payment details. Those are in GET /:id.
       const order = await prisma.order.findUnique({
-        where: { orderNumber },
+        where: { orderNumber: req.params.orderNumber },
         select: {
-          id: true,
           orderNumber: true,
           status: true,
           totalInPesewas: true,
-          subtotalInPesewas: true,
-          shippingFeeInPesewas: true,
-          shippingFullName: true,
-          shippingStreetAddress: true,
           shippingCity: true,
           shippingRegion: true,
-          shippingPhone: true,
           createdAt: true,
           updatedAt: true,
           items: {
             select: {
               id: true,
-              productId: true,
               productName: true,
               variantName: true,
+              productImage: true,
               quantity: true,
               unitPriceInPesewas: true,
-              product: {
-                select: {
-                  slug: true,
-                  images: { orderBy: { sortOrder: 'asc' as const }, take: 1, select: { url: true } },
-                },
-              },
             },
-          },
-          payment: {
-            select: { status: true, method: true },
           },
         },
       });
@@ -102,22 +89,7 @@ router.get(
         throw new ApiError(404, 'Order not found. Please check the order number and try again.');
       }
 
-      // Map product images
-      const orderWithImages = {
-        ...order,
-        items: order.items.map((item: any) => ({
-          ...item,
-          product: {
-            ...item.product,
-            image: item.product?.images?.[0]?.url || null,
-          },
-        })),
-      };
-
-      res.json({
-        success: true,
-        data: { order: orderWithImages },
-      });
+      res.json({ success: true, data: { order } });
     } catch (error) {
       next(error);
     }
@@ -147,7 +119,6 @@ router.get(
             ...(status && status !== 'ALL' ? { status: { in: (status as string).split(',') as any } } : {}),
           },
           include: {
-            // items: true, // Don't fetch items in list view for performance
             payment: {
               select: {
                 status: true,
@@ -156,7 +127,8 @@ router.get(
             },
             sellerOrders: { // Include sub-order status?
                select: { status: true, id: true }
-            }
+            },
+            items: { select: { quantity: true } },
           },
           orderBy: { createdAt: 'desc' },
           skip,
@@ -174,8 +146,9 @@ router.get(
       res.json({
         success: true,
         data: {
-          orders: orders.map(order => ({
+          orders: orders.map(({ items, ...order }) => ({
             ...order,
+            itemCount: items.reduce((sum, item) => sum + item.quantity, 0),
             totalInCedis: order.totalInPesewas / 100,
           })),
           pagination: {
@@ -215,7 +188,14 @@ router.get(
           payment: true,
           sellerOrders: {
             include: {
-               seller: { select: { businessName: true, slug: true } }
+               seller: { select: { businessName: true, slug: true } },
+               returnRequests: {
+                 select: {
+                   id: true, status: true, reason: true, sellerNote: true, refundInPesewas: true, createdAt: true,
+                   items: { select: { orderItemId: true, quantity: true } },
+                 },
+                 orderBy: { createdAt: 'desc' },
+               },
             }
           },
           disputes: {
@@ -270,6 +250,49 @@ router.post(
     }
   }
 );
+
+/**
+ * POST /api/orders/:id/returns
+ * Ask to send back items from one seller's part of a delivered order
+ */
+const returnSchema = z.object({
+  sellerOrderId: z.string().min(1),
+  reason: z.string().trim().min(1, 'Choose a reason').max(100),
+  details: z.string().trim().min(10, 'Tell the seller a little more').max(2000),
+  items: z.array(z.object({ orderItemId: z.string().min(1), quantity: z.number().int().positive() }))
+    .min(1, 'Choose the items to return').max(100),
+});
+
+router.post(
+  '/:id/returns',
+  authenticate,
+  reportLimiter,
+  validate(returnSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { id, status } = await returnService.request(req.user!.id, req.params.id, req.body);
+      res.status(201).json({
+        success: true,
+        message: 'Return requested. We will tell you when the seller answers.',
+        data: { id, status },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * POST /api/orders/:id/returns/:returnId/cancel
+ */
+router.post('/:id/returns/:returnId/cancel', authenticate, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await returnService.cancel(req.user!.id, req.params.id, req.params.returnId);
+    res.json({ success: true, message: 'Return cancelled', data: null });
+  } catch (error) {
+    next(error);
+  }
+});
 
 /**
  * POST /api/orders/:id/cancel

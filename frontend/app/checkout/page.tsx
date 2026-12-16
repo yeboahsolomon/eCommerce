@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { checkoutSchema,CheckoutFormValues } from "@/lib/validations/schema";
-import type { CreateOrderInput, SellerPackageQuote } from "@/types";
+import type { CheckoutQuote, CreateOrderInput, SellerPackageQuote } from "@/types";
 import PaymentMethodSelector from "@/components/checkout/PaymentMethodSelector";
 import CheckoutDeliveryForm from "@/components/checkout/CheckoutDeliveryForm";
 import CheckoutSummarySidebar from "@/components/checkout/CheckoutSummarySidebar";
@@ -91,6 +91,10 @@ function CheckoutContent() {
   const [orderError, setOrderError] = useState<string | null>(null);
   const [deliveryFee, setDeliveryFee] = useState<number>(0);
   const [isCalculatingShipping, setIsCalculatingShipping] = useState(false);
+  // couponCode is the code sent to the server; coupon is what it accepted.
+  const [couponCode, setCouponCode] = useState<string | null>(null);
+  const [coupon, setCoupon] = useState<CheckoutQuote["coupon"]>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
   const [sellerPackages, setSellerPackages] = useState<SellerPackageQuote[]>([]);
   const [showOtpModal, setShowOtpModal] = useState(false);
   const [pendingOrderData, setPendingOrderData] = useState<CheckoutFormValues | null>(null);
@@ -169,8 +173,8 @@ function CheckoutContent() {
 
   // Calculate delivery fee when buyer selects region/city
   useEffect(() => {
-    // Don't calculate until the buyer has at least selected a region
-    if (!watchRegion || itemCount === 0) {
+    // Nothing to price until the buyer has picked a region or entered a coupon
+    if ((!watchRegion && !couponCode) || itemCount === 0) {
       setDeliveryFee(0);
       setSellerPackages([]);
       return;
@@ -183,13 +187,20 @@ function CheckoutContent() {
         const res = await api.calculateCheckout({
           shippingRegion: watchRegion,
           shippingCity: watchCity || undefined,
+          couponCode: couponCode || undefined,
         });
         
         if (res.success && res.data && isMounted) {
-          setDeliveryFee(res.data.shippingInCedis);
-          if (res.data.sellers) {
-            setSellerPackages(res.data.sellers);
+          setDeliveryFee(watchRegion ? res.data.shippingInCedis : 0);
+          setSellerPackages(watchRegion ? res.data.sellers ?? [] : []);
+          setCoupon(res.data.coupon ?? null);
+          if (couponCode && res.data.couponError) {
+            setCouponError(res.data.couponError);
+            setCouponCode(null);
           }
+        } else if (isMounted && couponCode) {
+          setCouponError(res.message || "We couldn't check this coupon. Please try again.");
+          setCouponCode(null);
         }
       } catch (error) {
         console.error("Failed to calculate shipping", error);
@@ -202,9 +213,10 @@ function CheckoutContent() {
       isMounted = false;
       clearTimeout(debounceTimer);
     };
-  }, [watchRegion, watchCity, itemCount]);
+  }, [watchRegion, watchCity, itemCount, couponCode]);
 
-  const grandTotal = totalPrice + deliveryFee;
+  const discount = (coupon?.discountInPesewas ?? 0) / 100;
+  const grandTotal = totalPrice - discount + deliveryFee;
 
   // Group items locally for display if API hasn't responded yet
   const groupedItemsMap = useMemo(() => {
@@ -252,6 +264,7 @@ function CheckoutContent() {
                       data.paymentMethod === 'CASH' ? 'CASH_ON_DELIVERY' : 
                       'CARD') as CreateOrderInput['paymentMethod'],
         deliveryNotes: "",
+        couponCode: coupon?.code,
       };
 
       const res = await api.createOrder(orderPayload);
@@ -399,6 +412,11 @@ function CheckoutContent() {
             totalPrice={totalPrice}
             deliveryFee={deliveryFee}
             grandTotal={grandTotal}
+            coupon={coupon}
+            couponError={couponError}
+            isCheckingCoupon={!!couponCode && !coupon}
+            onApplyCoupon={(code) => { setCouponError(null); setCouponCode(code); }}
+            onRemoveCoupon={() => { setCoupon(null); setCouponCode(null); }}
             isSubmitting={isSubmitting || isPlacingOrder}
           />
         </div>

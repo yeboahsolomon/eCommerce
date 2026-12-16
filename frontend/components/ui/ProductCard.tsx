@@ -4,10 +4,11 @@ import { memo, useCallback, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ShoppingCart, Star, ImageOff, Heart, MapPin, BadgeCheck, SlidersHorizontal } from "lucide-react";
+import { ShoppingCart, Star, ImageOff, Heart, MapPin, BadgeCheck, SlidersHorizontal, Scale } from "lucide-react";
 import { Product } from "@/types";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
+import { toggleCompare, useCompare } from "@/lib/compare";
 
 interface ProductCardProps {
   product: Product;
@@ -19,6 +20,7 @@ function ProductCard({ product, eager = false }: ProductCardProps) {
   const { addItem, cart } = useCart();
   const { isInWishlist, toggleWishlist } = useWishlist();
   const isWishlisted = isInWishlist(product.id);
+  const isCompared = useCompare().some((p) => p.id === product.id);
   const [imgError, setImgError] = useState(false);
   const router = useRouter();
 
@@ -78,10 +80,11 @@ function ProductCard({ product, eager = false }: ProductCardProps) {
           </div>
         )}
 
-        {/* Wishlist Button — top-right, always visible */}
+        {/* Wishlist and compare — top-right, always visible */}
+        <div className="absolute top-3 right-3 z-10 flex flex-col gap-2">
         <button
           onClick={handleWishlist}
-          className={`absolute top-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full backdrop-blur-md transition-all duration-300 shadow-sm ${
+          className={`flex h-9 w-9 items-center justify-center rounded-full backdrop-blur-md transition-all duration-300 shadow-sm ${
             isWishlisted
               ? "bg-rose-500 text-white shadow-rose-500/30"
               : "bg-white/80 text-slate-400 hover:bg-white hover:text-rose-500 hover:shadow-md"
@@ -90,6 +93,23 @@ function ProductCard({ product, eager = false }: ProductCardProps) {
         >
           <Heart className={`h-4 w-4 transition-transform duration-200 ${isWishlisted ? "fill-current scale-110" : "group-hover:scale-105"}`} />
         </button>
+
+        <button
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            toggleCompare(product);
+          }}
+          aria-pressed={isCompared}
+          aria-label={`Compare ${product.name}`}
+          className={`flex h-9 w-9 items-center justify-center rounded-full backdrop-blur-md transition-all duration-300 shadow-sm ${
+            isCompared ? "bg-blue-600 text-white" : "bg-white/80 text-slate-400 hover:bg-white hover:text-blue-600 hover:shadow-md"
+          }`}
+          title={isCompared ? "Remove from comparison" : "Compare"}
+        >
+          <Scale className="h-4 w-4" />
+        </button>
+        </div>
 
         {/* Product Image */}
         {product.image && !imgError ? (

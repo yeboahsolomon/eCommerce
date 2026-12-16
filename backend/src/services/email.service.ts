@@ -402,6 +402,25 @@ class EmailService {
     });
   }
 
+  /** A short notice to a shopper with one button (back in stock, price drop). */
+  async sendShopperUpdateEmail(params: {
+    to: string;
+    name: string;
+    heading: string;
+    message: string;
+    buttonText: string;
+    url: string;
+  }): Promise<void> {
+    const { to, ...context } = params;
+    await this.sendTemplateEmail({
+      to,
+      subject: `${params.heading} — ${config.appName}`,
+      template: 'shopper-update',
+      context,
+      metadata: { type: 'shopper_update' },
+    });
+  }
+
   async sendOrderConfirmationEmail(params: {
     to: string;
     customerName: string;

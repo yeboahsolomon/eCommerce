@@ -1,7 +1,10 @@
+import type { Prisma } from '@prisma/client';
 import prisma from '../config/database.js';
 import { CreateSellerProfileInput, UpdateSellerProfileInput } from '../utils/validators.js';
 import { ApiError } from '../middleware/error.middleware.js';
-import { releaseSellerEarnings } from './seller-order.service.js';
+import { releaseSellerEarnings, syncOrderProgress } from './seller-order.service.js';
+import { RETURN_WINDOW_DAYS } from './return.service.js';
+import { emailService } from './email.service.js';
 
 export class SellerService {
   
@@ -228,6 +231,11 @@ export class SellerService {
         status: o.status,
         createdAt: o.createdAt,
         totalAmount: o.totalInPesewas,
+        deliveryFee: o.shippingFeeInPesewas,
+        discount: o.discountInPesewas,
+        shippingMethod: o.shippingMethod,
+        trackingNumber: o.trackingNumber,
+        trackingUrl: o.trackingUrl,
         address: {
           fullName: o.order.shippingFullName,
           phone: o.order.shippingPhone,
@@ -238,6 +246,7 @@ export class SellerService {
         items: o.items.map(item => ({
           id: item.id,
           quantity: item.quantity,
+          returnedQuantity: item.returnedQuantity,
           price: item.unitPriceInPesewas,
           product: {
             name: item.productName,
@@ -257,7 +266,12 @@ export class SellerService {
   /**
    * Update Seller Order Status
    */
-  async updateOrderStatus(userId: string, orderId: string, status: string) {
+  async updateOrderStatus(
+    userId: string,
+    orderId: string,
+    status: string,
+    shipping: { shippingMethod?: string; trackingNumber?: string; trackingUrl?: string } = {},
+  ) {
     const profile = await this.getProfileByUserId(userId);
     if (!profile) throw new ApiError(404, 'Seller profile not found');
 
@@ -275,6 +289,7 @@ export class SellerService {
 
     const order = await prisma.sellerOrder.findUnique({
       where: { id: orderId },
+      include: { order: { select: { status: true } } },
     });
 
     if (!order || order.sellerId !== profile.id) {
@@ -287,15 +302,25 @@ export class SellerService {
     if (NEXT[order.status] !== status) {
       throw new ApiError(409, `A ${order.status.toLowerCase()} order can't be marked ${status.toLowerCase()}.`);
     }
+    if (['PENDING', 'PAYMENT_PENDING', 'FAILED'].includes(order.order.status)) {
+      throw new ApiError(409, "The customer hasn't paid for this order yet.");
+    }
 
-    return await prisma.$transaction(async (tx) => {
+    const updated = await prisma.$transaction(async (tx) => {
       // Guarded on the current status, so a double click can't apply it twice
       // (and release the seller's earnings twice on DELIVERED).
       const { count } = await tx.sellerOrder.updateMany({
         where: { id: orderId, status: order.status },
         data: {
           status: status as any,
-          ...(status === 'SHIPPED' ? { shippedAt: new Date() } : {}),
+          ...(status === 'SHIPPED'
+            ? {
+                shippedAt: new Date(),
+                shippingMethod: shipping.shippingMethod || null,
+                trackingNumber: shipping.trackingNumber || null,
+                trackingUrl: shipping.trackingUrl || null,
+              }
+            : {}),
           ...(status === 'DELIVERED' ? { deliveredAt: new Date() } : {}),
         },
       });
@@ -304,7 +329,7 @@ export class SellerService {
       }
       const updatedOrder = await tx.sellerOrder.findUniqueOrThrow({
         where: { id: orderId },
-        include: { order: true }
+        include: { order: true, items: { select: { productName: true, quantity: true } } }
       });
 
       // Settle the seller's wallet for this delivery (pending → available,
@@ -313,8 +338,62 @@ export class SellerService {
         await releaseSellerEarnings(tx, updatedOrder, updatedOrder.order.orderNumber);
       }
 
+      await syncOrderProgress(tx, updatedOrder.orderId);
+
+      if (status === 'SHIPPED' || status === 'DELIVERED') {
+        const { orderNumber } = updatedOrder.order;
+        const tracking = updatedOrder.trackingNumber ? ` Tracking number: ${updatedOrder.trackingNumber}.` : '';
+        await tx.notification.create({
+          data: {
+            userId: updatedOrder.order.userId,
+            type: 'ORDER',
+            title: status === 'SHIPPED' ? `Order #${orderNumber} is on its way` : `Order #${orderNumber} was delivered`,
+            message:
+              status === 'SHIPPED'
+                ? `${profile.businessName} has shipped your items.${tracking}`
+                : `Your items from ${profile.businessName} were delivered. You can review them now, or ask for a return within ${RETURN_WINDOW_DAYS} days.`,
+            linkUrl: `/account/orders/${updatedOrder.orderId}`,
+          },
+        });
+      }
+
       return updatedOrder;
     });
+
+    // The status is saved either way; a mail problem must not undo it.
+    this.emailBuyerAboutDelivery(updated, profile.businessName).catch((error) =>
+      console.error('[seller] Delivery email not sent:', error),
+    );
+    return updated;
+  }
+
+  private async emailBuyerAboutDelivery(
+    part: Prisma.SellerOrderGetPayload<{
+      include: { order: true; items: { select: { productName: true; quantity: true } } };
+    }>,
+    sellerName: string,
+  ) {
+    const common = {
+      to: part.order.customerEmail,
+      customerName: part.order.shippingFullName,
+      orderNumber: part.order.orderNumber,
+      sellerName,
+    };
+    if (part.status === 'SHIPPED') {
+      await emailService.sendOrderShippedEmail({
+        ...common,
+        items: part.items.map((item) => ({ name: item.productName, quantity: item.quantity })),
+        shippingMethod: part.shippingMethod ?? undefined,
+        trackingNumber: part.trackingNumber ?? undefined,
+        trackingUrl: part.trackingUrl ?? undefined,
+      });
+    } else if (part.status === 'DELIVERED') {
+      await emailService.sendOrderDeliveredEmail({
+        ...common,
+        totalAmount: (part.totalInPesewas / 100).toFixed(2),
+        deliveredDate: (part.deliveredAt ?? new Date()).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'Africa/Accra' }),
+      });
+    }
   }
 
   /**

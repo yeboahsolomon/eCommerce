@@ -8,7 +8,7 @@ import Image from 'next/image';
 import type { TrackingOrder,TrackingOrderItem } from '@/types';
 import {
 ArrowLeft,Package,Truck,CheckCircle2,CreditCard,
-Clock,MapPin,Phone,AlertCircle,Copy,
+Clock,MapPin,AlertCircle,Copy,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Breadcrumbs from '@/components/shared/Breadcrumbs';
@@ -176,10 +176,6 @@ export default function OrderTrackingPage() {
                     <p className="text-gray-500">Total</p>
                     <p className="font-bold text-gray-900">GH₵{(order.totalInPesewas / 100).toFixed(2)}</p>
                   </div>
-                  <div>
-                    <p className="text-gray-500">Payment</p>
-                    <p className="font-medium text-gray-900">{order.paymentMethod?.replace(/_/g, ' ') || 'Pending'}</p>
-                  </div>
                 </div>
               </div>
 
@@ -191,8 +187,8 @@ export default function OrderTrackingPage() {
                     {order.items.map((item: TrackingOrderItem) => (
                       <div key={item.id} className="flex items-center gap-3">
                         <div className="relative w-12 h-12 bg-gray-100 rounded-lg shrink-0 overflow-hidden">
-                          {item.product?.image ? (
-                            <Image src={item.product.image} alt={item.productName} fill sizes="48px" className="object-cover" />
+                          {item.productImage ? (
+                            <Image src={item.productImage} alt={item.productName} fill sizes="48px" className="object-cover" />
                           ) : (
                             <div className="w-full h-full flex items-center justify-center text-gray-300">
                               <Package className="h-5 w-5" />
@@ -207,7 +203,7 @@ export default function OrderTrackingPage() {
                           <p className="text-xs text-gray-500 mt-0.5">Qty: {item.quantity}</p>
                         </div>
                         <p className="text-sm font-semibold text-gray-900 shrink-0">
-                          GH₵{((item.priceInPesewas * item.quantity) / 100).toFixed(2)}
+                          GH₵{((item.unitPriceInPesewas * item.quantity) / 100).toFixed(2)}
                         </p>
                       </div>
                     ))}
@@ -215,26 +211,20 @@ export default function OrderTrackingPage() {
                 </div>
               )}
 
-              {/* Delivery */}
-              {order.deliveryAddress && (
-                <div className="p-5">
-                  <h3 className="font-semibold text-gray-900 mb-2">Delivery Address</h3>
-                  <div className="flex items-start gap-2 text-sm text-gray-600">
-                    <MapPin className="h-4 w-4 text-gray-400 mt-0.5 shrink-0" />
-                    <div>
-                      <p>{order.deliveryName}</p>
-                      <p>{order.deliveryAddress}, {order.deliveryCity}</p>
-                      <p>{order.deliveryRegion}</p>
-                    </div>
-                  </div>
-                  {order.deliveryPhone && (
-                    <div className="flex items-center gap-2 text-sm text-gray-600 mt-2">
-                      <Phone className="h-4 w-4 text-gray-400 shrink-0" />
-                      <p>{order.deliveryPhone}</p>
-                    </div>
-                  )}
-                </div>
-              )}
+              {/* Delivery: the town only, because anyone with the order number can open this page */}
+              <div className="p-5">
+                <h3 className="font-semibold text-gray-900 mb-2">Delivering To</h3>
+                <p className="flex items-center gap-2 text-sm text-gray-600">
+                  <MapPin className="h-4 w-4 text-gray-400 shrink-0" />
+                  {order.shippingCity}, {order.shippingRegion}
+                </p>
+                <p className="text-sm text-gray-500 mt-3">
+                  Is this your order?{' '}
+                  <Link href={`/account/orders/${encodeURIComponent(order.orderNumber)}`} className="text-blue-600 hover:underline">
+                    Sign in to see the full details
+                  </Link>
+                </p>
+              </div>
             </div>
           </div>
         )}

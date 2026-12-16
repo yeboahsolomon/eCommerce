@@ -49,8 +49,12 @@ export const sellerApi = {
     return request<{ orders: SellerOrderSummary[]; pagination: Pagination }>('GET', '/seller/orders', undefined, { params });
   },
 
-  async updateSellerOrderStatus(orderId: string, status: string) {
-    return request<{ order: { id: string; status: string } }>('PATCH', `/seller/orders/${orderId}/status`, { status });
+  async updateSellerOrderStatus(
+    orderId: string,
+    status: string,
+    shipping?: { shippingMethod?: string; trackingNumber?: string; trackingUrl?: string },
+  ) {
+    return request<{ order: { id: string; status: string } }>('PATCH', `/seller/orders/${orderId}/status`, { status, ...shipping });
   },
 
   /** Cancel an order that hasn't shipped: refunds the customer and restores stock. */

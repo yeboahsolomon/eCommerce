@@ -3,6 +3,7 @@ import prisma from '../config/database.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { paystackService } from './paystack.service.js';
 import { restoreOrderStock } from './order-stock.service.js';
+import { OPEN_RETURN, quoteReturn } from './return.service.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -29,6 +30,10 @@ export interface CloseSellerOrderResult {
   restocked: boolean;
 }
 
+/** What these amounts leave the seller owing the platform when the buyer paid them in cash. */
+const cashSettlement = (p: { subtotalInPesewas: number; discountInPesewas: number; payoutAmountInPesewas: number }) =>
+  p.subtotalInPesewas - p.discountInPesewas - p.payoutAmountInPesewas;
+
 /** Cancel is for orders that haven't left the seller; refund is for shipped ones. */
 const ALLOWED_FROM: Record<SellerOrderCloseKind, SellerOrderStatus[]> = {
   CANCEL: ['PENDING', 'PROCESSING'],
@@ -47,8 +52,8 @@ function wrongStatusMessage(kind: SellerOrderCloseKind, status: SellerOrderStatu
 }
 
 /**
- * Take back what the seller was paid for this part of the order, undoing
- * exactly the wallet movements that happened: the SALE credit made when the
+ * Take back `amount` of what the seller was paid for this part of the order,
+ * undoing the wallet movements that happened: the SALE credit made when the
  * customer paid (pending balance) and, after delivery, the SALE_CLEARED move
  * into the withdrawable balance. The withdrawable balance may go negative if
  * the seller has already withdrawn the money; payouts then stay blocked until
@@ -56,10 +61,10 @@ function wrongStatusMessage(kind: SellerOrderCloseKind, status: SellerOrderStatu
  */
 async function reverseSellerEarnings(
   tx: Tx,
-  sellerOrder: { id: string; orderId: string; sellerId: string; payoutAmountInPesewas: number },
+  sellerOrder: { id: string; orderId: string; sellerId: string },
+  amount: number,
   description: string,
 ) {
-  const amount = sellerOrder.payoutAmountInPesewas;
   if (amount <= 0) return;
 
   const wallet = await tx.sellerWallet.findUnique({ where: { sellerId: sellerOrder.sellerId } });
@@ -106,8 +111,10 @@ async function reverseSellerEarnings(
  */
 async function reverseCashSale(
   tx: Tx,
-  sellerOrder: { id: string; sellerId: string; platformFeeInPesewas: number },
+  sellerOrder: { id: string; sellerId: string },
   refundAmount: number,
+  /** What delivery charged the seller for the refunded items (cashSettlement). */
+  charged: number,
   description: string,
 ) {
   const wallet = await tx.sellerWallet.findUnique({ where: { sellerId: sellerOrder.sellerId } });
@@ -116,7 +123,7 @@ async function reverseCashSale(
   const feeCharged = await tx.transaction.count({
     where: { walletId: wallet.id, type: 'COMMISSION', referenceId: sellerOrder.id },
   });
-  const feeBack = feeCharged ? sellerOrder.platformFeeInPesewas : 0;
+  const feeBack = feeCharged ? charged : 0;
 
   await tx.sellerWallet.update({
     where: { id: wallet.id },
@@ -133,7 +140,7 @@ async function reverseCashSale(
       referenceId: sellerOrder.id,
     },
   });
-  if (feeBack > 0) {
+  if (feeBack !== 0) {
     await tx.transaction.create({
       data: {
         walletId: wallet.id,
@@ -153,12 +160,16 @@ async function reverseCashSale(
  *  - paid online: the earnings credited at payment move from pending to the
  *    withdrawable balance;
  *  - cash on delivery: the seller already holds the cash, so nothing is
- *    credited; the platform fee is charged to their wallet instead.
+ *    credited; the platform fee is charged to their wallet instead, less any
+ *    coupon discount the platform pays for (the customer handed over less cash).
  * Call it once, right after the status change to DELIVERED is claimed.
  */
 export async function releaseSellerEarnings(
   tx: Tx,
-  sellerOrder: { id: string; orderId: string; sellerId: string; payoutAmountInPesewas: number; platformFeeInPesewas: number },
+  sellerOrder: {
+    id: string; orderId: string; sellerId: string;
+    subtotalInPesewas: number; discountInPesewas: number; payoutAmountInPesewas: number; platformFeeInPesewas: number;
+  },
   orderNumber: string,
 ) {
   const wallet = await tx.sellerWallet.findUnique({ where: { sellerId: sellerOrder.sellerId } });
@@ -193,8 +204,9 @@ export async function releaseSellerEarnings(
     where: { orderId: sellerOrder.orderId },
     select: { method: true },
   });
-  const fee = sellerOrder.platformFeeInPesewas;
-  if (payment?.method !== 'CASH_ON_DELIVERY' || fee <= 0) return;
+  const fee = cashSettlement(sellerOrder);
+  const couponPaidBack = sellerOrder.platformFeeInPesewas - fee;
+  if (payment?.method !== 'CASH_ON_DELIVERY' || fee === 0) return;
 
   await tx.sellerWallet.update({
     where: { id: wallet.id },
@@ -207,7 +219,7 @@ export async function releaseSellerEarnings(
       amount: -fee,
       balanceBefore: wallet.currentBalance,
       balanceAfter: wallet.currentBalance - fee,
-      description: `Platform fee for cash order #${orderNumber}`,
+      description: `Platform fee for cash order #${orderNumber}${couponPaidBack ? `, less the ${formatCedis(couponPaidBack)} coupon` : ''}`,
       referenceId: sellerOrder.id,
     },
   });
@@ -241,12 +253,41 @@ function toLocalPhone(phone: string) {
   return digits.startsWith('233') ? `0${digits.slice(3)}` : digits;
 }
 
+/** Order statuses a customer's order passes through while sellers fulfil it. */
+const PROGRESS = ['CONFIRMED', 'PROCESSING', 'PARTIALLY_SHIPPED', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED'] as const;
+
+/**
+ * Move the customer's order forward to match its sellers' parts (cancelled and
+ * refunded parts don't count). It never moves backwards, and unpaid or closed
+ * orders are left alone.
+ */
+export async function syncOrderProgress(tx: Tx, orderId: string) {
+  const parts = await tx.sellerOrder.findMany({ where: { orderId }, select: { status: true } });
+  const open = parts.filter((p) => p.status !== 'CANCELLED' && p.status !== 'REFUNDED');
+  if (open.length === 0) return;
+
+  const shipped = open.filter((p) => p.status === 'SHIPPED' || p.status === 'DELIVERED').length;
+  let target: (typeof PROGRESS)[number];
+  if (open.every((p) => p.status === 'DELIVERED')) target = 'DELIVERED';
+  else if (shipped === open.length) target = 'SHIPPED';
+  else if (shipped > 0) target = 'PARTIALLY_SHIPPED';
+  else if (open.some((p) => p.status === 'PROCESSING')) target = 'PROCESSING';
+  else return;
+
+  await tx.order.updateMany({
+    where: { id: orderId, status: { in: PROGRESS.slice(0, PROGRESS.indexOf(target)) } },
+    data: { status: target },
+  });
+}
+
 /** Once every seller's part is closed, close the customer's order too. */
 async function syncParentOrderStatus(tx: Tx, orderId: string): Promise<string> {
   const parts = await tx.sellerOrder.findMany({ where: { orderId }, select: { status: true } });
   const allClosed = parts.length > 0 && parts.every((p) => p.status === 'CANCELLED' || p.status === 'REFUNDED');
 
   if (!allClosed) {
+    // The parts that are left may now all be shipped or delivered.
+    await syncOrderProgress(tx, orderId);
     const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true } });
     return order.status;
   }
@@ -275,6 +316,10 @@ function formatCedis(pesewas: number) {
  *  - the customer is notified, and the whole order is closed when every
  *    seller's part is.
  *
+ * With `returnId`, only the items of that approved return are refunded. The
+ * seller's part then stays delivered, with its amounts lowered to what the
+ * customer keeps; once nothing is kept, the whole part closes as above.
+ *
  * The status change is claimed first, so a double click or two tabs can't
  * refund twice. If the payment provider refuses the refund, the claim is
  * released and nothing else changes.
@@ -282,7 +327,7 @@ function formatCedis(pesewas: number) {
 export async function closeSellerOrder(
   sellerProfileId: string,
   sellerOrderId: string,
-  input: { kind: SellerOrderCloseKind; reason: string; restock?: boolean },
+  input: { kind: SellerOrderCloseKind; reason: string; restock?: boolean; returnId?: string },
   actorUserId: string,
 ): Promise<CloseSellerOrderResult> {
   const { kind } = input;
@@ -294,6 +339,7 @@ export async function closeSellerOrder(
     include: {
       order: { include: { payment: true } },
       seller: { select: { businessName: true } },
+      items: { select: { id: true, productName: true, quantity: true, returnedQuantity: true, unitPriceInPesewas: true } },
     },
   });
   if (!sellerOrder || sellerOrder.sellerId !== sellerProfileId) {
@@ -303,6 +349,26 @@ export async function closeSellerOrder(
   const fromStatus = sellerOrder.status;
   if (!ALLOWED_FROM[kind].includes(fromStatus)) {
     throw new ApiError(409, wrongStatusMessage(kind, fromStatus));
+  }
+
+  // Only some of the items, when refunding a return that doesn't cover everything.
+  let partial: (ReturnType<typeof quoteReturn> & { lines: { orderItemId: string; quantity: number }[]; names: string }) | null = null;
+  if (input.returnId) {
+    const request = await prisma.returnRequest.findFirst({
+      where: { id: input.returnId, sellerOrderId },
+      select: { status: true, items: { select: { orderItemId: true, quantity: true } } },
+    });
+    if (request?.status !== 'APPROVED') throw new ApiError(409, "This return isn't waiting for a refund any more.");
+    const quote = quoteReturn(sellerOrder, request.items);
+    if (!quote.whole) {
+      partial = {
+        ...quote,
+        lines: request.items,
+        names: request.items
+          .map((l) => `${l.quantity} × ${sellerOrder.items.find((i) => i.id === l.orderItemId)?.productName}`)
+          .join(', '),
+      };
+    }
   }
 
   const { order } = sellerOrder;
@@ -327,7 +393,7 @@ export async function closeSellerOrder(
       _sum: { amountInPesewas: true },
     });
     const remaining = payment.amountInPesewas - (refunded._sum.amountInPesewas ?? 0);
-    refundAmount = Math.max(0, Math.min(sellerOrder.totalInPesewas, remaining));
+    refundAmount = Math.max(0, Math.min(partial?.refund ?? sellerOrder.totalInPesewas, remaining));
   }
 
   // Where the money goes: back through Paystack when paid there; otherwise to
@@ -349,18 +415,51 @@ export async function closeSellerOrder(
     }
   }
 
-  const toStatus: SellerOrderStatus = kind === 'CANCEL' ? 'CANCELLED' : 'REFUNDED';
+  const toStatus: SellerOrderStatus = partial ? fromStatus : kind === 'CANCEL' ? 'CANCELLED' : 'REFUNDED';
   const action = kind === 'CANCEL' ? 'Cancelled' : 'Refunded';
   const note = `${action} by seller: ${reason}`;
 
-  // 1. Claim the change, so nothing below can run twice.
-  const claim = await prisma.sellerOrder.updateMany({
-    where: { id: sellerOrder.id, status: fromStatus },
-    data: { status: toStatus },
+  // 1. Claim the change, so nothing below can run twice. updatedAt also catches
+  // another return being refunded at the same moment, which changes the amounts.
+  const takeOut = partial && {
+    subtotalInPesewas: partial.goods,
+    discountInPesewas: partial.goods - partial.refund,
+    totalInPesewas: partial.refund,
+    platformFeeInPesewas: partial.fee,
+    payoutAmountInPesewas: partial.payout,
+  };
+  const changeBy = (op: 'increment' | 'decrement') =>
+    Object.fromEntries(Object.entries(takeOut ?? {}).map(([field, amount]) => [field, { [op]: amount }]));
+  const justChanged = new ApiError(409, 'This order was just updated. Refresh the page and try again.');
+
+  await prisma.$transaction(async (tx) => {
+    const claim = await tx.sellerOrder.updateMany({
+      where: { id: sellerOrder.id, status: fromStatus, updatedAt: sellerOrder.updatedAt },
+      data: partial ? changeBy('decrement') : { status: toStatus },
+    });
+    if (claim.count === 0) throw justChanged;
+    if (!partial) return;
+
+    const claimedReturn = await tx.returnRequest.updateMany({
+      where: { id: input.returnId, status: 'APPROVED' },
+      data: { status: 'REFUNDED', refundInPesewas: refundAmount },
+    });
+    if (claimedReturn.count === 0) throw justChanged;
+    for (const line of partial.lines) {
+      await tx.orderItem.update({ where: { id: line.orderItemId }, data: { returnedQuantity: { increment: line.quantity } } });
+    }
   });
-  if (claim.count === 0) {
-    throw new ApiError(409, 'This order was just updated. Refresh the page and try again.');
-  }
+  const releaseClaim = async (tx: Tx) => {
+    if (!partial) {
+      await tx.sellerOrder.updateMany({ where: { id: sellerOrder.id, status: toStatus }, data: { status: fromStatus } });
+      return;
+    }
+    await tx.sellerOrder.update({ where: { id: sellerOrder.id }, data: changeBy('increment') });
+    await tx.returnRequest.update({ where: { id: input.returnId }, data: { status: 'APPROVED', refundInPesewas: null } });
+    for (const line of partial.lines) {
+      await tx.orderItem.update({ where: { id: line.orderItemId }, data: { returnedQuantity: { decrement: line.quantity } } });
+    }
+  };
 
   // 2. Send the money back.
   let refundId: string | null = null;
@@ -377,13 +476,10 @@ export async function closeSellerOrder(
       gatewayReference = await sendRefund(route, refundAmount, order.orderNumber);
     } catch (error) {
       console.error('[seller-order] Refund not sent:', error);
-      await prisma.$transaction([
-        prisma.refund.update({ where: { id: refund.id }, data: { status: 'FAILED' } }),
-        prisma.sellerOrder.updateMany({
-          where: { id: sellerOrder.id, status: toStatus },
-          data: { status: fromStatus },
-        }),
-      ]);
+      await prisma.$transaction(async (tx) => {
+        await tx.refund.update({ where: { id: refund.id }, data: { status: 'FAILED' } });
+        await releaseClaim(tx);
+      });
       throw new ApiError(
         502,
         "The payment provider didn't accept the refund, so nothing was changed. Please try again in a few minutes.",
@@ -402,14 +498,15 @@ export async function closeSellerOrder(
       }
 
       if (restock) {
-        await restoreOrderStock(tx, order.id, note, actorUserId, { sellerOrderId: sellerOrder.id });
+        await restoreOrderStock(tx, order.id, note, actorUserId, { sellerOrderId: sellerOrder.id, lines: partial?.lines });
       }
 
       const walletNote = `${action} order #${order.orderNumber}: ${reason}`;
       if (paid) {
-        await reverseSellerEarnings(tx, sellerOrder, walletNote);
+        await reverseSellerEarnings(tx, sellerOrder, partial?.payout ?? sellerOrder.payoutAmountInPesewas, walletNote);
       } else if (cashCollected && refundAmount > 0) {
-        await reverseCashSale(tx, sellerOrder, refundAmount, walletNote);
+        const charged = partial ? partial.refund - partial.payout : cashSettlement(sellerOrder);
+        await reverseCashSale(tx, sellerOrder, refundAmount, charged, walletNote);
       }
 
       if (refundId && payment) {
@@ -421,6 +518,16 @@ export async function closeSellerOrder(
         await tx.payment.update({
           where: { id: payment.id },
           data: { status: total >= payment.amountInPesewas ? 'REFUNDED' : 'PARTIALLY_REFUNDED' },
+        });
+      }
+
+      if (kind === 'REFUND' && !partial) {
+        if (input.returnId) {
+          await tx.returnRequest.update({ where: { id: input.returnId }, data: { refundInPesewas: refundAmount } });
+        }
+        await tx.returnRequest.updateMany({
+          where: { sellerOrderId: sellerOrder.id, status: { in: OPEN_RETURN } },
+          data: { status: 'REFUNDED' },
         });
       }
 
@@ -441,7 +548,7 @@ export async function closeSellerOrder(
             kind === 'CANCEL'
               ? `Items in order #${order.orderNumber} were cancelled`
               : `Items in order #${order.orderNumber} were refunded`,
-          message: `${store} ${kind === 'CANCEL' ? 'cancelled' : 'refunded'} your items. Reason: ${reason}.${money}`,
+          message: `${store} ${kind === 'CANCEL' ? 'cancelled' : 'refunded'} ${partial?.names ?? 'your items'}. Reason: ${reason}.${money}`,
           linkUrl: `/account/orders/${order.id}`,
         },
       });
@@ -467,4 +574,24 @@ export async function closeSellerOrder(
     });
     throw error;
   }
+}
+
+/** Refund the items of an approved return, once the seller has them back. */
+export async function refundReturn(
+  sellerProfileId: string,
+  returnId: string,
+  restock: boolean,
+  actorUserId: string,
+): Promise<CloseSellerOrderResult> {
+  const request = await prisma.returnRequest.findFirst({
+    where: { id: returnId, sellerOrder: { sellerId: sellerProfileId } },
+    select: { sellerOrderId: true, reason: true },
+  });
+  if (!request) throw new ApiError(404, 'Return request not found');
+  return closeSellerOrder(
+    sellerProfileId,
+    request.sellerOrderId,
+    { kind: 'REFUND', reason: `Return: ${request.reason}`, restock, returnId },
+    actorUserId,
+  );
 }

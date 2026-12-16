@@ -1,155 +1,153 @@
 "use client";
 
-import { useState,useEffect,useRef } from "react";
-import { Bell,Check } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bell } from "lucide-react";
+import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
-import { toast } from "sonner";
+import type { AppNotification } from "@/lib/api/shopper";
 import { cn } from "@/lib/utils";
 
-interface Notification {
-  id: string;
-  title: string;
-  message: string;
-  type: string;
-  read: boolean;
-  createdAt: string;
+/** Links come from our own server, but only follow ones that stay on this site. */
+const safeLink = (url: string | null) => (url && /^\/(?![/\\])/.test(url) ? url : null);
+
+/** Marks a notification as read and opens the page it is about. */
+export function useOpenNotification() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  return async (n: AppNotification) => {
+    const link = safeLink(n.linkUrl);
+    if (link) router.push(link);
+    if (!n.read) {
+      await api.markNotificationRead(n.id);
+      await queryClient.invalidateQueries({ queryKey: ["notifications"] });
+    }
+  };
+}
+
+export function useMarkAllRead() {
+  const queryClient = useQueryClient();
+  return async () => {
+    const res = await api.markAllNotificationsRead();
+    if (!res.success) toast.error(res.message || "Couldn't update your notifications");
+    await queryClient.invalidateQueries({ queryKey: ["notifications"] });
+  };
+}
+
+export function NotificationRow({ notification: n, onOpen }: { notification: AppNotification; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={cn(
+        "w-full text-left px-4 py-3 border-b border-slate-100 last:border-0 hover:bg-slate-50 transition-colors flex gap-3",
+        !n.read && "bg-blue-50/50",
+      )}
+    >
+      <span className={cn("mt-1.5 h-2 w-2 rounded-full shrink-0", n.read ? "bg-transparent" : "bg-blue-600")}>
+        {!n.read && <span className="sr-only">Unread</span>}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-sm font-medium text-slate-900">{n.title}</span>
+        <span className="block text-sm text-slate-600 line-clamp-3 break-words">{n.message}</span>
+        <span className="block text-xs text-slate-400 mt-1">
+          {new Date(n.createdAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}
+        </span>
+      </span>
+    </button>
+  );
 }
 
 export function NotificationBell() {
   const { isAuthenticated } = useAuth();
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const open = useOpenNotification();
+  const markAllRead = useMarkAllRead();
+
+  const { data } = useQuery({
+    queryKey: ["notifications", "bell"],
+    queryFn: async () => {
+      const res = await api.getNotifications({ limit: 10 });
+      if (!res.success || !res.data) throw new Error(res.message);
+      return res.data;
+    },
+    enabled: isAuthenticated,
+    refetchInterval: 60_000,
+  });
+  const notifications = data?.notifications ?? [];
+  const unread = data?.unreadCount ?? 0;
 
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
+    if (!isOpen) return;
+    const onClick = (e: MouseEvent) => {
+      if (!boxRef.current?.contains(e.target as Node)) setIsOpen(false);
     };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    const fetchNotifications = async () => {
-      try {
-        const res = await api.request<{ notifications: Notification[]; unreadCount: number }>("GET", "/notifications?limit=10");
-        if (res.success && res.data) {
-          setNotifications(res.data.notifications);
-          setUnreadCount(res.data.unreadCount);
-        }
-      } catch (error) {
-        console.error("Failed to fetch notifications:", error);
-      }
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setIsOpen(false);
+    document.addEventListener("mousedown", onClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onClick);
+      document.removeEventListener("keydown", onKey);
     };
-    fetchNotifications();
-    const interval = setInterval(fetchNotifications, 60000);
-    return () => clearInterval(interval);
-  }, [isAuthenticated]);
+  }, [isOpen]);
 
-  const markAsRead = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    try {
-      await api.request("PUT", `/notifications/${id}/read`);
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, read: true } : n))
-      );
-      setUnreadCount((prev) => Math.max(0, prev - 1));
-    } catch {
-      toast.error("Failed to mark notification as read");
-    }
-  };
-
-  const markAllAsRead = async () => {
-    try {
-      await api.request("PUT", "/notifications/mark-all-read");
-      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-      setUnreadCount(0);
-      toast.success("All notifications marked as read");
-    } catch {
-      toast.error("Failed to mark all as read");
-    }
-  };
+  if (!isAuthenticated) return null;
 
   return (
-    <div className="relative" ref={dropdownRef}>
-        <button 
-          onClick={() => setIsOpen(!isOpen)}
-          className="relative p-2 text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
-        >
-          <Bell className="w-5 h-5" />
-          {unreadCount > 0 && (
-            <span className="absolute top-1 right-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white ring-2 ring-white">
-              {unreadCount > 9 ? "9+" : unreadCount}
-            </span>
-          )}
-        </button>
-      
+    <div className="relative" ref={boxRef}>
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        aria-expanded={isOpen}
+        aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
+        className="relative p-2 text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+      >
+        <Bell className="w-6 h-6" />
+        {unread > 0 && (
+          <span className="absolute top-0.5 right-0.5 h-4 min-w-4 px-0.5 flex items-center justify-center rounded-full bg-red-600 text-[10px] font-bold text-white ring-2 ring-white">
+            {unread > 9 ? "9+" : unread}
+          </span>
+        )}
+      </button>
+
       {isOpen && (
-      <div className="absolute right-0 mt-2 w-80 shadow-xl border border-slate-200 bg-white rounded-lg z-50">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 bg-slate-50/50 rounded-t-lg">
-          <h3 className="font-semibold text-slate-900">Notifications</h3>
-          {unreadCount > 0 && (
-            <button
-              onClick={markAllAsRead}
-              className="text-xs font-medium text-blue-600 hover:text-blue-700 transition-colors"
-            >
-              Mark all as read
-            </button>
-          )}
+        <div className="fixed left-4 right-4 top-16 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 shadow-xl border border-slate-200 bg-white rounded-lg z-50 overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 bg-slate-50">
+            <h3 className="font-semibold text-slate-900">Notifications</h3>
+            {unread > 0 && (
+              <button type="button" onClick={markAllRead} className="text-xs font-medium text-blue-600 hover:text-blue-700">
+                Mark all as read
+              </button>
+            )}
+          </div>
+          <div className="max-h-[350px] overflow-y-auto">
+            {notifications.length === 0 ? (
+              <p className="px-4 py-8 text-center text-sm text-slate-500">You have no notifications yet.</p>
+            ) : (
+              notifications.map((n) => (
+                <NotificationRow
+                  key={n.id}
+                  notification={n}
+                  onOpen={() => {
+                    setIsOpen(false);
+                    void open(n);
+                  }}
+                />
+              ))
+            )}
+          </div>
+          <Link
+            href="/account/notifications"
+            onClick={() => setIsOpen(false)}
+            className="block text-center py-2.5 text-sm font-medium text-blue-600 hover:bg-slate-50 border-t border-slate-100"
+          >
+            See all notifications
+          </Link>
         </div>
-        
-        <div className="max-h-[350px] overflow-y-auto">
-          {notifications.length === 0 ? (
-            <div className="px-4 py-8 text-center text-sm text-slate-500">
-              <Bell className="w-8 h-8 text-slate-300 mx-auto mb-2 opacity-50" />
-              You have no notifications yet.
-            </div>
-          ) : (
-            <div className="flex flex-col">
-              {notifications.map((notification) => (
-                <div
-                  key={notification.id}
-                  className={cn(
-                    "px-4 py-3 border-b border-slate-100 last:border-0 hover:bg-slate-50 transition-colors cursor-default relative group",
-                    !notification.read ? "bg-blue-50/30" : ""
-                  )}
-                >
-                  <div className="flex gap-3">
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-slate-900 mb-0.5">
-                        {notification.title}
-                      </p>
-                      <p className="text-sm text-slate-600 line-clamp-2">
-                        {notification.message}
-                      </p>
-                      <p className="text-xs text-slate-400 mt-1">
-                        {new Date(notification.createdAt).toLocaleString()}
-                      </p>
-                    </div>
-                    {!notification.read && (
-                      <button
-                        onClick={(e) => markAsRead(notification.id, e)}
-                        className="opacity-0 group-hover:opacity-100 h-6 w-6 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-400 hover:text-blue-600 hover:border-blue-200 transition-all"
-                        title="Mark as read"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                  {!notification.read && (
-                    <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-8 bg-blue-500 rounded-r-full" />
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
       )}
     </div>
   );

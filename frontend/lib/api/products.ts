@@ -20,6 +20,10 @@ export const productsApi = {
     return request<{ product: Product }>('GET', `/products/${idOrSlug}`);
   },
 
+  async getRelatedProducts(idOrSlug: string) {
+    return request<Product[]>('GET', `/products/${idOrSlug}/related`);
+  },
+
   async getFeaturedProducts(limit = 8) {
     return request<{ products: Product[] }>('GET', '/products', undefined, { params: { featured: true, limit } });
   },

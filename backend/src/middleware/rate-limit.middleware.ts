@@ -132,3 +132,39 @@ export const reportLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
+
+// Personal data downloads - 5 per hour
+export const exportLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 5,
+  message: {
+    success: false,
+    message: 'You have downloaded your data several times. Please try again later.',
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Public order tracking - stops people guessing order numbers
+export const trackLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 60,
+  message: {
+    success: false,
+    message: 'Too many tracking requests. Please try again in a few minutes.',
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Product questions - 20 per hour
+export const questionLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 20,
+  message: {
+    success: false,
+    message: 'You have asked a lot of questions. Please try again later.',
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});

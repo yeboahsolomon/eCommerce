@@ -116,6 +116,8 @@ export interface SellerReviewSummary {
 export interface SellerOrderItem {
   id: string;
   quantity: number;
+  /** Sent back and refunded */
+  returnedQuantity?: number;
   /** Unit price, pesewas */
   price: number;
   product?: { name: string; images: string[] };
@@ -128,8 +130,15 @@ export interface SellerOrderSummary {
   orderNumber: string;
   status: string;
   createdAt: string;
-  /** Pesewas */
+  /** Pesewas; lowered when items are returned */
   totalAmount: number;
+  /** Pesewas, part of totalAmount */
+  deliveryFee?: number;
+  /** Coupon discount taken off, pesewas */
+  discount?: number;
+  shippingMethod?: string | null;
+  trackingNumber?: string | null;
+  trackingUrl?: string | null;
   items: SellerOrderItem[];
   address?: {
     fullName: string;
@@ -143,7 +152,8 @@ export interface SellerOrderSummary {
 /** Result of a seller cancelling or refunding their part of an order. */
 export interface SellerOrderCloseResult {
   sellerOrderId: string;
-  status: 'CANCELLED' | 'REFUNDED';
+  /** DELIVERED when only some returned items were refunded */
+  status: 'CANCELLED' | 'REFUNDED' | 'DELIVERED';
   /** The customer's whole order; closed once every seller's part is. */
   orderStatus: string;
   /** Pesewas returned to the customer for this seller's part */

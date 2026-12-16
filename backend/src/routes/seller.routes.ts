@@ -1,4 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import { z } from 'zod';
 import { authenticate, requireSeller } from '../middleware/auth.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
 import {
@@ -18,7 +19,9 @@ import { emailService } from '../services/email.service.js';
 import { config } from '../config/env.js';
 import prisma from '../config/database.js';
 import { ApiError } from '../middleware/error.middleware.js';
-import { closeSellerOrder } from '../services/seller-order.service.js';
+import { closeSellerOrder, refundReturn } from '../services/seller-order.service.js';
+import { returnService } from '../services/return.service.js';
+import { queryOneOf, queryPage } from '../utils/query-params.js';
 import { VISIBLE_PRODUCT } from '../utils/product-visibility.js';
 
 const router = Router();
@@ -398,18 +401,78 @@ router.get(
 );
 
 /**
- * PATCH /api/seller/orders/:id/status
- * Update seller order status
+ * GET /api/seller/returns?status=
+ * Return requests for this seller's items
  */
+const RETURN_STATUSES = ['REQUESTED', 'APPROVED', 'REJECTED', 'REFUNDED', 'CANCELLED'] as const;
+const answerReturnSchema = z.object({
+  status: z.enum(['APPROVED', 'REJECTED']),
+  note: z.string().trim().min(5, 'Tell the customer what happens next').max(1000),
+});
+
+router.get('/returns', authenticate, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const sellerId = req.user!.sellerProfile?.id;
+    if (!sellerId) throw new ApiError(404, 'Seller profile not found');
+    const data = await returnService.listForSeller(sellerId, queryOneOf(req.query.status, RETURN_STATUSES), queryPage(req));
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * PUT /api/seller/returns/:id   body: { status: APPROVED | REJECTED, note }
+ * The refund itself is POST /api/seller/returns/:id/refund, once the items are back.
+ */
+router.put('/returns/:id', authenticate, validate(answerReturnSchema), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const sellerId = req.user!.sellerProfile?.id;
+    if (!sellerId) throw new ApiError(404, 'Seller profile not found');
+    const data = await returnService.answer(sellerId, req.params.id, req.body.status, req.body.note);
+    res.json({ success: true, message: 'The customer has been told.', data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * POST /api/seller/returns/:id/refund   body: { restock? }
+ * The items are back: refund the customer for exactly those items.
+ */
+router.post('/returns/:id/refund', authenticate, validate(z.object({ restock: z.boolean().default(true) })), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const sellerId = req.user!.sellerProfile?.id;
+    if (!sellerId) throw new ApiError(404, 'Seller profile not found');
+    const data = await refundReturn(sellerId, req.params.id, req.body.restock, req.user!.id);
+    res.json({ success: true, message: 'Return refunded', data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * PATCH /api/seller/orders/:id/status
+ * body: { status, shippingMethod?, trackingNumber?, trackingUrl? }
+ */
+const orderStatusSchema = z.object({
+  status: z.string(),
+  shippingMethod: z.string().trim().max(100).optional(),
+  trackingNumber: z.string().trim().max(100).optional(),
+  // Shown to the buyer as a link, so only real web addresses.
+  trackingUrl: z.union([z.literal(''), z.url({ protocol: /^https?$/ }).max(500)]).optional(),
+});
+
 router.patch(
   '/orders/:id/status',
   authenticate,
+  validate(orderStatusSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { id } = req.params;
-      const { status } = req.body;
-      
-      const order = await sellerService.updateOrderStatus(req.user!.id, id, status);
+      const { status, ...shipping } = req.body;
+
+      const order = await sellerService.updateOrderStatus(req.user!.id, id, status, shipping);
       res.json({ success: true, message: 'Order status updated', data: { order } });
     } catch (error) {
       next(error);

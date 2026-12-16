@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 
 import { loginHref } from "@/lib/auth-redirect";
+import AccountData from "@/components/account/AccountData";
 const AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 
 const profileSchema = z.object({
@@ -334,6 +335,7 @@ export default function SettingsPage() {
           </form>
         </div>
 
+        <AccountData />
       </div>
 
       {showOtpModal && pendingProfileData?.phone && (

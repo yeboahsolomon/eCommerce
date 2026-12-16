@@ -208,7 +208,7 @@ export const createOrderSchema = z.object({
   deliveryNotes: z.string().optional(),
   
   // Coupon
-  couponCode: z.string().optional(),
+  couponCode: z.string().trim().max(50).optional(),
 });
 
 // ==================== SELLER APPLICATION SCHEMAS ====================

@@ -190,9 +190,9 @@ describe('Payment Routes', () => {
       mockPrisma.order.updateMany.mockResolvedValue({ count: 1 });
       mockPrisma.sellerOrder.updateMany.mockResolvedValue({ count: 1 });
       mockPrisma.orderItem.findMany.mockResolvedValue([
-        { productId: 'prod1', variantId: null, quantity: 2, product: { trackInventory: true }, variant: null },
-        { productId: 'prod2', variantId: 'var1', variantName: 'Large', quantity: 1, product: { trackInventory: true }, variant: { id: 'var1' } },
-        { productId: 'prod3', variantId: null, quantity: 5, product: { trackInventory: false }, variant: null },
+        { productId: 'prod1', variantId: null, quantity: 2, returnedQuantity: 0, product: { trackInventory: true }, variant: null },
+        { productId: 'prod2', variantId: 'var1', variantName: 'Large', quantity: 1, returnedQuantity: 0, product: { trackInventory: true }, variant: { id: 'var1' } },
+        { productId: 'prod3', variantId: null, quantity: 5, returnedQuantity: 0, product: { trackInventory: false }, variant: null },
       ]);
       mockPrisma.product.update.mockResolvedValue({ stockQuantity: 7 });
       mockPrisma.productVariant.update.mockResolvedValue({ stockQuantity: 3 });

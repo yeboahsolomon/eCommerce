@@ -1,9 +1,11 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { prisma } from '../config/database.js';
-import { authMiddleware } from '../middleware/auth.middleware.js';
+import { authMiddleware, requireSeller } from '../middleware/auth.middleware.js';
+import { ApiError } from '../middleware/error.middleware.js';
 import { optionalAuth } from '../middleware/auth.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
 import { z } from 'zod';
+import { queryPage } from '../utils/query-params.js';
 
 const router = Router();
 
@@ -26,6 +28,10 @@ const updateReviewSchema = z.object({
   comment: z.string().min(10).max(1000).optional(),
 });
 
+const replySchema = z.object({
+  reply: z.string().trim().min(2, 'Write a reply').max(1000),
+});
+
 // ==================== ROUTES ====================
 
 // Get reviews for a product (public)
@@ -35,8 +41,8 @@ router.get(
   async (req: Request, res: Response) => {
     try {
       const { productId } = req.params;
-      const page = parseInt(req.query.page as string) || 1;
-      const limit = Math.min(parseInt(req.query.limit as string) || 10, 50);
+      const viewerId = req.user?.id ?? '';
+      const { page, limit } = queryPage(req, { limit: 10, maxLimit: 50 });
       const sort = (req.query.sort as string) || 'recent';
       const rating = req.query.rating ? parseInt(req.query.rating as string) : undefined;
 
@@ -57,7 +63,7 @@ router.get(
       } else if (sort === 'rating_low') {
         orderBy = { rating: 'asc' };
       } else if (sort === 'helpful') {
-        orderBy = { createdAt: 'desc' }; // Could add helpful votes later
+        orderBy = [{ helpfulCount: 'desc' }, { createdAt: 'desc' }];
       }
 
       const [reviews, total] = await Promise.all([
@@ -72,6 +78,7 @@ router.get(
                 avatarUrl: true,
               },
             },
+            votes: { where: { userId: viewerId }, select: { id: true } },
           },
           orderBy,
           skip: (page - 1) * limit,
@@ -109,6 +116,11 @@ router.get(
             comment: r.comment,
             isVerifiedPurchase: r.isVerifiedPurchase,
             createdAt: r.createdAt,
+            sellerReply: r.sellerReply,
+            sellerRepliedAt: r.sellerRepliedAt,
+            helpfulCount: r.helpfulCount,
+            votedHelpful: r.votes.length > 0,
+            isMine: !!viewerId && r.userId === viewerId,
             user: {
               id: r.user.id,
               name: `${r.user.firstName} ${r.user.lastName.charAt(0)}.`,
@@ -180,10 +192,9 @@ router.post(
       const hasPurchased = await prisma.orderItem.findFirst({
         where: {
           productId,
-          order: {
-            userId,
-            status: 'DELIVERED',
-          },
+          // Delivered by its seller, even if another seller's part is still on the way
+          sellerOrder: { status: 'DELIVERED' },
+          order: { userId },
         },
       });
 
@@ -389,6 +400,7 @@ router.get('/my-reviews', authMiddleware, async (req: Request, res: Response) =>
           comment: r.comment,
           isVerifiedPurchase: r.isVerifiedPurchase,
           createdAt: r.createdAt,
+          sellerReply: r.sellerReply,
           product: {
             id: r.product.id,
             name: r.product.name,
@@ -412,6 +424,103 @@ router.get('/my-reviews', authMiddleware, async (req: Request, res: Response) =>
     });
   }
 });
+
+// ==================== HELPFUL VOTES & SELLER REPLIES ====================
+
+// Mark a review as helpful, or take the mark back
+router.post('/:reviewId/helpful', authMiddleware, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const userId = req.user!.id;
+    const { reviewId } = req.params;
+    const review = await prisma.review.findFirst({ where: { id: reviewId, isApproved: true }, select: { userId: true } });
+    if (!review) throw new ApiError(404, 'Review not found');
+    if (review.userId === userId) throw new ApiError(400, "You can't vote on your own review.");
+
+    const data = await prisma.$transaction(async (tx) => {
+      const removed = await tx.reviewVote.deleteMany({ where: { reviewId, userId } });
+      if (removed.count === 0) await tx.reviewVote.create({ data: { reviewId, userId } });
+      const { helpfulCount } = await tx.review.update({
+        where: { id: reviewId },
+        data: { helpfulCount: removed.count === 0 ? { increment: 1 } : { decrement: 1 } },
+        select: { helpfulCount: true },
+      });
+      return { helpfulCount, votedHelpful: removed.count === 0 };
+    });
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Reviews of the signed-in seller's products
+router.get('/my-products', authMiddleware, requireSeller, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const sellerId = req.user!.sellerProfile?.id;
+    if (!sellerId) throw new ApiError(403, 'Seller profile not found');
+    const { page, limit } = queryPage(req);
+    const where = {
+      isApproved: true,
+      product: { sellerId },
+      ...(req.query.unanswered === 'true' ? { sellerReply: null } : {}),
+    };
+    const [reviews, total] = await Promise.all([
+      prisma.review.findMany({
+        where,
+        select: {
+          id: true, rating: true, title: true, comment: true, isVerifiedPurchase: true,
+          sellerReply: true, sellerRepliedAt: true, createdAt: true,
+          user: { select: { firstName: true } },
+          product: { select: { name: true, slug: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.review.count({ where }),
+    ]);
+    res.json({ success: true, data: { reviews, pagination: { page, limit, total, pages: Math.ceil(total / limit) } } });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// The seller answers a review of their product in public (or edits the answer)
+router.put(
+  '/:reviewId/reply',
+  authMiddleware,
+  requireSeller,
+  validate(replySchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const sellerId = req.user!.sellerProfile?.id;
+      if (!sellerId) throw new ApiError(403, 'Seller profile not found');
+      const review = await prisma.review.findFirst({
+        where: { id: req.params.reviewId, product: { sellerId } },
+        select: { userId: true, sellerReply: true, product: { select: { name: true, slug: true } } },
+      });
+      if (!review) throw new ApiError(404, 'Review not found');
+
+      await prisma.review.update({
+        where: { id: req.params.reviewId },
+        data: { sellerReply: req.body.reply, sellerRepliedAt: new Date() },
+      });
+      if (!review.sellerReply) {
+        await prisma.notification.create({
+          data: {
+            userId: review.userId,
+            type: 'SYSTEM',
+            title: `The seller replied to your review of ${review.product.name}`,
+            message: String(req.body.reply).slice(0, 200),
+            linkUrl: `/product/${review.product.slug}`,
+          },
+        });
+      }
+      res.json({ success: true, message: 'Reply published', data: null });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 // ==================== SELLER REVIEWS ====================
 
@@ -505,7 +614,8 @@ router.post(
       const hasPurchased = await prisma.sellerOrder.findFirst({
         where: {
           sellerId,
-          order: { userId, status: 'DELIVERED' },
+          status: 'DELIVERED',
+          order: { userId },
         },
       });
 

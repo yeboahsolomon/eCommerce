@@ -5,17 +5,24 @@ import Link from "next/link";
 import { api } from "@/lib/api";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
-import { Product, Review, ReviewSummary } from "@/types";
+import { Product } from "@/types";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
 import ReportDialog from "@/components/ReportDialog";
 import { Star, ShieldCheck, Truck, RotateCcw, ShoppingCart, ChevronRight, 
-  Minus, Plus, Heart, Share2, ImageOff, Loader2, CheckCircle, BadgeCheck, X, MapPin, Store, Flag
+  Minus, Plus, Heart, Share2, ImageOff, Loader2, CheckCircle, BadgeCheck, X, MapPin, Store, Flag, Scale
 } from "lucide-react";
 import { use, useState, useEffect, useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
 import ImageZoom from "@/components/product/ImageZoom";
-import { cn } from "@/lib/utils";
+import ProductReviews, { Stars } from "@/components/product/ProductReviews";
+import ProductQuestions from "@/components/product/ProductQuestions";
+import StockAlertButton from "@/components/product/StockAlertButton";
+import RecentlyViewed, { rememberProduct } from "@/components/product/RecentlyViewed";
+import ProductCarousel from "@/components/ui/ProductCarousel";
+import { cn, variantInStock } from "@/lib/utils";
+import { toggleCompare, useCompare } from "@/lib/compare";
 
 import { SITE } from "@/lib/site";
 
@@ -23,16 +30,16 @@ import { SITE } from "@/lib/site";
 const MIN_DELIVERY_FEE_PESEWAS = 800;
 /** Largest quantity offered in the picker. */
 const MAX_PICK_QUANTITY = 10;
+
 export default function ProductClient({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { addItem, cart, updateQuantity } = useCart();
   
   const [product, setProduct] = useState<Product | null>(null);
-  const [reviews, setReviews] = useState<Review[]>([]);
-  const [reviewSummary, setReviewSummary] = useState<ReviewSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const { isInWishlist, toggleWishlist } = useWishlist();
   const isWishlisted = product ? isInWishlist(product.id) : false;
+  const isCompared = useCompare().some((p) => p.id === product?.id);
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
   const [isSellerModalOpen, setIsSellerModalOpen] = useState(false);
   const [pickQuantity, setPickQuantity] = useState(1);
@@ -43,7 +50,7 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
   // Set default variant
   useEffect(() => {
     if (product?.variants && product.variants.length > 0 && !selectedVariantId) {
-      const available = product.variants.find(v => v.stockQuantity > 0) || product.variants[0];
+      const available = product.variants.find(v => variantInStock(product, v)) || product.variants[0];
       setSelectedVariantId(available.id);
     }
   }, [product, selectedVariantId]);
@@ -66,6 +73,7 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
             inStock: p.inStock ?? ((p.stockQuantity ?? 0) > 0),
           };
           setProduct(normalizedProduct);
+          if (p.isActive !== false) rememberProduct(normalizedProduct);
         } else {
           setProduct(null);
         }
@@ -79,22 +87,19 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
     fetchProduct();
   }, [id]);
 
-  // Fetch reviews separately
-  useEffect(() => {
-    const fetchReviews = async () => {
-      try {
-        const res = await api.getProductReviews(id);
-        if (res.success && res.data) {
-          setReviews(res.data.reviews as Review[]);
-          setReviewSummary(res.data.summary as ReviewSummary);
-        }
-      } catch {
-        // Reviews are optional, fail silently
-      }
-    };
+  const { data: related = [] } = useQuery({
+    queryKey: ["related-products", product?.id],
+    queryFn: async () =>
+      ((await api.getRelatedProducts(product!.id)).data ?? []).map((p) => ({ ...p, averageRating: Number(p.averageRating) || 0 })),
+    enabled: !!product,
+  });
 
-    fetchReviews();
-  }, [id]);
+  const sellerId = product?.seller?.id;
+  const { data: sellerRating } = useQuery({
+    queryKey: ["seller-rating", sellerId],
+    queryFn: async () => (await api.getSellerRating(sellerId!)).data?.summary ?? null,
+    enabled: !!sellerId,
+  });
 
   const cartItem = cart?.items?.find((item) => item.productId === product?.id && item.variantId === (selectedVariantId || undefined));
   const quantity = cartItem ? cartItem.quantity : 0;
@@ -161,7 +166,10 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
 
   const currentPrice = selectedVariant?.priceInPesewas || product.priceInPesewas;
   const currentComparePrice = selectedVariant?.comparePriceInPesewas || product.comparePriceInPesewas;
-  const currentStock = selectedVariant ? selectedVariant.stockQuantity > 0 : product.inStock;
+  const currentStock = selectedVariant ? variantInStock(product, selectedVariant) : product.inStock;
+  const sellerRatingText = sellerRating?.totalReviews
+    ? `${sellerRating.averageRating.toFixed(1)} out of 5 (${sellerRating.totalReviews} rating${sellerRating.totalReviews === 1 ? "" : "s"})`
+    : "No ratings yet";
 
   const discount = currentComparePrice
     ? Math.round(((currentComparePrice - currentPrice) / currentComparePrice) * 100)
@@ -279,6 +287,17 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
                 >
                   <Share2 className="h-5 w-5" />
                 </button>
+                <button
+                  onClick={() => toggleCompare(product)}
+                  aria-pressed={isCompared}
+                  aria-label="Compare this product"
+                  title={isCompared ? "Remove from comparison" : "Compare"}
+                  className={`h-10 w-10 rounded-full shadow-md flex items-center justify-center transition-all hover:scale-110 ${
+                    isCompared ? "bg-blue-600 text-white" : "bg-white/90 backdrop-blur-sm text-slate-400 hover:text-blue-600"
+                  }`}
+                >
+                  <Scale className="h-5 w-5" />
+                </button>
               </div>
 
               {discount > 0 && (
@@ -308,21 +327,10 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
                 
                 {/* Rating & Stock */}
                 <div className="flex items-center flex-wrap gap-3 mb-6">
-                  <div className="flex">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <Star
-                        key={star}
-                        className={`h-4 w-4 ${
-                          star <= Math.round(product.averageRating)
-                            ? "fill-yellow-400 text-yellow-400"
-                            : "text-slate-300"
-                        }`}
-                      />
-                    ))}
-                  </div>
-                  <span className="text-sm text-blue-600 font-medium hover:underline cursor-pointer">
-                    ({reviewSummary?.totalReviews || product.reviewCount || 0} verified ratings)
-                  </span>
+                  <Stars value={product.averageRating} />
+                  <a href="#reviews" className="text-sm text-blue-600 font-medium hover:underline">
+                    {product.reviewCount ? `${product.reviewCount} review${product.reviewCount === 1 ? "" : "s"}` : "No reviews yet"}
+                  </a>
                   <span className="text-xs text-slate-300">|</span>
                   {currentStock ? (
                     <span className="text-sm text-green-600 font-medium flex items-center gap-1">
@@ -342,13 +350,12 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
                         <button
                           key={variant.id}
                           onClick={() => setSelectedVariantId(variant.id)}
-                          disabled={variant.stockQuantity <= 0}
                           className={cn(
                             "px-4 py-2 rounded-xl text-sm font-medium border-2 transition-all",
                             selectedVariantId === variant.id 
                               ? "border-blue-600 text-blue-700 bg-blue-50/50" 
                               : "border-slate-200 text-slate-700 hover:border-slate-300",
-                            variant.stockQuantity <= 0 && "opacity-50 cursor-not-allowed line-through hover:border-slate-200 text-slate-400"
+                            !variantInStock(product, variant) && "line-through text-slate-400"
                           )}
                         >
                           {variant.name}
@@ -388,6 +395,9 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
               <div className="flex gap-3 mt-auto">
                 <div className="flex-1">
                   <AddToCartButton className="w-full" />
+                  {product.isActive && !currentStock && (
+                    <StockAlertButton productId={product.id} variantName={selectedVariant?.name} />
+                  )}
                 </div>
               </div>
             </div>
@@ -433,112 +443,8 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
             </div>
           </div>
 
-          {/* ===== CUSTOMER REVIEWS (from API) ===== */}
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-            <div className="border-b border-slate-200 px-6 py-4 bg-slate-50 flex justify-between items-center">
-              <h3 className="font-bold text-slate-900 text-lg">Customer Reviews</h3>
-              {reviewSummary && reviewSummary.totalReviews > 0 && (
-                <span className="text-sm text-slate-500">{reviewSummary.totalReviews} review{reviewSummary.totalReviews !== 1 ? 's' : ''}</span>
-              )}
-            </div>
-            <div className="p-6 lg:p-8">
-              
-              {/* Rating Summary */}
-              {reviewSummary && reviewSummary.totalReviews > 0 && (
-                <div className="flex flex-col sm:flex-row items-start gap-8 mb-8 pb-8 border-b border-slate-100">
-                  {/* Overall Rating */}
-                  <div className="text-center flex-shrink-0">
-                    <p className="text-5xl font-extrabold text-slate-900">{reviewSummary.averageRating.toFixed(1)}</p>
-                    <div className="flex justify-center my-2">
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <Star
-                          key={star}
-                          className={`h-5 w-5 ${
-                            star <= Math.round(reviewSummary.averageRating)
-                              ? "fill-yellow-400 text-yellow-400"
-                              : "text-slate-300"
-                          }`}
-                        />
-                      ))}
-                    </div>
-                    <p className="text-sm text-slate-500">{reviewSummary.totalReviews} reviews</p>
-                  </div>
-
-                  {/* Rating Distribution Bars */}
-                  <div className="flex-1 space-y-2 w-full">
-                    {[5, 4, 3, 2, 1].map((rating) => {
-                      const count = reviewSummary.distribution[rating as 1|2|3|4|5] || 0;
-                      const percentage = reviewSummary.totalReviews > 0 ? (count / reviewSummary.totalReviews) * 100 : 0;
-                      return (
-                        <div key={rating} className="flex items-center gap-3">
-                          <span className="text-sm font-medium text-slate-600 w-8 text-right">{rating}★</span>
-                          <div className="flex-1 h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                                <div 
-                                  className="h-full bg-yellow-400 rounded-full transition-all duration-500" 
-                                  style={{ width: `${percentage}%` }}
-                                />
-                              </div>
-                              <span className="text-xs text-slate-400 w-8">{count}</span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Individual Reviews */}
-                  {reviews.length > 0 ? (
-                    <div className="space-y-6">
-                      {reviews.map((review) => (
-                        <div key={review.id} className="flex gap-4">
-                          <div className="h-12 w-12 flex-shrink-0 rounded-full bg-slate-100 flex items-center justify-center font-bold text-slate-500 text-lg">
-                            {review.user?.name?.charAt(0).toUpperCase() || '?'}
-                          </div>
-                          <div className="flex-1">
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-2">
-                              <div className="flex items-center gap-2">
-                                <span className="font-semibold text-slate-900">{review.user?.name || 'Anonymous User'}</span>
-                                {review.isVerifiedPurchase && (
-                                  <span className="flex items-center text-xs text-green-600 bg-green-50 px-2 py-0.5 rounded-full font-medium">
-                                    <BadgeCheck className="h-3 w-3 mr-1" />
-                                    Verified Purchase
-                                  </span>
-                                )}
-                              </div>
-                              <span className="text-sm text-slate-400 mt-1 sm:mt-0">
-                                {new Date(review.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
-                              </span>
-                            </div>
-                            <div className="flex mb-3">
-                              {[1, 2, 3, 4, 5].map((star) => (
-                                <Star
-                                  key={star}
-                                  className={`h-4 w-4 ${
-                                    star <= review.rating
-                                      ? "fill-yellow-400 text-yellow-400"
-                                      : "text-slate-200"
-                                  }`}
-                                />
-                              ))}
-                            </div>
-                            {review.title && <h4 className="font-semibold text-slate-900 mb-1">{review.title}</h4>}
-                            {review.comment && <p className="text-slate-600 text-sm leading-relaxed">{review.comment}</p>}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="text-center py-12 px-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/50">
-                      <Star className="h-12 w-12 text-slate-300 mx-auto mb-3" />
-                      <h4 className="text-lg font-medium text-slate-900 mb-2">No reviews yet</h4>
-                      <p className="text-slate-500 text-sm mb-6">Be the first to review this product and help other shoppers!</p>
-                      <button className="bg-white border border-slate-300 text-slate-700 font-semibold px-6 py-2.5 rounded-lg hover:bg-slate-50 hover:border-slate-400 transition active:scale-95 shadow-sm inline-flex items-center justify-center gap-2">
-                         Write a Review
-                      </button>
-                    </div>
-                  )}
-            </div>
-          </div>
+          <ProductReviews productId={product.id} productName={product.name} />
+          {product.seller && <ProductQuestions productId={product.id} />}
         </div>
 
         {/* RIGHT COLUMN: Sidebar */}
@@ -590,7 +496,7 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
                  </div>
                  <div>
                     <p className="font-bold text-sm text-slate-900">{product.seller?.businessName || SITE.officialStoreName}</p>
-                    <p className="text-xs text-slate-500">100% Satisfaction Rate</p>
+                    <p className="text-xs text-slate-500">{sellerRatingText}</p>
                  </div>
               </div>
               <button 
@@ -602,6 +508,11 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
            </div>
         </div>
 
+      </div>
+
+      <div className="max-w-store mx-auto px-4 mt-12 space-y-12">
+        <ProductCarousel title="You May Also Like" products={related} />
+        <RecentlyViewed excludeId={product.id} />
       </div>
 
       {/* Seller Profile Modal */}
@@ -626,9 +537,11 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
                 </div>
                 <div className="flex-1">
                    <h4 className="font-bold text-xl text-slate-900">{product.seller?.businessName || SITE.officialStoreName}</h4>
-                   <div className="flex items-center gap-1.5 mt-1 text-sm text-green-600 font-medium">
-                     <BadgeCheck className="h-4 w-4" /> Verified Seller
-                   </div>
+                   {product.seller?.isVerified && (
+                     <div className="flex items-center gap-1.5 mt-1 text-sm text-green-600 font-medium">
+                       <BadgeCheck className="h-4 w-4" /> Verified Seller
+                     </div>
+                   )}
                 </div>
               </div>
 
@@ -638,8 +551,8 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
                       <Star className="h-5 w-5 fill-current" />
                    </div>
                    <div>
-                      <p className="font-bold text-slate-900">100% Satisfaction Rate</p>
-                      <p className="text-xs text-slate-500 mt-1">Excellent customer feedback.</p>
+                      <p className="font-bold text-slate-900">Seller rating</p>
+                      <p className="text-xs text-slate-500 mt-1">{sellerRatingText}</p>
                    </div>
                 </div>
                 <div className="flex items-start gap-4 p-4 rounded-xl bg-slate-50 border border-slate-100">

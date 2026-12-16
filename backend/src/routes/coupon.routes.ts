@@ -22,6 +22,7 @@ const createCouponSchema = z.object({
   startsAt: z.string().datetime().optional(),
   expiresAt: z.string().datetime().optional(),
   isActive: z.boolean().optional().default(true),
+  paidByPlatform: z.boolean().optional().default(false),
   sellerId: z.string().optional(),
 });
 
@@ -36,6 +37,7 @@ const updateCouponSchema = z.object({
   startsAt: z.string().datetime().optional(),
   expiresAt: z.string().datetime().nullish(),
   isActive: z.boolean().optional(),
+  paidByPlatform: z.boolean().optional(),
 });
 
 /** Checks that need more than one field; on an update, the saved values fill the gaps. */
@@ -142,6 +144,7 @@ router.post(
           startsAt: data.startsAt ? new Date(data.startsAt) : new Date(),
           expiresAt: data.expiresAt ? new Date(data.expiresAt) : null,
           isActive: data.isActive,
+          paidByPlatform: data.paidByPlatform,
           sellerId: data.sellerId || null,
         },
       });

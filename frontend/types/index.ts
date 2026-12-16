@@ -70,7 +70,10 @@ export interface Product {
     ghanaRegion?: string;
     businessAddress?: string;
     logoUrl?: string;
+    slug?: string;
+    isVerified?: boolean;
   };
+  updatedAt?: string;
 }
 
 export interface ProductImage {
@@ -149,6 +152,10 @@ export interface CheckoutQuote {
   subtotalInCedis: number;
   shippingInCedis: number;
   totalInCedis: number;
+  discountInCedis?: number;
+  /** The coupon that was applied, or why the code sent can't be used */
+  coupon?: { code: string; discountInPesewas: number } | null;
+  couponError?: string | null;
 }
 
 // ==================== WISHLIST ====================
@@ -187,6 +194,7 @@ export type OrderStatus =
   | 'PAYMENT_PENDING'
   | 'CONFIRMED'
   | 'PROCESSING'
+  | 'PARTIALLY_SHIPPED'
   | 'SHIPPED'
   | 'OUT_FOR_DELIVERY'
   | 'DELIVERED'
@@ -216,6 +224,8 @@ export interface Order {
   shippingInCedis: number;
   discountInCedis: number;
   totalInCedis: number;
+  /** In order lists, which leave out the items themselves */
+  itemCount?: number;
   items: OrderItem[];
   shippingAddress: {
     fullName: string;
@@ -253,6 +263,11 @@ export interface Review {
   comment?: string;
   isVerifiedPurchase: boolean;
   createdAt: string;
+  sellerReply: string | null;
+  helpfulCount: number;
+  /** The signed-in shopper's own vote / own review */
+  votedHelpful: boolean;
+  isMine: boolean;
   user: {
     id: string;
     name: string;
@@ -305,6 +320,8 @@ export interface Coupon {
   startsAt: string | null;
   expiresAt: string | null;
   isActive: boolean;
+  /** false: the sellers whose items are discounted pay for it */
+  paidByPlatform: boolean;
   sellerId: string | null;
   seller?: { businessName: string; slug: string } | null;
   createdAt: string;
@@ -315,35 +332,22 @@ export interface Coupon {
 export interface TrackingOrderItem {
   id: string;
   productName: string;
-  variantName?: string;
+  variantName?: string | null;
+  productImage: string | null;
   quantity: number;
-  priceInPesewas: number;
-  product?: {
-    slug: string;
-    image: string | null;
-  };
+  unitPriceInPesewas: number;
 }
 
+/** Public view of an order: nothing in it identifies the buyer. */
 export interface TrackingOrder {
-  id: string;
   orderNumber: string;
   status: OrderStatus;
   totalInPesewas: number;
-  subtotalInPesewas: number;
-  shippingFeeInPesewas: number;
+  shippingCity: string;
+  shippingRegion: string;
   createdAt: string;
   updatedAt: string;
   items: TrackingOrderItem[];
-  deliveryName?: string;
-  deliveryAddress?: string;
-  deliveryCity?: string;
-  deliveryRegion?: string;
-  deliveryPhone?: string;
-  paymentMethod?: string;
-  payment?: {
-    status: string;
-    method: string;
-  };
 }
 
 // ==================== PAGINATION ====================
@@ -353,6 +357,8 @@ export interface Pagination {
   limit: number;
   total: number;
   pages: number;
+  /** Some lists call it this instead */
+  totalPages?: number;
 }
 
 // ==================== ADDRESSES ====================

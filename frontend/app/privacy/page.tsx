@@ -120,9 +120,9 @@ export default function PrivacyPage() {
               5. Your Rights
             </h2>
             <ul className="list-disc pl-6 text-slate-600 space-y-2">
-              <li><strong>Access:</strong> Request a copy of the personal data we hold about you.</li>
+              <li><strong>Access:</strong> Download a copy of the personal data we hold about you from your account settings.</li>
               <li><strong>Correction:</strong> Update or correct inaccurate information via your account settings.</li>
-              <li><strong>Deletion:</strong> Request deletion of your account and associated data by contacting support.</li>
+              <li><strong>Deletion:</strong> Delete your account from your account settings. We keep records of past orders and payments for our accounts and for the sellers, and any reviews and answered questions, without your name or contact details.</li>
               <li><strong>Opt-out:</strong> Unsubscribe from marketing emails at any time.</li>
             </ul>
           </section>
@@ -131,7 +131,7 @@ export default function PrivacyPage() {
             <h2 className="text-xl font-bold text-slate-900">6. Cookies &amp; Local Storage</h2>
             <p className="text-slate-600 leading-relaxed">
               We use essential cookies for authentication (httpOnly secure cookies for JWT tokens) and
-              local storage for cart data. We do not use third-party tracking cookies.
+              local storage for cart data, products you recently viewed and products you are comparing. We do not use third-party tracking cookies.
             </p>
           </section>
 

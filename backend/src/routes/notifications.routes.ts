@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../config/database.js';
 import { authMiddleware } from '../middleware/auth.middleware.js';
+import { queryPage } from '../utils/query-params.js';
 
 const router = Router();
 
@@ -10,10 +11,8 @@ const router = Router();
 router.get('/', authMiddleware, async (req: Request, res: Response) => {
   try {
     const userId = (req as any).user.id;
-    const { unreadOnly, page = 1, limit = 20 } = req.query;
-
-    const pageNumber = Number(page);
-    const limitNumber = Number(limit);
+    const { unreadOnly } = req.query;
+    const { page: pageNumber, limit: limitNumber } = queryPage(req);
     const skip = (pageNumber - 1) * limitNumber;
 
     const whereClause: any = { userId };

@@ -77,6 +77,10 @@ model User {
   notifications           Notification[]
   disputes                Dispute[]
   flaggedProducts         FlaggedProduct[]
+  returnRequests          ReturnRequest[]
+  productQuestions        ProductQuestion[]
+  stockAlerts             StockAlert[]
+  reviewVotes             ReviewVote[]
 
   // Timestamps
   createdAt    DateTime       @default(now())
@@ -469,6 +473,8 @@ model Product {
   reviews       Review[]
   wishlistItems WishlistItem[]
   flaggedProducts FlaggedProduct[]
+  questions       ProductQuestion[]
+  stockAlerts     StockAlert[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -541,6 +547,14 @@ model Review {
   isVerifiedPurchase Boolean @default(false)
   isApproved         Boolean @default(false)
 
+  // The seller's public answer to this review
+  sellerReply     String?
+  sellerRepliedAt DateTime?
+
+  // "Was this helpful?" (count kept here so reviews can be sorted by it)
+  helpfulCount Int          @default(0)
+  votes        ReviewVote[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -573,6 +587,10 @@ model WishlistItem {
   productId  String
 
   note String? // Optional user note
+
+  // Price when saved, or at the last price-drop notice. A notice goes out when
+  // the product's price falls below it.
+  priceWhenSavedInPesewas Int?
 
   createdAt DateTime @default(now())
 
@@ -666,6 +684,7 @@ model Order {
   taxInPesewas         Int @default(0)
   discountInPesewas    Int @default(0)
   totalInPesewas       Int
+  couponCode           String? // Code behind discountInPesewas
 
   // Shipping Address Snapshot
   shippingFullName      String
@@ -724,7 +743,8 @@ model SellerOrder {
   // Status
   status SellerOrderStatus @default(PENDING)
 
-  // Financials (Seller's portion)
+  // Financials (Seller's portion). Lowered when single items are returned, so
+  // they always describe what is still sold; Order keeps the original totals.
   subtotalInPesewas     Int
   shippingFeeInPesewas  Int @default(0)
   discountInPesewas     Int @default(0)
@@ -739,6 +759,8 @@ model SellerOrder {
 
   shippedAt   DateTime?
   deliveredAt DateTime?
+
+  returnRequests ReturnRequest[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -773,6 +795,9 @@ model OrderItem {
   quantity            Int
   unitPriceInPesewas  Int
   totalPriceInPesewas Int
+
+  returnedQuantity Int          @default(0) // Sent back and refunded
+  returnItems      ReturnItem[]
 
   createdAt DateTime @default(now())
 
@@ -978,6 +1003,9 @@ model Coupon {
   usageLimit           Int?
   usageCount           Int  @default(0)
 
+  // Who pays for the discount: the sellers whose items it applies to, or the platform
+  paidByPlatform Boolean @default(false)
+
   // Validity
   startsAt  DateTime  @default(now())
   expiresAt DateTime?
@@ -1178,4 +1206,101 @@ model Announcement {
   
   @@index([isActive])
   @@index([targetRole])
+}
+
+// =================================================================
+// RETURNS, QUESTIONS & ALERTS
+// =================================================================
+
+enum ReturnStatus {
+  REQUESTED // Waiting for the seller
+  APPROVED // Seller agreed; buyer sends the items back
+  REJECTED
+  REFUNDED // Seller refunded the order part
+  CANCELLED // Withdrawn by the buyer
+}
+
+/// A buyer asks to send back items from one seller's part of a delivered order.
+model ReturnRequest {
+  id            String      @id @default(cuid())
+  sellerOrder   SellerOrder @relation(fields: [sellerOrderId], references: [id], onDelete: Cascade)
+  sellerOrderId String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId        String
+
+  reason     String
+  details    String
+  status     ReturnStatus @default(REQUESTED)
+  sellerNote String? // What the seller told the buyer when answering
+
+  items           ReturnItem[]
+  refundInPesewas Int? // Set when refunded
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([sellerOrderId])
+  @@index([userId])
+  @@index([status])
+}
+
+/// How many of one order line are being sent back.
+model ReturnItem {
+  id              String        @id @default(cuid())
+  returnRequest   ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
+  returnRequestId String
+  orderItem       OrderItem     @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  orderItemId     String
+  quantity        Int
+
+  @@unique([returnRequestId, orderItemId])
+  @@index([orderItemId])
+}
+
+/// A shopper's question about a product. Shown to everyone once answered.
+model ProductQuestion {
+  id        String  @id @default(cuid())
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+
+  question   String
+  answer     String?
+  answeredAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([productId, answeredAt])
+  @@index([userId])
+}
+
+/// "Tell me when it's back in stock". Deleted once the notice is sent.
+model StockAlert {
+  id        String  @id @default(cuid())
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId String
+  // Option name, or "" for the product itself. By name, because options get
+  // new ids each time a seller saves the product.
+  variantName String @default("")
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, productId, variantName])
+  @@index([productId])
+}
+
+model ReviewVote {
+  id       String @id @default(cuid())
+  review   Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  reviewId String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId   String
+
+  createdAt DateTime @default(now())
+
+  @@unique([reviewId, userId])
+  @@index([userId])
 }

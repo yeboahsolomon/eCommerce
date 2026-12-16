@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { ArrowLeft, RotateCcw, Package, Clock, CheckCircle2, XCircle, AlertTriangle, Phone } from 'lucide-react';
 
-import { SITE } from "@/lib/site";
+import { SITE, telHref } from "@/lib/site";
 export default function ReturnsPage() {
   return (
     <main className="min-h-screen bg-gradient-to-b from-slate-50 to-white">
@@ -94,15 +94,15 @@ export default function ReturnsPage() {
               <div className="flex items-start gap-3">
                 <span className="bg-blue-600 text-white text-sm font-bold rounded-full h-7 w-7 flex items-center justify-center shrink-0">2</span>
                 <div>
-                  <p className="font-semibold text-slate-800">Contact Customer Support</p>
-                  <p className="text-slate-600 text-sm">Call or WhatsApp us with your order number and reason for return.</p>
+                  <p className="font-semibold text-slate-800">Choose &ldquo;Return items&rdquo;</p>
+                  <p className="text-slate-600 text-sm">Pick the items you want to send back and tell the seller what is wrong. The button shows for 7 days after delivery.</p>
                 </div>
               </div>
               <div className="flex items-start gap-3">
                 <span className="bg-blue-600 text-white text-sm font-bold rounded-full h-7 w-7 flex items-center justify-center shrink-0">3</span>
                 <div>
-                  <p className="font-semibold text-slate-800">Arrange Return Pickup or Drop-off</p>
-                  <p className="text-slate-600 text-sm">We&apos;ll coordinate with the seller for collection or direct you to a drop-off point.</p>
+                  <p className="font-semibold text-slate-800">Send the Items Back</p>
+                  <p className="text-slate-600 text-sm">The seller answers with how to send them back. You get a notification. If the seller declines, use &ldquo;Report a problem&rdquo; on the order and our team will review it.</p>
                 </div>
               </div>
               <div className="flex items-start gap-3">
@@ -146,8 +146,9 @@ export default function ReturnsPage() {
               <p className="text-blue-800 font-semibold mb-2">Contact Our Support Team</p>
               <div className="space-y-1 text-sm text-blue-700">
                 <p>📧 Email: <a href={`mailto:${SITE.contact.email}`} className="underline">{SITE.contact.email}</a></p>
-                <p>📱 WhatsApp: <a href="https://wa.me/233200000000" className="underline">+233 20 000 0000</a></p>
-                <p>📞 Call: <a href="tel:+233200000000" className="underline">+233 20 000 0000</a></p>
+                {SITE.contact.phones.map((phone) => (
+                  <p key={phone}>📞 Call: <a href={telHref(phone)} className="underline">{phone}</a></p>
+                ))}
                 <p>🕒 Mon–Sat: 7:00 AM – 8:00 PM | Sun: 9:00 AM – 5:00 PM</p>
               </div>
             </div>

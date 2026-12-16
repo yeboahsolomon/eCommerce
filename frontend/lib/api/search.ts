@@ -4,7 +4,7 @@ import type { Review, SearchResult, SearchSuggestion, Pagination, ProductQueryPa
 import { axiosInstance } from '../axios';
 
 export const reviewsApi = {
-  async getProductReviews(productId: string, params?: { page?: number; limit?: number }) {
+  async getProductReviews(productId: string, params?: { page?: number; limit?: number; sort?: string }) {
     return request<{ reviews: Review[]; summary: import('../../types').ReviewSummary; pagination: Pagination }>('GET', `/reviews/product/${productId}`, undefined, { params });
   },
 
@@ -12,8 +12,13 @@ export const reviewsApi = {
     return request<{ review: Review }>('POST', `/reviews/product/${productId}`, data);
   },
 
-  async getMyReviews() {
-    return request<{ reviews: Review[] }>('GET', '/reviews/my-reviews');
+  async getSellerRating(sellerId: string) {
+    return request<{ summary: { averageRating: number; totalReviews: number } }>(
+      'GET', `/reviews/seller/${sellerId}`, undefined, { params: { limit: 1 } });
+  },
+
+  async submitSellerReview(sellerId: string, data: { rating: number; comment?: string }) {
+    return request<unknown>('POST', `/reviews/seller/${sellerId}`, data);
   },
 };
 

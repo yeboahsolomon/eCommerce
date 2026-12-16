@@ -4,6 +4,8 @@ import prisma from '../config/database.js';
 import { optionalAuth } from '../middleware/auth.middleware.js';
 import { deliveryService } from '../services/delivery.service.js';
 import { cartService } from '../services/cart.service.js';
+import { applyCoupon } from '../services/coupon.service.js';
+import { ApiError } from '../middleware/error.middleware.js';
 
 const router = Router();
 
@@ -61,7 +63,8 @@ router.post(
               weightInGrams: product.weightInGrams,
               deliveryFeeInPesewas: product.deliveryFeeInPesewas,
           });
-          const itemTotal = product.priceInPesewas * item.quantity;
+          // Same price as order creation: an option's own price wins
+          const itemTotal = ((item as any).variant?.priceInPesewas || product.priceInPesewas) * item.quantity;
           sellerGroups[sellerId].subtotal += itemTotal;
           subtotal += itemTotal;
       }
@@ -92,16 +95,39 @@ router.post(
           });
       }
 
+      // A code that can't be used doesn't fail the preview: the shopper still
+      // needs the delivery fee, plus the reason next to the coupon field.
+      let coupon: { code: string; discountInPesewas: number } | null = null;
+      let couponError: string | null = null;
+      if (typeof req.body.couponCode === 'string' && req.body.couponCode.trim()) {
+        try {
+          const applied = await applyCoupon(
+            req.body.couponCode.slice(0, 50),
+            new Map(Object.entries(sellerGroups).map(([sellerId, group]) => [sellerId, group.subtotal])),
+          );
+          coupon = { code: applied.code, discountInPesewas: applied.discountInPesewas };
+        } catch (error) {
+          if (!(error instanceof ApiError)) throw error;
+          couponError = error.message;
+        }
+      }
+      const discount = coupon?.discountInPesewas ?? 0;
+      const total = subtotal - discount + totalShipping;
+
       res.json({
         success: true,
         data: {
             subtotal,
             shipping: totalShipping,
-            total: subtotal + totalShipping,
+            discount,
+            coupon,
+            couponError,
+            total,
             sellers: sellerBreakdown,
             subtotalInCedis: subtotal / 100,
             shippingInCedis: totalShipping / 100,
-            totalInCedis: (subtotal + totalShipping) / 100
+            discountInCedis: discount / 100,
+            totalInCedis: total / 100
         }
       });
 

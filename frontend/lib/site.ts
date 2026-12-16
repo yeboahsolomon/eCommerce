@@ -12,6 +12,8 @@ const name = env(process.env.NEXT_PUBLIC_SITE_NAME, 'GhanaMarket');
 
 export const SITE = {
   name,
+  /** Public address of the shop, without a trailing slash (sitemap, search engines) */
+  url: env(process.env.NEXT_PUBLIC_SITE_URL, 'http://localhost:3000').replace(/\/+$/, ''),
   /** Single letter used in the square logo mark */
   logoLetter: name.charAt(0).toUpperCase(),
   tagline: env(process.env.NEXT_PUBLIC_SITE_TAGLINE, 'Online Mall'),

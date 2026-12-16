@@ -7,6 +7,9 @@ import Link from "next/link";
 import { ChevronRight, Package, Loader2, ShoppingBag } from "lucide-react";
 
 import { useLoginHref } from "@/lib/auth-redirect";
+import { orderStatusLabel } from "@/lib/order-status-colors";
+import Pagination from "@/components/listing/Pagination";
+
 interface Order {
   id: string;
   orderNumber: string;
@@ -20,9 +23,12 @@ const statusColors: Record<string, string> = {
   PENDING: "bg-yellow-100 text-yellow-800",
   CONFIRMED: "bg-blue-100 text-blue-800",
   PROCESSING: "bg-purple-100 text-purple-800",
+  PARTIALLY_SHIPPED: "bg-indigo-100 text-indigo-800",
   SHIPPED: "bg-indigo-100 text-indigo-800",
   DELIVERED: "bg-green-100 text-green-800",
   CANCELLED: "bg-red-100 text-red-800",
+  REFUNDED: "bg-pink-100 text-pink-800",
+  FAILED: "bg-red-100 text-red-800",
 };
 
 export default function OrdersPage() {
@@ -32,9 +38,12 @@ export default function OrdersPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'ALL' | 'PENDING' | 'COMPLETED'>('ALL');
 
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+
   const tabs = [
     { id: 'ALL', label: 'All Orders' },
-    { id: 'PENDING', label: 'Pending' },
+    { id: 'PENDING', label: 'In progress' },
     { id: 'COMPLETED', label: 'Completed' },
   ] as const;
 
@@ -45,14 +54,15 @@ export default function OrdersPage() {
       try {
         let statusParam = undefined;
         if (activeTab === 'PENDING') {
-          statusParam = 'PENDING,PAYMENT_PENDING,CONFIRMED,PROCESSING,SHIPPED,OUT_FOR_DELIVERY';
+          statusParam = 'PENDING,PAYMENT_PENDING,CONFIRMED,PROCESSING,PARTIALLY_SHIPPED,SHIPPED,OUT_FOR_DELIVERY';
         } else if (activeTab === 'COMPLETED') {
-          statusParam = 'DELIVERED,CANCELLED';
+          statusParam = 'DELIVERED,CANCELLED,REFUNDED,FAILED';
         }
 
-        const res = await api.getOrders({ status: statusParam });
+        const res = await api.getOrders({ status: statusParam, page });
         if (res.success && res.data?.orders) {
           setOrders(res.data.orders as unknown as Order[]);
+          setTotalPages(res.data.pagination.totalPages ?? res.data.pagination.pages ?? 1);
         }
       } catch (err) {
         console.error("Failed to fetch orders:", err);
@@ -64,7 +74,7 @@ export default function OrdersPage() {
     if (!authLoading) {
       fetchOrders();
     }
-  }, [isAuthenticated, authLoading, activeTab]);
+  }, [isAuthenticated, authLoading, activeTab, page]);
 
   if (authLoading) {
     return (
@@ -104,7 +114,7 @@ export default function OrdersPage() {
            {tabs.map((tab) => (
              <button
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => { setActiveTab(tab.id); setPage(1); }}
                 className={`pb-3 text-sm font-medium border-b-2 transition ${
                   activeTab === tab.id
                     ? "border-blue-600 text-blue-600"
@@ -157,7 +167,7 @@ export default function OrdersPage() {
                 <div className="text-right flex items-center gap-4">
                   <div>
                     <span className={`inline-block px-3 py-1 rounded-full text-xs font-medium ${statusColors[order.status] || "bg-slate-100 text-slate-600"}`}>
-                      {order.status}
+                      {orderStatusLabel(order.status)}
                     </span>
                     <p className="text-lg font-bold text-slate-900 mt-1">
                       ₵{(order.totalInPesewas / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}
@@ -168,6 +178,7 @@ export default function OrdersPage() {
               </div>
             </Link>
           ))}
+          <Pagination page={page} totalPages={totalPages} onChange={setPage} />
         </div>
       )}
     </div>

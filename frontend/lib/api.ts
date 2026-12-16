@@ -20,6 +20,7 @@ import { ordersApi, paymentsApi, addressesApi } from './api/orders';
 import { reviewsApi, searchApi, uploadsApi } from './api/search';
 import { adminApi } from './api/admin';
 import { sellerApi } from './api/seller';
+import { shopperApi } from './api/shopper';
 import { request } from './api/client';
 
 export const api = {
@@ -51,6 +52,8 @@ export const api = {
   ...adminApi,
   // Seller
   ...sellerApi,
+  // Questions, returns, stock alerts, notifications
+  ...shopperApi,
 };
 
 export default api;

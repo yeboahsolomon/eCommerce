@@ -5,6 +5,7 @@ const ORDER_STATUS_CHART_COLORS: Record<string, string> = {
   PAYMENT_PENDING: "#64748b",
   CONFIRMED: "#6366f1",
   PROCESSING: "#3b82f6",
+  PARTIALLY_SHIPPED: "#fbbf24",
   SHIPPED: "#f59e0b",
   OUT_FOR_DELIVERY: "#8b5cf6",
   DELIVERED: "#22c55e",

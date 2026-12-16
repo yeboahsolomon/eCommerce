@@ -6,6 +6,7 @@ import AnnouncementBanner from "./AnnouncementBanner";
 import Footer from "./Footer";
 import MobileNav from "./MobileNav";
 import BottomNav from "./BottomNav";
+import CompareBar from "./CompareBar";
 
 export default function StorefrontLayoutWrapper({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -38,6 +39,7 @@ export default function StorefrontLayoutWrapper({ children }: { children: React.
       <Footer />
       <MobileNav />
       <BottomNav />
+      <CompareBar />
     </>
   );
 }

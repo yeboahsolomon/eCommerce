@@ -11,6 +11,17 @@ import { setAuthCookies } from '../utils/auth-cookies.js';
 const router = Router();
 const googleClient = new OAuth2Client(config.googleClientId);
 
+/** Check a Google ID token was issued for this shop, and return what it says. */
+export async function verifyGoogleCredential(credential: string) {
+  if (!config.googleClientId) {
+    // Without a client ID, verifyIdToken would skip the audience check and
+    // accept a Google token minted for any app — refuse instead.
+    throw new ApiError(503, 'Google sign-in is not configured on the server (GOOGLE_CLIENT_ID).');
+  }
+  const ticket = await googleClient.verifyIdToken({ idToken: credential, audience: config.googleClientId });
+  return ticket.getPayload();
+}
+
 router.post(
   '/google',
   async (req: Request, res: Response, next: NextFunction) => {
@@ -21,19 +32,7 @@ router.post(
         throw new ApiError(400, 'Google ID token is required.');
       }
 
-      if (!config.googleClientId) {
-        // Without a client ID, verifyIdToken would skip the audience check and
-        // accept a Google token minted for any app — refuse instead.
-        throw new ApiError(503, 'Google sign-in is not configured on the server (GOOGLE_CLIENT_ID).');
-      }
-
-      // Verify token
-      const ticket = await googleClient.verifyIdToken({
-        idToken: credential,
-        audience: config.googleClientId,
-      });
-
-      const payload = ticket.getPayload();
+      const payload = await verifyGoogleCredential(credential);
       
       if (!payload || !payload.email) {
         throw new ApiError(401, 'Invalid Google token payload.');

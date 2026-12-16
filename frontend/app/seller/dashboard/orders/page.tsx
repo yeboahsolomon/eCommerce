@@ -17,6 +17,7 @@ import Image from "next/image";
 import type { SellerOrderCloseResult, SellerOrderSummary } from "@/types/seller";
 
 type CloseKind = "CANCEL" | "REFUND";
+type Shipping = { shippingMethod?: string; trackingNumber?: string; trackingUrl?: string };
 
 const formatCurrency = (amountInPesewas: number | undefined) => {
   return typeof amountInPesewas === 'number' 
@@ -47,14 +48,17 @@ export default function SellerOrdersPage() {
   const orders = data?.orders || [];
   const pagination = data?.pagination;
 
+  const [shippingOrder, setShippingOrder] = useState<SellerOrderSummary | null>(null);
+
   const updateStatusMutation = useMutation({
-     mutationFn: async ({ orderId, status }: { orderId: string, status: string }) => {
-        const res = await api.updateSellerOrderStatus(orderId, status);
+     mutationFn: async ({ orderId, status, shipping }: { orderId: string; status: string; shipping?: Shipping }) => {
+        const res = await api.updateSellerOrderStatus(orderId, status, shipping);
         if (!res.success) throw new Error(res.message);
         return res;
      },
      onSuccess: () => {
         toast.success("Order status updated!");
+        setShippingOrder(null);
         queryClient.invalidateQueries({ queryKey: ['seller-orders'] });
         queryClient.invalidateQueries({ queryKey: ['seller-dashboard-stats'] });
      },
@@ -204,12 +208,15 @@ export default function SellerOrdersPage() {
                                           </div>
                                           <div className="flex-1 min-w-0">
                                              <p className="font-medium text-slate-900 truncate">{item.product?.name || 'Product deleted'}</p>
-                                             <p className="text-xs text-slate-500">Qty: {item.quantity} × {formatCurrency(item.price)}</p>
+                                             <p className="text-xs text-slate-500">Qty: {item.quantity} × {formatCurrency(item.price)}{!!item.returnedQuantity && `, ${item.returnedQuantity} returned`}</p>
                                           </div>
                                           <p className="font-bold text-slate-900">{formatCurrency(item.price * item.quantity)}</p>
                                        </div>
                                     )) : null}
                                  </div>
+                                 {!!order.discount && (
+                                    <p className="mt-3 text-sm text-slate-500">Coupon discount: −{formatCurrency(order.discount)}</p>
+                                 )}
                               </div>
 
                               <div className="space-y-6">
@@ -222,6 +229,8 @@ export default function SellerOrdersPage() {
                                        <p><span className="text-slate-500">Phone:</span> <span className="font-medium">{order.address?.phone || 'N/A'}</span></p>
                                        <p><span className="text-slate-500">Address:</span> <span className="font-medium">{order.address?.streetAddress}, {order.address?.city}</span></p>
                                        <p><span className="text-slate-500">Region:</span> <span className="font-medium">{order.address?.region || 'N/A'}</span></p>
+                                       {order.shippingMethod && <p><span className="text-slate-500">Sent with:</span> <span className="font-medium">{order.shippingMethod}</span></p>}
+                                       {order.trackingNumber && <p><span className="text-slate-500">Tracking number:</span> <span className="font-medium">{order.trackingNumber}</span></p>}
                                     </div>
                                  </div>
 
@@ -240,10 +249,19 @@ export default function SellerOrdersPage() {
                                        {order.status === 'PROCESSING' && (
                                           <button 
                                             disabled={updateStatusMutation.isPending}
-                                            onClick={() => handleUpdateStatus(order.id, 'SHIPPED')} 
+                                            onClick={() => setShippingOrder(order)} 
                                             className="bg-purple-600 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-purple-700 transition disabled:opacity-50"
                                           >
                                              {updateStatusMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Mark as Shipped"}
+                                          </button>
+                                       )}
+                                       {order.status === 'SHIPPED' && (
+                                          <button
+                                            disabled={updateStatusMutation.isPending}
+                                            onClick={() => handleUpdateStatus(order.id, 'DELIVERED')}
+                                            className="bg-green-600 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-green-700 transition disabled:opacity-50"
+                                          >
+                                             {updateStatusMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Mark as Delivered"}
                                           </button>
                                        )}
                                        {(order.status === 'PENDING' || order.status === 'PROCESSING') && (
@@ -262,7 +280,10 @@ export default function SellerOrdersPage() {
                                              Refund order
                                           </button>
                                        )}
-                                       <button className="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm font-bold hover:bg-slate-50 transition">
+                                       <button
+                                          onClick={() => printInvoice(order)}
+                                          className="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm font-bold hover:bg-slate-50 transition"
+                                       >
                                           Print Invoice
                                        </button>
                                     </div>
@@ -298,6 +319,16 @@ export default function SellerOrdersPage() {
          )}
       </div>
 
+      {shippingOrder && (
+         <ShipOrderDialog
+            key={shippingOrder.id}
+            order={shippingOrder}
+            isPending={updateStatusMutation.isPending}
+            onClose={() => setShippingOrder(null)}
+            onSubmit={(shipping) => updateStatusMutation.mutate({ orderId: shippingOrder.id, status: 'SHIPPED', shipping })}
+         />
+      )}
+
       {closing && (
          <CloseOrderDialog
             key={closing.order.id + closing.kind}
@@ -308,6 +339,110 @@ export default function SellerOrdersPage() {
             onSubmit={(reason, restock) => closeOrderMutation.mutate({ order: closing.order, kind: closing.kind, reason, restock })}
          />
       )}
+    </div>
+  );
+}
+
+/** Print a one-page invoice for this seller's part of an order, through a hidden frame. */
+function printInvoice(order: SellerOrderSummary) {
+  const frame = document.createElement("iframe");
+  frame.style.display = "none";
+  document.body.append(frame);
+  const doc = frame.contentDocument!;
+  // Built as text nodes, so names typed by customers can't be read as HTML.
+  const add = (parent: Element, tag: string, text = "") => {
+    const el = doc.createElement(tag);
+    el.textContent = text;
+    parent.append(el);
+    return el;
+  };
+
+  doc.title = `Invoice ${order.orderNumber}`;
+  add(doc.head, "style", "body{font:14px sans-serif;margin:40px}table{width:100%;border-collapse:collapse;margin-top:24px}th,td{text-align:left;padding:8px;border-bottom:1px solid #ccc}");
+  add(doc.body, "h1", `Invoice for order #${order.orderNumber}`);
+  add(doc.body, "p", `Date: ${new Date(order.createdAt).toLocaleDateString("en-GB")}`);
+  if (order.address) {
+    const { fullName, phone, streetAddress, city, region } = order.address;
+    add(doc.body, "p", `Deliver to: ${[fullName, phone, streetAddress, city, region].filter(Boolean).join(", ")}`);
+  }
+  const table = add(doc.body, "table");
+  const row = (cells: string[], tag = "td") => {
+    const tr = add(table, "tr");
+    cells.forEach((cell) => add(tr, tag, cell));
+  };
+  row(["Item", "Quantity", "Price", "Amount"], "th");
+  for (const item of order.items) {
+    const kept = item.quantity - (item.returnedQuantity ?? 0);
+    if (kept > 0) row([item.product?.name ?? "Item", String(kept), formatCurrency(item.price), formatCurrency(item.price * kept)]);
+  }
+  if (order.discount) row(["Coupon discount", "", "", `-${formatCurrency(order.discount)}`]);
+  if (order.deliveryFee) row(["Delivery", "", "", formatCurrency(order.deliveryFee)]);
+  add(doc.body, "h3", `Order total: ${formatCurrency(order.totalAmount)}`);
+
+  const view = frame.contentWindow!;
+  view.onafterprint = () => frame.remove();
+  view.focus();
+  view.print();
+}
+
+function ShipOrderDialog({
+  order,
+  isPending,
+  onClose,
+  onSubmit,
+}: {
+  order: SellerOrderSummary;
+  isPending: boolean;
+  onClose: () => void;
+  onSubmit: (shipping: Shipping) => void;
+}) {
+  const fields = [
+    { name: "shippingMethod", label: "Courier or rider", type: "text", max: 100, placeholder: "e.g. Ghana Post, Yango" },
+    { name: "trackingNumber", label: "Tracking number", type: "text", max: 100, placeholder: "" },
+    { name: "trackingUrl", label: "Tracking link", type: "url", max: 500, placeholder: "https://" },
+  ];
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50" onClick={isPending ? undefined : onClose}>
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ship-order-title"
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.key === "Escape" && !isPending && onClose()}
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = new FormData(e.currentTarget);
+          onSubmit(Object.fromEntries(
+            fields.map((f) => [f.name, String(form.get(f.name)).trim()]).filter(([, value]) => value),
+          ));
+        }}
+        className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4"
+      >
+        <h2 id="ship-order-title" className="text-lg font-bold text-slate-900">Mark order #{order.orderNumber} as shipped</h2>
+        <p className="text-sm text-slate-600">The customer is told it is on the way. Delivery details are optional, and they will see what you enter.</p>
+        {fields.map((f, i) => (
+          <label key={f.name} className="block text-sm font-medium text-slate-700 space-y-1">
+            <span>{f.label}</span>
+            <input
+              name={f.name}
+              type={f.type}
+              maxLength={f.max}
+              placeholder={f.placeholder}
+              autoFocus={i === 0}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </label>
+        ))}
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} disabled={isPending} className="px-4 py-2 rounded-lg text-sm font-bold text-slate-700 border border-slate-300 hover:bg-slate-50 disabled:opacity-50">
+            Not yet
+          </button>
+          <button type="submit" disabled={isPending} className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold text-white bg-purple-600 hover:bg-purple-700 disabled:opacity-50">
+            {isPending && <Loader2 className="w-4 h-4 animate-spin" />}
+            Mark as shipped
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

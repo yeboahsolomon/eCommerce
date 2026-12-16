@@ -5,7 +5,7 @@ import { useCart } from "@/context/CartContext";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import { cn } from "@/lib/utils";
+import { cartUnitPrice, cn } from "@/lib/utils";
 
 interface MiniCartProps {
   isOpen: boolean;
@@ -119,7 +119,7 @@ export default function MiniCart({ isOpen, onClose }: MiniCartProps) {
                                     <p className="text-xs text-slate-500 mt-0.5">{item.variant.name}</p>
                                 )}
                                 <p className="text-sm font-bold text-slate-900 mt-1">
-                                    ₵{((item.product.priceInPesewas / 100)).toLocaleString()}
+                                    ₵{(cartUnitPrice(item) / 100).toLocaleString()}
                                 </p>
                             </div>
                             <div className="flex items-center justify-between mt-2">

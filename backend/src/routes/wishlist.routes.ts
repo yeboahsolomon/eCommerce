@@ -3,6 +3,7 @@ import { prisma } from '../config/database.js';
 import { authMiddleware } from '../middleware/auth.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
 import { z } from 'zod';
+import { VISIBLE_PRODUCT } from '../utils/product-visibility.js';
 
 const router = Router();
 
@@ -111,8 +112,8 @@ router.post(
 
       // Check product exists and is active
       const product = await prisma.product.findFirst({
-        where: { id: productId, isActive: true },
-        select: { id: true, name: true },
+        where: { id: productId, ...VISIBLE_PRODUCT },
+        select: { id: true, name: true, priceInPesewas: true },
       });
 
       if (!product) {
@@ -165,6 +166,7 @@ router.post(
           wishlistId: wishlist.id,
           productId,
           note,
+          priceWhenSavedInPesewas: product.priceInPesewas,
         },
       });
 
@@ -321,6 +323,7 @@ router.post(
       let movedCount = 0;
       let skippedCount = 0;
       const skippedItems: string[] = [];
+      const movedItemIds: string[] = [];
 
       // Move each item to cart
       for (const item of wishlist.items) {
@@ -349,16 +352,15 @@ router.post(
               priceAtAddInPesewas: item.product.priceInPesewas,
             },
           });
-          movedCount++;
-        } else {
-          // Item already in cart, just remove from wishlist
-          movedCount++;
         }
+        // Already in the cart counts as moved too
+        movedCount++;
+        movedItemIds.push(item.id);
       }
 
-      // Clear wishlist
+      // Items that couldn't be moved (sold out) stay on the wishlist
       await prisma.wishlistItem.deleteMany({
-        where: { wishlistId: wishlist.id },
+        where: { id: { in: movedItemIds } },
       });
 
       res.json({

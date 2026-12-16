@@ -22,11 +22,12 @@ import { paystackService } from './paystack.service.js';
 import { emailService } from './email.service.js';
 import { CreateOrderInput } from '../utils/validators.js';
 import { cartService } from './cart.service.js';
+import { applyCoupon } from './coupon.service.js';
 import { hashPassword } from '../utils/helpers.js';
 import { config } from '../config/env.js';
 
 /** Stable identifier of the platform's own store (its display name follows APP_NAME). */
-const PLATFORM_SELLER_SLUG = 'ghanamarket-official';
+export const PLATFORM_SELLER_SLUG = 'ghanamarket-official';
 
 // ━━━━━━━━━━━━━━━━━━━━━━ Types ━━━━━━━━━━━━━━━━━━━━━━
 
@@ -140,44 +141,16 @@ class OrderService {
 
     // ────────── 5. Coupon ──────────
 
-    let discountInPesewas = 0;
-    if (orderData.couponCode) {
-      const coupon = await prisma.coupon.findUnique({
-        where: { code: orderData.couponCode.toUpperCase() },
-      });
-
-      if (coupon && coupon.isActive) {
-        const now = new Date();
-        if (coupon.startsAt && coupon.startsAt > now) {
-          throw new ApiError(400, 'This coupon is not active yet.');
-        }
-        if (coupon.expiresAt && coupon.expiresAt < now) {
-          throw new ApiError(400, 'This coupon has expired.');
-        }
-        if (coupon.usageLimit && coupon.usageCount >= coupon.usageLimit) {
-          throw new ApiError(400, 'This coupon has reached its usage limit.');
-        }
-        if (coupon.minOrderInPesewas && subtotalInPesewas < coupon.minOrderInPesewas) {
-          throw new ApiError(
-            400,
-            `Minimum order of ₵${(coupon.minOrderInPesewas / 100).toFixed(2)} required for this coupon.`,
-          );
-        }
-
-        if (coupon.discountType === 'percentage') {
-          discountInPesewas = Math.round(
-            (subtotalInPesewas * coupon.discountValue) / 100,
-          );
-          if (coupon.maxDiscountInPesewas) {
-            discountInPesewas = Math.min(discountInPesewas, coupon.maxDiscountInPesewas);
-          }
-        } else {
-          discountInPesewas = coupon.discountValue;
-        }
-        // A discount can make the goods free, never negative
-        discountInPesewas = Math.min(discountInPesewas, subtotalInPesewas);
-      }
-    }
+    const coupon = orderData.couponCode
+      ? await applyCoupon(
+          orderData.couponCode,
+          new Map([...sellerGroups].map(([sellerId, group]) => [sellerId, group.items.reduce(
+            (sum: number, item: any) => sum + ((item.variant?.priceInPesewas || item.product.priceInPesewas) * item.quantity),
+            0,
+          )])),
+        )
+      : null;
+    const discountInPesewas = coupon?.discountInPesewas ?? 0;
 
     const taxInPesewas = 0; // Tax engine placeholder
     const totalInPesewas =
@@ -275,6 +248,7 @@ class OrderService {
             taxInPesewas,
             discountInPesewas,
             totalInPesewas,
+            couponCode: coupon?.code ?? null,
 
             shippingFullName: orderData.shippingFullName,
             shippingPhone: orderData.shippingPhone,
@@ -353,8 +327,13 @@ class OrderService {
           const commissionRate = group.seller?.commissionRate
             ? Number(group.seller.commissionRate)
             : 5;
-          const platformFee = Math.round((sellerSubtotal * commissionRate) / 100);
-          const payoutAmount = sellerSubtotal - platformFee;
+          // A seller pays for their share of a coupon, and commission is only
+          // charged on what is left. A coupon the platform pays for doesn't
+          // change what the seller earns.
+          const discountShare = coupon?.shares.get(sellerId) ?? 0;
+          const salesAmount = coupon?.paidByPlatform ? sellerSubtotal : sellerSubtotal - discountShare;
+          const platformFee = Math.round((salesAmount * commissionRate) / 100);
+          const payoutAmount = salesAmount - platformFee;
 
           const sellerOrder = await tx.sellerOrder.create({
             data: {
@@ -363,8 +342,8 @@ class OrderService {
               status: 'PENDING',
               subtotalInPesewas: sellerSubtotal,
               shippingFeeInPesewas: group.shippingFee,
-              discountInPesewas: 0,
-              totalInPesewas: sellerSubtotal + group.shippingFee,
+              discountInPesewas: discountShare,
+              totalInPesewas: sellerSubtotal + group.shippingFee - discountShare,
               platformFeeInPesewas: platformFee,
               payoutAmountInPesewas: payoutAmount,
             },
@@ -450,9 +429,9 @@ class OrderService {
         }
 
         // 7e. Increment coupon usage
-        if (orderData.couponCode && discountInPesewas > 0) {
+        if (coupon && discountInPesewas > 0) {
           // Re-check the limit at write time so concurrent orders can't overrun it
-          const code = orderData.couponCode.toUpperCase();
+          const { code } = coupon;
           const current = await tx.coupon.findUnique({
             where: { code },
             select: { usageLimit: true },

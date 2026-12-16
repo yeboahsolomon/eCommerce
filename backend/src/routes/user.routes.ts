@@ -5,6 +5,12 @@ import { requireStepUpAuth } from '../middleware/auth.middleware.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { ApiResponseHandler } from '../utils/response.js';
 import admin from '../config/firebase.js';
+import { z } from 'zod';
+import { exportLimiter, loginLimiter } from '../middleware/rate-limit.middleware.js';
+import { validate } from '../middleware/validate.middleware.js';
+import { accountService } from '../services/account.service.js';
+import { clearAuthCookies } from '../utils/auth-cookies.js';
+import { verifyGoogleCredential } from './google-auth.routes.js';
 
 const router = Router();
 
@@ -136,5 +142,57 @@ router.post(
     }
   }
 );
+
+// ============================================================
+// GET /api/user/export
+// A copy of everything we hold about the signed-in person
+// ============================================================
+
+router.get('/export', authenticate, exportLimiter, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    return ApiResponseHandler.success(res, await accountService.exportData(req.user!.id));
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ============================================================
+// GET /api/user/deletion-status
+// How to confirm a deletion, and what has to be settled first
+// ============================================================
+
+router.get('/deletion-status', authenticate, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    return ApiResponseHandler.success(res, await accountService.deletionStatus(req.user!.id));
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ============================================================
+// POST /api/user/delete   body: { password } or { googleCredential }
+// Delete the signed-in person's own account
+// ============================================================
+
+const deleteAccountSchema = z.object({
+  password: z.string().max(200).optional(),
+  googleCredential: z.string().max(5000).optional(),
+});
+
+router.post('/delete', loginLimiter, authenticate, validate(deleteAccountSchema), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { password, googleCredential } = req.body as z.infer<typeof deleteAccountSchema>;
+    const google = googleCredential ? await verifyGoogleCredential(googleCredential).catch((error) => {
+      if (error instanceof ApiError) throw error;
+      throw new ApiError(400, 'Google sign-in failed. Please try again.');
+    }) : undefined;
+    await accountService.deleteAccount(req.user!.id, { password, googleEmail: google?.email });
+    clearAuthCookies(res);
+    return ApiResponseHandler.success(res, null, 'Your account was deleted.');
+  } catch (error) {
+    next(error);
+  }
+});
 
 export default router;

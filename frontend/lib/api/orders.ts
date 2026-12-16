@@ -21,7 +21,7 @@ export interface PaymentMethodOption {
 
 export const ordersApi = {
   /** Prices the signed-in buyer's server cart for delivery to the given address. */
-  async calculateCheckout(data: { shippingRegion?: string; shippingCity?: string }) {
+  async calculateCheckout(data: { shippingRegion?: string; shippingCity?: string; couponCode?: string }) {
     return request<CheckoutQuote>('POST', '/checkout/calculate', data);
   },
 

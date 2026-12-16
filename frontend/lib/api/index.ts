@@ -8,3 +8,4 @@ export { ordersApi, paymentsApi, addressesApi } from './orders';
 export { reviewsApi, searchApi, uploadsApi, productImagesApi } from './search';
 export { adminApi } from './admin';
 export { sellerApi } from './seller';
+export { shopperApi } from './shopper';

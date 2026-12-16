@@ -56,6 +56,8 @@ function sellerOrderFixture(overrides: Record<string, unknown> = {}, payment: un
     orderId: 'order1',
     sellerId: PROFILE_ID,
     status: 'PROCESSING',
+    subtotalInPesewas: 60000,
+    discountInPesewas: 0,
     totalInPesewas: 60000,
     payoutAmountInPesewas: 54000,
     platformFeeInPesewas: 6000,
@@ -95,7 +97,7 @@ describe('Seller order cancel / refund', () => {
     mockPrisma.refund.update.mockResolvedValue({});
     mockPaystackService.createRefund.mockResolvedValue(true);
     mockPrisma.orderItem.findMany.mockResolvedValue([
-      { productId: 'p1', quantity: 2, variantId: null, variant: null, variantName: null, product: { trackInventory: true } },
+      { productId: 'p1', quantity: 2, returnedQuantity: 0, variantId: null, variant: null, variantName: null, product: { trackInventory: true } },
     ]);
     mockPrisma.product.update.mockResolvedValue({ stockQuantity: 12 });
     mockPrisma.inventoryLog.create.mockResolvedValue({});
@@ -386,7 +388,7 @@ describe('Seller order cancel / refund', () => {
     });
 
     it('moves paid-online earnings to the available balance on delivery', async () => {
-      mockPrisma.sellerOrder.findUnique.mockResolvedValue({ id: 'so1', sellerId: PROFILE_ID, status: 'SHIPPED' });
+      mockPrisma.sellerOrder.findUnique.mockResolvedValue({ id: 'so1', sellerId: PROFILE_ID, status: 'SHIPPED', order: { status: 'SHIPPED' } });
       mockPrisma.sellerOrder.findUniqueOrThrow.mockResolvedValue({
         ...sellerOrderFixture({ status: 'DELIVERED' }),
       });
@@ -406,7 +408,7 @@ describe('Seller order cancel / refund', () => {
     });
 
     it('charges the platform fee, not a payout, when a cash order is delivered', async () => {
-      mockPrisma.sellerOrder.findUnique.mockResolvedValue({ id: 'so1', sellerId: PROFILE_ID, status: 'SHIPPED' });
+      mockPrisma.sellerOrder.findUnique.mockResolvedValue({ id: 'so1', sellerId: PROFILE_ID, status: 'SHIPPED', order: { status: 'SHIPPED' } });
       mockPrisma.sellerOrder.findUniqueOrThrow.mockResolvedValue(sellerOrderFixture({ status: 'DELIVERED' }));
       mockPrisma.sellerWallet.findUnique.mockResolvedValue({ id: 'w1', pendingBalance: 0, currentBalance: 0 });
       mockPrisma.transaction.count.mockResolvedValueOnce(0); // nothing credited: cash order
@@ -429,7 +431,7 @@ describe('Seller order cancel / refund', () => {
     });
 
     it("doesn't release earnings twice when Delivered is sent twice at once", async () => {
-      mockPrisma.sellerOrder.findUnique.mockResolvedValue({ id: 'so1', sellerId: PROFILE_ID, status: 'SHIPPED' });
+      mockPrisma.sellerOrder.findUnique.mockResolvedValue({ id: 'so1', sellerId: PROFILE_ID, status: 'SHIPPED', order: { status: 'SHIPPED' } });
       mockPrisma.sellerOrder.updateMany.mockResolvedValue({ count: 0 }); // the other request won
 
       const res = await request(app)

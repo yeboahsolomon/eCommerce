@@ -5,17 +5,49 @@ import { api } from "@/lib/api";
 import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Loader2,Package,MapPin,CreditCard,ArrowLeft,Printer,AlertCircle,XCircle,Clock,CheckCircle2,Truck } from "lucide-react";
+import { Loader2,Package,MapPin,CreditCard,ArrowLeft,Printer,AlertCircle,ExternalLink,RotateCcw,ShoppingCart,Star,XCircle,Clock,CheckCircle2,Truck } from "lucide-react";
 import { toast } from "sonner";
 import ReportDialog from "@/components/ReportDialog";
+import ReviewDialog from "@/components/product/ReviewDialog";
+import ReturnDialog from "@/components/account/ReturnDialog";
+import { useCart } from "@/context/CartContext";
+import { useRouter } from "next/navigation";
+import type { ReturnStatus } from "@/lib/api/shopper";
+import { orderStatusLabel } from "@/lib/order-status-colors";
 
 interface OrderItem {
   id: string;
   productId: string;
   productName: string;
+  variantId: string | null;
+  variantName: string | null;
+  sellerOrderId: string | null;
   productImage: string | null;
   quantity: number;
+  /** Sent back and refunded */
+  returnedQuantity: number;
   unitPriceInPesewas: number;
+}
+
+interface SellerPart {
+  id: string;
+  sellerId: string | null;
+  seller: { businessName: string } | null;
+  status: string;
+  shippingMethod: string | null;
+  trackingNumber: string | null;
+  trackingUrl: string | null;
+  deliveredAt: string | null;
+  updatedAt: string;
+  returnRequests: {
+    id: string;
+    status: ReturnStatus;
+    reason: string;
+    sellerNote: string | null;
+    refundInPesewas: number | null;
+    createdAt: string;
+    items: { orderItemId: string; quantity: number }[];
+  }[];
 }
 
 interface OrderDetail {
@@ -33,7 +65,7 @@ interface OrderDetail {
   shippingRegion: string;
   shippingStreetAddress: string;
   payment: { method: string; status: string } | null;
-  sellerOrders: { id: string; sellerId: string | null; seller: { businessName: string } | null }[];
+  sellerOrders: SellerPart[];
   disputes: { id: string; sellerId: string; reason: string; status: string; createdAt: string }[];
   items: OrderItem[];
 }
@@ -48,6 +80,32 @@ const DISPUTE_LABELS: Record<string, string> = {
   RESOLVED_SELLER: "Settled in the seller's favour",
   CLOSED: "Closed",
 };
+const RETURN_LABELS: Record<ReturnStatus, string> = {
+  REQUESTED: "Return requested. Waiting for the seller to answer.",
+  APPROVED: "Return approved. Send the items back to get your refund.",
+  REJECTED: "The seller declined this return. You can still report a problem.",
+  REFUNDED: "Return completed and refunded.",
+  CANCELLED: "Return cancelled.",
+};
+/** Same limit as the server (return.service.ts). */
+const RETURN_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Items the buyer can still ask to return. The server checks this again. `now` is when the order was loaded. */
+function returnableItems(order: OrderDetail, part: SellerPart, now: number) {
+  if (part.status !== "DELIVERED" || now - new Date(part.deliveredAt ?? part.updatedAt).getTime() >= RETURN_WINDOW_MS) return [];
+  const held = part.returnRequests
+    .filter((r) => r.status === "REQUESTED" || r.status === "APPROVED" || r.status === "REJECTED")
+    .flatMap((r) => r.items);
+  return order.items
+    .filter((item) => item.sellerOrderId === part.id)
+    .map((item) => ({
+      id: item.id,
+      name: item.variantName ? `${item.productName} (${item.variantName})` : item.productName,
+      left: held.reduce((left, h) => (h.orderItemId === item.id ? left - h.quantity : left), item.quantity - item.returnedQuantity),
+    }))
+    .filter((item) => item.left > 0);
+}
+
 /** Orders that ended without being delivered have no progress to show. */
 const ENDED: Record<string, string> = {
   CANCELLED: "This order has been cancelled.",
@@ -72,13 +130,12 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   
   const [isReporting, setIsReporting] = useState(false);
 
-  // Review Modal State
-  const [reviewModalOpen, setReviewModalOpen] = useState(false);
-  const [reviewProductId, setReviewProductId] = useState<string | null>(null);
-  const [reviewProductName, setReviewProductName] = useState("");
-  const [rating, setRating] = useState(5);
-  const [comment, setComment] = useState("");
-  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  const [returning, setReturning] = useState<SellerPart | null>(null);
+  const [reviewing, setReviewing] = useState<{ name: string; target: { productId: string } | { sellerId: string } } | null>(null);
+  const [isRebuying, setIsRebuying] = useState(false);
+  const [loadedAt, setLoadedAt] = useState(0);
+  const { addItem } = useCart();
+  const router = useRouter();
 
   const fetchOrder = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -86,6 +143,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
       const res = await api.getOrder(id);
       if (res.success && res.data?.order) {
         setOrder(res.data.order as unknown as OrderDetail);
+        setLoadedAt(Date.now());
       }
     } catch (err) {
       console.error("Failed to fetch order:", err);
@@ -120,43 +178,24 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
     }
   };
 
-  const handleOpenReview = (productId: string, productName: string) => {
-    setReviewProductId(productId);
-    setReviewProductName(productName);
-    setRating(5);
-    setComment("");
-    setReviewModalOpen(true);
+  const handleBuyAgain = async () => {
+    if (!order) return;
+    setIsRebuying(true);
+    // One by one: each call returns the whole cart. addItem reports anything sold out.
+    for (const item of order.items) {
+      await addItem(item.productId, item.quantity, undefined, item.variantId ?? undefined);
+    }
+    setIsRebuying(false);
+    router.push("/cart");
   };
 
-  const handleSubmitReview = async () => {
-    if (!reviewProductId) return;
-    if (comment.length > 0 && comment.length < 10) {
-      toast.error("Review comment must be at least 10 characters");
-      return;
-    }
-
-    setIsSubmittingReview(true);
-    try {
-      const payload = {
-        rating,
-        title: `${rating} Star Review`,
-        comment: comment.trim() || undefined,
-      };
-      
-      const res = await api.request('POST', `/reviews/product/${reviewProductId}`, payload);
-      if (res.success) {
-        toast.success("Review submitted successfully!");
-        setReviewModalOpen(false);
-      } else {
-        toast.error(res.message || "Failed to submit review. You may have already reviewed this item.");
-      }
-    } catch {
-      toast.error("Failed to submit review");
-    } finally {
-      setIsSubmittingReview(false);
-    }
+  const handleCancelReturn = async (returnId: string) => {
+    if (!order || !confirm("Cancel this return request?")) return;
+    const res = await api.cancelReturn(order.id, returnId);
+    if (res.success) toast.success("Return cancelled");
+    else toast.error(res.message || "Couldn't cancel the return");
+    void fetchOrder();
   };
-
 
   // Helper to determine timeline state
   const getCurrentStepIndex = (status: string) => {
@@ -217,6 +256,10 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                 <Printer className="h-4 w-4" />
                 Print receipt
             </button>
+            <button onClick={handleBuyAgain} disabled={isRebuying} className="print:hidden flex items-center gap-2 px-4 py-2 border border-slate-300 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-blue-600 transition disabled:opacity-50">
+                {isRebuying ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShoppingCart className="h-4 w-4" />}
+                Buy again
+            </button>
             {reportable.length > 0 && (
               <button onClick={() => setIsReporting(true)} className="print:hidden flex items-center gap-2 px-4 py-2 border border-slate-300 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-blue-600 transition">
                 <AlertCircle className="h-4 w-4" />
@@ -255,9 +298,9 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
 
                     return (
                         <div key={step.id} className="flex flex-col items-center">
-                            <div className={`w-9 h-9 rounded-full flex items-center justify-center border-2 z-10 bg-white transition-colors ${
-                                isActive ? 'border-blue-600 text-blue-600' : 'border-slate-300 text-slate-300'
-                            } ${isCompleted ? 'bg-blue-600 border-blue-600 text-white' : ''}`}>
+                            <div className={`w-9 h-9 rounded-full flex items-center justify-center border-2 z-10 transition-colors ${
+                                isCompleted ? 'bg-blue-600 border-blue-600 text-white' : isActive ? 'bg-white border-blue-600 text-blue-600' : 'bg-white border-slate-300 text-slate-300'
+                            }`}>
                                 <Icon className="h-4 w-4" />
                             </div>
                             <span className={`mt-2 text-xs font-medium ${isActive ? 'text-blue-600' : 'text-slate-400'}`}>
@@ -286,6 +329,61 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
          </div>
        )}
 
+      {/* Delivery, per seller */}
+      <div className="bg-white rounded-xl border border-slate-200 p-5 mb-6">
+        <h2 className="font-semibold text-slate-900 mb-4 flex items-center gap-2">
+          <Truck className="h-5 w-5 text-slate-400" />
+          Delivery
+        </h2>
+        <div className="divide-y divide-slate-100">
+          {order.sellerOrders.map((part) => (
+            <div key={part.id} className="py-4 first:pt-0 last:pb-0 space-y-2 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-medium text-slate-900">{part.seller?.businessName ?? "Seller"}</p>
+                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">{orderStatusLabel(part.status)}</span>
+              </div>
+              {(part.shippingMethod || part.trackingNumber) && (
+                <p className="text-slate-600">
+                  {part.shippingMethod && <>Sent with {part.shippingMethod}. </>}
+                  {part.trackingNumber && <>Tracking number: <span className="font-medium text-slate-900">{part.trackingNumber}</span></>}
+                </p>
+              )}
+              {part.returnRequests.filter((r) => r.status !== "CANCELLED").map((r) => (
+                <div key={r.id} className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-slate-700 space-y-1">
+                  <p className="font-medium">{RETURN_LABELS[r.status]}</p>
+                  <p>{r.items.map((i) => `${i.quantity} × ${order.items.find((item) => item.id === i.orderItemId)?.productName}`).join(", ")}</p>
+                  {!!r.refundInPesewas && <p>Refund: ₵{(r.refundInPesewas / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}</p>}
+                  {r.sellerNote && <p className="whitespace-pre-line">Seller: {r.sellerNote}</p>}
+                  {(r.status === "REQUESTED" || r.status === "APPROVED") && (
+                    <button onClick={() => handleCancelReturn(r.id)} className="print:hidden font-medium text-red-600 hover:underline">Cancel return</button>
+                  )}
+                </div>
+              ))}
+              <div className="print:hidden flex flex-wrap gap-4">
+                {part.trackingUrl && (
+                  <a href={part.trackingUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-blue-600 hover:underline">
+                    <ExternalLink className="h-4 w-4" /> Track parcel
+                  </a>
+                )}
+                {returnableItems(order, part, loadedAt).length > 0 && (
+                  <button onClick={() => setReturning(part)} className="inline-flex items-center gap-1.5 font-medium text-blue-600 hover:underline">
+                    <RotateCcw className="h-4 w-4" /> Return items
+                  </button>
+                )}
+                {part.status === "DELIVERED" && part.seller && part.sellerId && (
+                  <button
+                    onClick={() => setReviewing({ name: part.seller!.businessName, target: { sellerId: part.sellerId! } })}
+                    className="inline-flex items-center gap-1.5 font-medium text-blue-600 hover:underline"
+                  >
+                    <Star className="h-4 w-4" /> Rate seller
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
       <div className="grid gap-6 md:grid-cols-3">
         {/* Order Items */}
         <div className="md:col-span-2 bg-white rounded-xl border border-slate-200 p-5">
@@ -310,7 +408,8 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                     <Link href={`/product/${item.productId}`} className="font-medium text-slate-900 hover:text-blue-600 transition">
                       {item.productName}
                     </Link>
-                    <p className="text-sm text-slate-500">Qty: {item.quantity}</p>
+                    {item.variantName && <p className="text-sm text-slate-500">{item.variantName}</p>}
+                    <p className="text-sm text-slate-500">Qty: {item.quantity}{item.returnedQuantity > 0 && ` (${item.returnedQuantity} returned)`}</p>
                     <p className="font-medium text-slate-900 sm:hidden mt-1">
                       ₵{((item.unitPriceInPesewas * item.quantity) / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                     </p>
@@ -321,9 +420,9 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                   <p className="font-medium text-slate-900 hidden sm:block">
                     ₵{((item.unitPriceInPesewas * item.quantity) / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                   </p>
-                  {order.status === 'DELIVERED' && item.productId && (
+                  {order.sellerOrders.some((part) => part.id === item.sellerOrderId && part.status === 'DELIVERED') && (
                      <button 
-                        onClick={() => handleOpenReview(item.productId, item.productName)}
+                        onClick={() => setReviewing({ name: item.productName, target: { productId: item.productId } })}
                         className="text-sm font-medium text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition"
                      >
                        Write a Review
@@ -413,73 +512,24 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
         />
       )}
 
-      {/* Write Review Modal */}
-      {reviewModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl w-full max-w-md overflow-hidden shadow-xl animate-in fade-in zoom-in-95 duration-200">
-            <div className="p-6">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xl font-bold text-slate-900">Write a Review</h3>
-                <button onClick={() => setReviewModalOpen(false)} className="text-slate-400 hover:text-slate-600">
-                  <XCircle className="h-6 w-6" />
-                </button>
-              </div>
-              <p className="text-slate-600 text-sm mb-6">
-                How was <span className="font-semibold text-slate-800">{reviewProductName}</span>? Share your experience!
-              </p>
+      {returning && (
+        <ReturnDialog
+          orderId={order.id}
+          sellerOrderId={returning.id}
+          sellerName={returning.seller?.businessName ?? "this seller"}
+          items={returnableItems(order, returning, loadedAt)}
+          onSent={() => void fetchOrder()}
+          onClose={() => setReturning(null)}
+        />
+      )}
 
-              <div className="mb-6">
-                <label className="block text-sm font-medium text-slate-700 mb-2">Overall Rating</label>
-                <div className="flex gap-2">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <button
-                      key={star}
-                      onClick={() => setRating(star)}
-                      className="focus:outline-none transition-transform hover:scale-110"
-                    >
-                      <svg
-                        className={`w-8 h-8 ${star <= rating ? 'text-yellow-400 fill-yellow-400' : 'text-slate-200 fill-current'}`}
-                        viewBox="0 0 24 24"
-                      >
-                        <path d="M12 17.27L18.18 21L16.54 13.97L22 9.24L14.81 8.63L12 2L9.19 8.63L2 9.24L7.46 13.97L5.82 21L12 17.27Z" />
-                      </svg>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mb-6">
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Written Review <span className="text-slate-400 font-normal">(Optional)</span>
-                </label>
-                <textarea
-                  value={comment}
-                  onChange={(e) => setComment(e.target.value)}
-                  placeholder="What did you like or dislike?"
-                  rows={4}
-                  className="w-full px-4 py-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-600 focus:border-transparent outline-none resize-none"
-                />
-              </div>
-
-              <div className="flex gap-3">
-                <button
-                  onClick={() => setReviewModalOpen(false)}
-                  className="flex-1 px-4 py-3 bg-slate-100 text-slate-700 font-medium rounded-xl hover:bg-slate-200 transition"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleSubmitReview}
-                  disabled={isSubmittingReview}
-                  className="flex-1 px-4 py-3 bg-blue-600 text-white font-medium rounded-xl hover:bg-blue-700 transition flex items-center justify-center gap-2"
-                >
-                  {isSubmittingReview ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
-                  Submit
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+      {reviewing && (
+        <ReviewDialog
+          productName={reviewing.name}
+          target={reviewing.target}
+          onSaved={() => undefined}
+          onClose={() => setReviewing(null)}
+        />
       )}
 
     </div>

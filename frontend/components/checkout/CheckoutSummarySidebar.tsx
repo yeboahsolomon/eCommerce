@@ -1,5 +1,7 @@
-import { Lock,Truck } from "lucide-react";
+import { useState } from "react";
+import { Loader2,Lock,Tag,Truck } from "lucide-react";
 import Image from "next/image";
+import { cartUnitPrice } from "@/lib/utils";
 import type { CartItem, SellerPackageQuote } from "@/types";
 
 interface OrderSummarySidebarProps {
@@ -11,6 +13,11 @@ interface OrderSummarySidebarProps {
   totalPrice: number;
   deliveryFee: number;
   grandTotal: number;
+  coupon?: { code: string; discountInPesewas: number } | null;
+  couponError: string | null;
+  isCheckingCoupon: boolean;
+  onApplyCoupon: (code: string) => void;
+  onRemoveCoupon: () => void;
   isSubmitting: boolean;
 }
 
@@ -23,8 +30,14 @@ export default function CheckoutSummarySidebar({
   totalPrice,
   deliveryFee,
   grandTotal,
+  coupon,
+  couponError,
+  isCheckingCoupon,
+  onApplyCoupon,
+  onRemoveCoupon,
   isSubmitting,
 }: OrderSummarySidebarProps) {
+  const [code, setCode] = useState("");
   // Determine the longest estimated delivery window from all seller packages
   const maxEstimatedDays = sellerPackages.length > 0
     ? sellerPackages.reduce((max: string, p) => {
@@ -70,9 +83,9 @@ export default function CheckoutSummarySidebar({
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium line-clamp-1">{item.product.name}</p>
-                      <p className="text-xs text-slate-500">₵{(item.product.priceInPesewas / 100).toLocaleString()}</p>
+                      <p className="text-xs text-slate-500">{item.variant?.name ? `${item.variant.name}, ` : ""}₵{(cartUnitPrice(item) / 100).toLocaleString()}</p>
                     </div>
-                    <p className="text-sm font-bold flex-shrink-0">₵{((item.product.priceInPesewas * item.quantity) / 100).toLocaleString()}</p>
+                    <p className="text-sm font-bold flex-shrink-0">₵{((cartUnitPrice(item) * item.quantity) / 100).toLocaleString()}</p>
                   </div>
                 ))}
               </div>
@@ -81,11 +94,56 @@ export default function CheckoutSummarySidebar({
         })}
       </div>
 
+      {/* Coupon */}
+      <div className="border-t border-slate-100 py-4">
+        {coupon ? (
+          <div className="flex items-center justify-between gap-2 bg-green-50 border border-green-200 text-green-800 rounded-lg px-3 py-2.5 text-sm">
+            <span className="flex items-center gap-2 font-semibold min-w-0"><Tag className="h-4 w-4 shrink-0" /> <span className="truncate">{coupon.code}</span></span>
+            <button type="button" onClick={() => { setCode(""); onRemoveCoupon(); }} className="text-xs font-medium underline shrink-0">Remove</button>
+          </div>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (code.trim()) onApplyCoupon(code.trim());
+            }}
+          >
+            <label htmlFor="coupon" className="block text-sm font-medium text-slate-700 mb-1.5">Coupon code</label>
+            <div className="flex gap-2">
+              <input
+                id="coupon"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                maxLength={50}
+                autoComplete="off"
+                aria-invalid={!!couponError}
+                aria-describedby={couponError ? "coupon-error" : undefined}
+                className="flex-1 min-w-0 px-3 py-2 border border-slate-200 rounded-lg text-sm uppercase outline-none focus:ring-2 focus:ring-blue-600"
+              />
+              <button
+                type="submit"
+                disabled={!code.trim() || isCheckingCoupon}
+                className="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 disabled:opacity-50"
+              >
+                {isCheckingCoupon ? <Loader2 className="h-4 w-4 animate-spin" /> : "Apply"}
+              </button>
+            </div>
+            {couponError && <p id="coupon-error" role="alert" className="mt-1.5 text-xs text-red-600">{couponError}</p>}
+          </form>
+        )}
+      </div>
+
       <div className="border-t border-slate-100 pt-4 space-y-2 mb-6">
         <div className="flex justify-between text-sm">
           <span className="text-slate-500">Subtotal</span>
           <span>₵{totalPrice.toLocaleString()}</span>
         </div>
+        {coupon && (
+          <div className="flex justify-between text-sm text-green-700">
+            <span>Discount</span>
+            <span>−₵{(coupon.discountInPesewas / 100).toLocaleString()}</span>
+          </div>
+        )}
         <div className="flex justify-between text-sm">
            <span className="text-slate-500">Delivery Fee</span>
            {isCalculatingShipping ? (

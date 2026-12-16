@@ -1,7 +1,7 @@
 "use client";
 
 import type { MySellerApplication } from "@/types/seller";
-import { X, ChevronRight, User, ShoppingBag, Heart, Store, Globe, LogOut } from "lucide-react";
+import { X, ChevronRight, User, ShoppingBag, Heart, Bell, Star, Store, Globe, LogOut } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { useEffect, useState } from "react";
@@ -126,6 +126,14 @@ export default function MobileMenu({ isOpen, onClose, categories, sellerApplicat
                      <Link href="/account/wishlist" onClick={onClose} className="flex flex-col items-center justify-center p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors text-center">
                          <Heart className="h-5 w-5 text-slate-600 mb-1" />
                          <span className="text-xs font-medium text-slate-600 leading-tight">Wishlist</span>
+                     </Link>
+                     <Link href="/account/notifications" onClick={onClose} className="flex flex-col items-center justify-center p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors text-center">
+                         <Bell className="h-5 w-5 text-slate-600 mb-1" />
+                         <span className="text-xs font-medium text-slate-600 leading-tight">Alerts</span>
+                     </Link>
+                     <Link href="/account/reviews" onClick={onClose} className="flex flex-col items-center justify-center p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors text-center">
+                         <Star className="h-5 w-5 text-slate-600 mb-1" />
+                         <span className="text-xs font-medium text-slate-600 leading-tight">Reviews</span>
                      </Link>
                      {(user?.role === 'SELLER' || user?.role === 'ADMIN') ? (
                          <Link href="/seller/dashboard" onClick={onClose} className="flex flex-col items-center justify-center p-3 bg-purple-50 rounded-lg hover:bg-purple-100 transition-colors border border-purple-100 text-center">

@@ -47,6 +47,20 @@ export const authApi = {
     return request<{ phoneVerified: boolean }>('POST', '/user/verify-phone', { idToken, phone });
   },
 
+  /** A copy of everything we hold about the signed-in person. */
+  async exportMyData() {
+    return request<Record<string, unknown>>('GET', '/user/export');
+  },
+
+  /** How to confirm a deletion, and what has to be settled first. */
+  async getDeletionStatus() {
+    return request<{ hasPassword: boolean; blockers: string[] }>('GET', '/user/deletion-status');
+  },
+
+  async deleteAccount(proof: { password: string } | { googleCredential: string }) {
+    return request<null>('POST', '/user/delete', proof);
+  },
+
   async verifyAdminOtp(preAuthToken: string, firebaseIdToken: string) {
     return request<{ user: User }>('POST', '/auth/verify-admin-otp', { preAuthToken, firebaseIdToken });
   },

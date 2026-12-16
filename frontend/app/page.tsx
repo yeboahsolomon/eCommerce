@@ -1,6 +1,7 @@
 "use client";
 
 import ProductCarousel from "@/components/ui/ProductCarousel";
+import RecentlyViewed from "@/components/product/RecentlyViewed";
 import CategoryProductRow from "@/components/ui/CategoryProductRow";
 import CategoryCard from "@/components/ui/CategoryCard";
 import FlashSalesBanner from "@/components/ui/FlashSalesBanner";
@@ -126,6 +127,8 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      <RecentlyViewed />
 
       {/* ═══════════════════════════════════════════════════════════ */}
       {/* 🔥 TRENDING NOW                                            */}

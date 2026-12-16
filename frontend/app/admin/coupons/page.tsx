@@ -9,6 +9,7 @@ import ConfirmationModal from '@/components/admin/ConfirmationModal';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
 import type { Coupon } from '@/types';
+import { SITE } from '@/lib/site';
 import {
 Tag,Plus,Search,Edit2,Trash2,Check,X,
 Percent,DollarSign,Copy,ChevronLeft,ChevronRight
@@ -25,6 +26,7 @@ interface CouponForm {
   usageLimit: number | '';
   expiresAt: string;
   isActive: boolean;
+  paidByPlatform: boolean;
 }
 
 const DEFAULT_FORM: CouponForm = {
@@ -36,6 +38,7 @@ const DEFAULT_FORM: CouponForm = {
   usageLimit: '',
   expiresAt: '',
   isActive: true,
+  paidByPlatform: false,
 };
 
 const toPesewas = (cedis: number | '') => Math.round(Number(cedis) * 100);
@@ -129,6 +132,7 @@ export default function AdminCouponsPage() {
       usageLimit: coupon.usageLimit || '',
       expiresAt: toDateTimeLocal(coupon.expiresAt),
       isActive: coupon.isActive,
+      paidByPlatform: coupon.paidByPlatform,
     });
     setEditingId(coupon.id);
     setShowModal(true);
@@ -148,6 +152,7 @@ export default function AdminCouponsPage() {
       discountValue: form.discountType === 'fixed' ? toPesewas(form.discountValue) : form.discountValue,
       minOrderInPesewas: toPesewas(form.minOrder),
       isActive: form.isActive,
+      paidByPlatform: form.paidByPlatform,
       // An empty field means "no limit", also when editing one that had a limit.
       maxDiscountInPesewas: form.discountType === 'percentage' && form.maxDiscount ? toPesewas(form.maxDiscount) : null,
       usageLimit: form.usageLimit || null,
@@ -261,6 +266,7 @@ export default function AdminCouponsPage() {
                             </>
                           )}
                         </div>
+                        <p className="text-xs text-slate-500">{coupon.paidByPlatform ? `Paid by ${SITE.name}` : 'Paid by sellers'}</p>
                       </td>
                       <td className="py-3 px-4 text-slate-400 hidden md:table-cell">
                         {coupon.minOrderInPesewas ? `GH₵${(coupon.minOrderInPesewas / 100).toFixed(2)}` : '—'}
@@ -442,6 +448,26 @@ export default function AdminCouponsPage() {
                   />
                 </div>
               )}
+
+              {/* Who pays */}
+              <div>
+                <label htmlFor="coupon-paid-by" className="block text-sm font-medium text-slate-300 mb-1">Who pays for the discount?</label>
+                <select
+                  id="coupon-paid-by"
+                  value={form.paidByPlatform ? 'platform' : 'sellers'}
+                  onChange={(e) => setForm({ ...form, paidByPlatform: e.target.value === 'platform' })}
+                  className="w-full bg-slate-900 border border-slate-600 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="sellers">The sellers</option>
+                  <option value="platform">{SITE.name}</option>
+                </select>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {form.paidByPlatform
+                    ? 'Sellers earn the same as without the coupon.'
+                    : 'Each seller gives up their share of the discount. Commission is charged on the reduced price.'}
+                  {editingId && ' A change applies to new orders only.'}
+                </p>
+              </div>
 
               {/* Expiry */}
               <div>

@@ -17,7 +17,7 @@ function pricePesewas(p: { priceInPesewas?: number; priceInCedis?: number }): nu
 }
 
 function subtotalInCedis(items: CartItem[]): number {
-  return items.reduce((sum, item) => sum + (pricePesewas(item.product) / 100) * item.quantity, 0);
+  return items.reduce((sum, item) => sum + ((item.variant?.priceInPesewas || pricePesewas(item.product)) / 100) * item.quantity, 0);
 }
 
 /** Cart item as the server sends it: product images not yet flattened. */
@@ -54,6 +54,7 @@ function normalizeCart(serverCart: ServerCart): Cart {
 
   const subtotal = rawItems.reduce((sum, item) => {
     const pesewas =
+      item.variant?.priceInPesewas ||
       item.product?.priceInPesewas ||
       item.priceAtAddInPesewas ||
       (item.priceAtAddInCedis ? item.priceAtAddInCedis * 100 : 0) ||
