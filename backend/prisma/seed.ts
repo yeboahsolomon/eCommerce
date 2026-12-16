@@ -7,6 +7,10 @@ const prisma = new PrismaClient();
 const toPesewas = (cedis: number) => Math.round(cedis * 100);
 
 async function main() {
+  // It creates accounts with passwords anyone can read here.
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('This seed is for development only. On the live site use: npm run db:deploy');
+  }
   console.log('🌱 Starting database seed...\n');
   
   // ==================== CATEGORIES ====================
@@ -17,6 +21,7 @@ async function main() {
     where: { slug: 'electronics' },
     update: {},
     create: { 
+      isSample: true,
       name: 'Electronics', 
       slug: 'electronics',
       description: 'Phones, laptops, gadgets and more',
@@ -27,6 +32,7 @@ async function main() {
     where: { slug: 'fashion' },
     update: {},
     create: { 
+      isSample: true,
       name: 'Fashion', 
       slug: 'fashion',
       description: 'Clothing, shoes, and accessories',
@@ -37,6 +43,7 @@ async function main() {
     where: { slug: 'groceries' },
     update: {},
     create: { 
+      isSample: true,
       name: 'Groceries', 
       slug: 'groceries',
       description: 'Fresh food and household essentials',
@@ -47,6 +54,7 @@ async function main() {
     where: { slug: 'home-kitchen' },
     update: {},
     create: { 
+      isSample: true,
       name: 'Home & Kitchen', 
       slug: 'home-kitchen',
       description: 'Appliances and home essentials',
@@ -57,6 +65,7 @@ async function main() {
     where: { slug: 'beauty-personal-care' },
     update: {},
     create: { 
+      isSample: true,
       name: 'Beauty & Personal Care', 
       slug: 'beauty-personal-care',
       description: 'Makeup, skincare, and hair products',
@@ -67,6 +76,7 @@ async function main() {
     where: { slug: 'computers-accessories' },
     update: {},
     create: { 
+      isSample: true,
       name: 'Computers & Accessories', 
       slug: 'computers-accessories',
       description: 'Laptops, desktops, and peripherals',
@@ -77,6 +87,7 @@ async function main() {
     where: { slug: 'sports-outdoors' },
     update: {},
     create: { 
+      isSample: true,
       name: 'Sports & Outdoors', 
       slug: 'sports-outdoors',
       description: 'Gym equipment, team sports, and outdoor gear',
@@ -87,6 +98,7 @@ async function main() {
     where: { slug: 'baby-kids' },
     update: {},
     create: { 
+      isSample: true,
       name: 'Baby & Kids', 
       slug: 'baby-kids',
       description: 'Toys, diapers, and baby clothing',
@@ -113,6 +125,7 @@ async function main() {
     where: { slug: 'phones' },
     update: {},
     create: {
+      isSample: true,
       name: 'Phones',
       slug: 'phones',
       parentId: electronics.id,
@@ -124,6 +137,7 @@ async function main() {
     where: { slug: 'traditional-wear' },
     update: {},
     create: {
+      isSample: true,
       name: 'Traditional Wear',
       slug: 'traditional-wear',
       parentId: fashion.id,
@@ -173,6 +187,7 @@ async function main() {
     update: {},
     create: {
       email: 'kofi@example.com',
+      isSample: true,
       password: buyerPassword,
       firstName: 'Kofi',
       lastName: 'Mensah',
@@ -306,7 +321,7 @@ async function main() {
     const created = await prisma.product.upsert({
       where: { slug: product.slug },
       update: {},
-      create: product,
+      create: { ...product, isSample: true },
     });
 
     // Add a sample image for each product
@@ -333,6 +348,7 @@ async function main() {
     update: {},
     create: {
       code: 'WELCOME10',
+      isSample: true,
       discountType: 'percentage',
       discountValue: 10,  // 10% off
       minOrderInPesewas: toPesewas(50),  // Min ₵50 order

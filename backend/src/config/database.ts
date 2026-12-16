@@ -4,7 +4,13 @@ const createClient = () =>
   new PrismaClient({
     // A seller's cost price is private, and products are returned whole in many
     // places. A query that really needs it can pass omit: { costInPesewas: false }.
-    omit: { product: { costInPesewas: true } },
+    // Which rows are sample data is nobody's business but the super admin's.
+    omit: {
+      product: { costInPesewas: true, isSample: true },
+      category: { isSample: true },
+      user: { isSample: true },
+      coupon: { isSample: true },
+    },
     log: process.env.NODE_ENV === 'development'
       ? ['query', 'info', 'warn', 'error']
       : ['error'],

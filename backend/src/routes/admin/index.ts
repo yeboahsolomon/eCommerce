@@ -39,7 +39,7 @@ import notificationRoutes from './notifications.js';
 //   /api/admin/disputes            → disputes and flagged products
 //   /api/admin/announcements       → announcements
 //   /api/admin/audit-logs          → audit log viewer
-//   /api/admin/settings            → admin profile, default commission
+//   /api/admin/settings            → admin profile, default commission, sample data
 //   /api/admin/coupons             → coupon management
 // Payout approval is in routes/payout.routes.ts (/api/payouts).
 // ─────────────────────────────────────────────────────────────

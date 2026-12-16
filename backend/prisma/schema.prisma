@@ -60,6 +60,9 @@ model User {
   emailVerified Boolean       @default(false)
   phoneVerified Boolean       @default(false)
 
+  // Part of the demo catalogue, which the super admin can remove (sample-data.service.ts)
+  isSample Boolean @default(false)
+
   // Profile
   avatarUrl String?
 
@@ -385,6 +388,9 @@ model Category {
   description String?
   image       String?
 
+  // Part of the demo catalogue, which the super admin can remove (sample-data.service.ts)
+  isSample Boolean @default(false)
+
   // Hierarchical Categories (Electronics -> Phones -> Samsung)
   parentId String?
   parent   Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
@@ -422,6 +428,9 @@ model Product {
   lowStockThreshold Int     @default(5)
   trackInventory    Boolean @default(true)
   allowBackorder    Boolean @default(false)
+
+  // Part of the demo catalogue, which the super admin can remove (sample-data.service.ts)
+  isSample Boolean @default(false)
 
   // SKU & Identification
   sku     String? @unique
@@ -1003,6 +1012,9 @@ model Coupon {
   usageLimit           Int?
   usageCount           Int  @default(0)
 
+  // Part of the demo catalogue, which the super admin can remove (sample-data.service.ts)
+  isSample Boolean @default(false)
+
   // Who pays for the discount: the sellers whose items it applies to, or the platform
   paidByPlatform Boolean @default(false)
 
@@ -1090,6 +1102,9 @@ model PlatformSettings {
   autoApproveSellers    Boolean  @default(false)
   maxProductsPerSeller  Int      @default(100)
   payoutProcessingDays  Int      @default(3)
+
+  // Set once the sample data was loaded or removed. Deploys then leave it alone.
+  sampleDataLoadedAt    DateTime?
   
   updatedAt             DateTime @updatedAt
   updatedBy             String?  // Admin ID

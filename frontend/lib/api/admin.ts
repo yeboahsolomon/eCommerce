@@ -26,6 +26,8 @@ import type {
   FlagStatus,
   OrdersByStatus,
   PlatformSettings,
+  SampleDataStatus,
+  RemovedSampleData,
   SalesByRegion,
   SalesChartData,
   TopCategory,
@@ -235,6 +237,14 @@ export const adminApi = {
 
   async updateAdminConfig(data: Pick<PlatformSettings, 'commissionRate'>) {
     return request<PlatformSettings>('PUT', '/admin/settings/config', data);
+  },
+
+  async getSampleData() {
+    return request<SampleDataStatus>('GET', '/admin/settings/sample-data');
+  },
+
+  async removeSampleData(data: { password: string; categories: boolean }) {
+    return request<RemovedSampleData>('POST', '/admin/settings/sample-data/remove', data);
   },
 
   // Disputes & Flags

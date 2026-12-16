@@ -13,7 +13,6 @@ MapPin,Star,Package,ArrowLeft,Search,SlidersHorizontal,
 ShoppingCart,Store,ChevronLeft,ChevronRight,BadgeCheck
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
-import { toast } from 'sonner';
 import Breadcrumbs from '@/components/shared/Breadcrumbs';
 
 const SORT_OPTIONS = [
@@ -252,10 +251,7 @@ export default function ShopClient() {
 
                       {product.inStock && (
                         <button
-                          onClick={() => {
-                            addItem(product.id, 1, product);
-                            toast.success("Added to cart");
-                          }}
+                          onClick={() => void addItem(product.id, 1, product)}
                           className="bg-blue-600 hover:bg-blue-700 text-white p-2 rounded-lg transition-colors"
                           title="Add to cart"
                         >

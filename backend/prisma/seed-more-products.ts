@@ -187,6 +187,10 @@ async function repairImages() {
 }
 
 async function main() {
+  // It hands sample products to whichever sellers there are.
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('This seed is for development only. On the live site use: npm run db:deploy');
+  }
   const sellers = await prisma.sellerProfile.findMany({
     where: { isActive: true },
     orderBy: { createdAt: 'asc' },
@@ -229,6 +233,7 @@ async function main() {
         categoryId,
         sellerId: sellers[index % sellers.length].id,
         isActive: true,
+        isSample: true,
         isFeatured: h % 5 === 0,
         views: 20 + (h % 480),
         salesCount: h % 3 === 0 ? 0 : h % 60,

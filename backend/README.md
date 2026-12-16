@@ -19,7 +19,7 @@ REST API for the GhanaMarket multi-vendor marketplace.
 ```bash
 npm install
 cp .env.example .env     # fill in the values
-npx prisma migrate dev
+npm run db:push
 npm run db:seed          # optional
 npm run dev
 ```
@@ -29,6 +29,27 @@ The API runs at `http://localhost:3001`. Interactive docs are at **`/api-docs`**
 See [`.env.example`](.env.example) for every variable. The minimum to boot is `DATABASE_URL`, `JWT_SECRET` and `ADMIN_JWT_SECRET`; payments, email, R2, Redis and Firebase need their own keys for those features to work. `APP_NAME` sets the platform name used in emails and payment notes, and `GOOGLE_CLIENT_ID` enables Sign in with Google.
 
 > The local database schema is applied with `npm run db:push`. Use that for schema changes on an existing local database; `db:migrate` would try to reset it, because its migrations were never applied.
+
+## Going live
+
+On the server, with its own `.env` (see `.env.example`) and `NODE_ENV=production`:
+
+```bash
+npm ci --include=dev
+npm run build
+npm run db:deploy        # on every deploy
+npm start
+```
+
+`db:deploy` updates the tables, then loads the sample data in `prisma/sample-data.json` (the demo products, stores, categories and coupon). It loads them **once per database**. Later deploys leave them alone, so whatever was edited, sold or deleted on the live site stays that way.
+
+- If a schema change would delete data, `db:deploy` stops and changes nothing. Don't get past that with `--accept-data-loss`, and never run `db:migrate`, `prisma migrate reset`, `db push --force-reset` or `db:seed` on the live database.
+- Back up the live database before each deploy (most hosts have automatic backups; turn them on).
+- Create the first super admin once with `npx tsx src/scripts/seedSuperAdmin.ts`, using `ADMIN_SEED_EMAIL` and `ADMIN_SEED_PASSWORD`.
+- Sample products can be ordered like any other, so remove them before real customers start using the store.
+- The sample stores get no working email address. Set `SAMPLE_SELLER_PASSWORD` for the first deploy if you want to sign in to them as `<store-slug>@sample.invalid`.
+- The super admin removes all sample data under **Settings → Sample data**. It doesn't come back on the next deploy.
+- After changing the sample data on your computer, run `npm run sample-data:save` and commit the file. It only reaches databases that don't have the sample data yet.
 
 ## Project structure
 
@@ -82,8 +103,10 @@ Full request/response details are in Swagger at `/api-docs`.
 | `npm test` / `npm run test:watch` | Run tests |
 | `npm run db:migrate` | Create/apply migrations |
 | `npm run db:push` | Push schema without a migration |
+| `npm run db:deploy` | Live site: update the tables and load the sample data once |
+| `npm run sample-data:save` | Save this computer's sample data to `prisma/sample-data.json` |
 | `npm run db:studio` | Open Prisma Studio |
-| `npm run db:seed` | Seed the database |
+| `npm run db:seed` | Seed the database (development only) |
 | `npm run db:seed:more` | Add 48 more sample products across categories (safe to re-run) |
 | `npx tsx scripts/seedAdmin.ts` | Create a superadmin |
 | `npx tsx scripts/list-users.ts` | Print all users |

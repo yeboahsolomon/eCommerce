@@ -7,6 +7,7 @@ import { adminQueries } from '@/lib/admin-queries';
 import CommissionCard from './CommissionCard';
 import PasswordCard from './PasswordCard';
 import ProfileCard from './ProfileCard';
+import SampleDataCard from './SampleDataCard';
 import SessionsCard from './SessionsCard';
 
 export default function SettingsPage() {
@@ -42,6 +43,7 @@ export default function SettingsPage() {
       </div>
 
       <SessionsCard />
+      <SampleDataCard />
     </div>
   );
 }

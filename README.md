@@ -32,7 +32,7 @@ cd ecommerce-project
 cd backend
 npm install
 cp .env.example .env          # then fill in DATABASE_URL, JWT_SECRET, etc.
-npx prisma migrate dev
+npm run db:push
 npm run db:seed               # optional sample data
 npm run dev
 

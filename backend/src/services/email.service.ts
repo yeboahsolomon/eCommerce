@@ -251,6 +251,9 @@ class EmailService {
    */
   async sendDirect(options: SendOptions): Promise<void> {
     const { to, subject, template, context } = options;
+    // Sample stores and deleted accounts: there is no such mailbox, and bounces
+    // make mail providers trust our real emails less.
+    if (to.endsWith('.invalid')) return;
     const html = renderEmail(template, context);
 
     if (this.isDev) {

@@ -6,6 +6,7 @@ import { logAction } from '../../middleware/adminLogger.js';
 import { adminTwoFactorLimiter } from '../../middleware/adminRateLimit.js';
 import { validate } from '../../middleware/validate.middleware.js';
 import { adminAuthService } from '../../services/admin-auth.service.js';
+import { removeSampleData, sampleDataStatus } from '../../services/sample-data.service.js';
 import { asyncHandler } from '../../utils/async-handler.js';
 
 const router = Router();
@@ -68,6 +69,24 @@ router.put('/config', validate(updateConfigSchema), asyncHandler(async (req, res
   });
   logAction(req, 'UPDATE_PLATFORM_SETTINGS', 'platform_settings', 'global', changes);
   res.json({ success: true, message: 'Settings saved', data: config });
+}));
+
+// ==================== SAMPLE DATA ====================
+
+const removeSampleDataSchema = z.object({ password: z.string().min(1).max(200), categories: z.boolean().default(false) });
+
+router.get('/sample-data', asyncHandler(async (_req, res) => {
+  res.json({ success: true, data: await sampleDataStatus() });
+}));
+
+router.post('/sample-data/remove', adminTwoFactorLimiter, validate(removeSampleDataSchema), asyncHandler(async (req, res) => {
+  const { password, categories } = req.body as z.infer<typeof removeSampleDataSchema>;
+  if (!(await adminAuthService.checkPassword(req.admin!.id, password))) {
+    throw new ApiError(400, 'That password is not correct.');
+  }
+  const removed = await removeSampleData({ categories });
+  logAction(req, 'REMOVE_SAMPLE_DATA', 'platform_settings', 'global', removed);
+  res.json({ success: true, message: 'Sample data removed', data: removed });
 }));
 
 export default router;

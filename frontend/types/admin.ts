@@ -468,6 +468,27 @@ export interface PlatformSettings {
   updatedBy: string | null;
 }
 
+/** GET /admin/settings/sample-data: the demo catalogue the store opened with */
+export interface SampleDataStatus {
+  products: number;
+  /** Of those, how many are in customers' orders and can only be hidden */
+  soldProducts: number;
+  stores: { businessName: string; isActive: boolean }[];
+  coupons: number;
+  categories: number;
+  /** What has to be settled before it can be removed */
+  blockers: string[];
+}
+
+export interface RemovedSampleData {
+  products: number;
+  hiddenProducts: number;
+  accounts: number;
+  closedAccounts: number;
+  coupons: number;
+  categories: number;
+}
+
 /** GET /admin/auth/sessions */
 export interface AdminSessionInfo {
   id: string;

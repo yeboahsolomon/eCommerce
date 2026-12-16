@@ -103,6 +103,7 @@ export const adminQueries = {
 
   profile: () => queryOptions({ queryKey: ['admin', 'settings', 'profile'], queryFn: () => unwrap(api.getAdminProfile()) }),
   config: () => queryOptions({ queryKey: ['admin', 'settings', 'config'], queryFn: () => unwrap(api.getAdminConfig()) }),
+  sampleData: () => queryOptions({ queryKey: ['admin', 'settings', 'sample-data'], queryFn: () => unwrap(api.getSampleData()) }),
   sessions: () => queryOptions({ queryKey: ['admin', 'settings', 'sessions'], queryFn: () => unwrap(adminAuthApi.getSessions()) }),
 };
 
