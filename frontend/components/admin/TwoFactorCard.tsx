@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ShieldCheck, ShieldAlert, RefreshCw, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { QueryErrorBanner } from '@/components/admin/AdminUI';
 import { adminAuthApi } from '@/lib/api/adminAuth';
 import RecoveryCodesList from '@/components/admin/RecoveryCodesList';
 import type { TwoFactorStatus } from '@/types/admin';
@@ -16,6 +17,8 @@ const inputClass =
  */
 export default function TwoFactorCard() {
   const [status, setStatus] = useState<TwoFactorStatus | null>(null);
+  const [loadError, setLoadError] = useState<Error | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [formOpen, setFormOpen] = useState(false);
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
@@ -25,12 +28,14 @@ export default function TwoFactorCard() {
   useEffect(() => {
     let cancelled = false;
     adminAuthApi.getTwoFactorStatus().then((res) => {
-      if (!cancelled && res.success && res.data) setStatus(res.data);
+      if (cancelled) return;
+      if (res.success && res.data) setStatus(res.data);
+      else setLoadError(new Error(res.message || 'Failed to load two-step verification'));
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   const regenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,7 +67,15 @@ export default function TwoFactorCard() {
         Two-Step Verification
       </h2>
 
-      {!status ? (
+      {loadError ? (
+        <QueryErrorBanner
+          error={loadError}
+          onRetry={() => {
+            setLoadError(null);
+            setAttempt(attempt + 1);
+          }}
+        />
+      ) : !status ? (
         <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -155,7 +168,11 @@ export default function TwoFactorCard() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setFormOpen(false)}
+                      onClick={() => {
+                        setFormOpen(false);
+                        setPassword('');
+                        setCode('');
+                      }}
                       className="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white text-sm font-medium rounded-lg transition-colors"
                     >
                       Cancel

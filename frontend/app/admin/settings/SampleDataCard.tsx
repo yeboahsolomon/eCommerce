@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PackageX, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { QueryErrorBanner } from '@/components/admin/AdminUI';
 import { adminQueries } from '@/lib/admin-queries';
 import { api } from '@/lib/api';
 import { Field, SettingsCard, secondaryButton } from './ui';
@@ -13,13 +14,13 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 /** Remove the demo catalogue the store opened with. Hidden once there is none left. */
 export default function SampleDataCard() {
   const queryClient = useQueryClient();
-  const { data } = useQuery(adminQueries.sampleData());
+  const { data, error, refetch } = useQuery(adminQueries.sampleData());
   const [confirming, setConfirming] = useState(false);
   const [password, setPassword] = useState('');
   const [categories, setCategories] = useState(false);
   const [removing, setRemoving] = useState(false);
 
-  if (!data) return null;
+  if (!data) return error && <QueryErrorBanner error={error} onRetry={() => void refetch()} />;
   const removable = data.products - data.soldProducts;
   const openStores = data.stores.filter((s) => s.isActive);
   if (removable + openStores.length + data.coupons === 0) return null;
