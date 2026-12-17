@@ -26,6 +26,7 @@ const schema = z
     maxDiscount: optional("Enter an amount above 0", above0),
     usageLimit: optional("Enter a whole number above 0", (text) => /^\d{1,6}$/.test(text.trim()) && Number(text) > 0),
     expiresAt: z.string(),
+    showOnStore: z.boolean(),
   })
   .refine((c) => c.discountType === "fixed" || (Number.isInteger(Number(c.discountValue)) && Number(c.discountValue) <= 100), {
     path: ["discountValue"],
@@ -42,6 +43,7 @@ function initialValues(coupon?: SellerCoupon): Values {
     maxDiscount: coupon?.maxDiscountInPesewas ? toCedisText(coupon.maxDiscountInPesewas) : "",
     usageLimit: coupon?.usageLimit ? String(coupon.usageLimit) : "",
     expiresAt: toDateTimeLocal(coupon?.expiresAt),
+    showOnStore: coupon?.showOnStore ?? false,
   };
 }
 
@@ -52,6 +54,7 @@ const toInput = (v: Values): Omit<SellerCouponInput, "code"> => ({
   maxDiscountInPesewas: v.discountType === "percentage" ? toPesewas(v.maxDiscount.trim()) : null,
   usageLimit: v.usageLimit.trim() ? Number(v.usageLimit) : null,
   expiresAt: v.expiresAt ? new Date(v.expiresAt).toISOString() : null,
+  showOnStore: v.showOnStore,
 });
 
 /** Create a coupon, or change `coupon`. */
@@ -88,6 +91,13 @@ export default function CouponDialog({ coupon, onClose }: { coupon?: SellerCoupo
           <Input label="Times it can be used" inputMode="numeric" placeholder="No limit" {...register("usageLimit")} error={errors.usageLimit?.message} />
         </div>
         <Input label="Ends on, optional" type="datetime-local" {...register("expiresAt")} error={errors.expiresAt?.message} />
+        <label className="flex cursor-pointer items-start gap-3 text-sm">
+          <input type="checkbox" {...register("showOnStore")} className="mt-0.5 h-5 w-5 shrink-0 accent-blue-600" />
+          <span>
+            <span className="font-medium text-slate-900">Show this code on my store page</span>
+            <span className="block text-slate-600">Every visitor can use it. Leave this off for codes you give to chosen customers.</span>
+          </span>
+        </label>
         <FormError>{save.error?.message}</FormError>
         <DialogButtons>
           <button type="button" onClick={onClose} disabled={save.isPending} className={buttonSecondary}>Go back</button>

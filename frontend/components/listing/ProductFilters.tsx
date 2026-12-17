@@ -48,7 +48,7 @@ function CheckRow({
       role="checkbox"
       aria-checked={checked}
       onClick={onToggle}
-      className="w-full flex items-center gap-2.5 py-1.5 text-sm text-slate-700 hover:text-slate-900 text-left"
+      className="w-full flex items-center gap-2.5 py-2.5 lg:py-1.5 text-sm text-slate-700 hover:text-slate-900 text-left"
     >
       <span
         className={cn(
@@ -94,7 +94,7 @@ function PriceFilter({ filters, facets, onChange }: PanelProps) {
           placeholder={range ? String(Math.floor(range.minInPesewas / 100)) : "Min"}
           value={min}
           onChange={(e) => setMin(e.target.value.replace(/\D/g, ""))}
-          className="w-full min-w-0 h-9 px-2.5 rounded-lg border border-slate-200 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none"
+          className="w-full min-w-0 h-10 px-2.5 rounded-lg border border-slate-200 text-base sm:text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none"
         />
         <span className="text-slate-400">–</span>
         <input
@@ -103,11 +103,11 @@ function PriceFilter({ filters, facets, onChange }: PanelProps) {
           placeholder={range ? String(Math.ceil(range.maxInPesewas / 100)) : "Max"}
           value={max}
           onChange={(e) => setMax(e.target.value.replace(/\D/g, ""))}
-          className="w-full min-w-0 h-9 px-2.5 rounded-lg border border-slate-200 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none"
+          className="w-full min-w-0 h-10 px-2.5 rounded-lg border border-slate-200 text-base sm:text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none"
         />
         <button
           type="submit"
-          className="h-9 px-3 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 shrink-0"
+          className="h-10 px-3 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 shrink-0"
         >
           Go
         </button>
@@ -227,7 +227,7 @@ export function FilterDrawerButton({ filters, onClick }: { filters: ListingFilte
   return (
     <button
       onClick={onClick}
-      className="lg:hidden inline-flex items-center gap-2 h-9 px-3 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50"
+      className="lg:hidden inline-flex items-center gap-2 h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50"
     >
       <SlidersHorizontal className="h-4 w-4" />
       Filters
@@ -261,14 +261,14 @@ export function FilterDrawer(
     <div className={cn("lg:hidden", !open && "pointer-events-none")} aria-hidden={!open}>
       <div
         onClick={onClose}
-        className={cn("fixed inset-0 z-50 bg-black/40 transition-opacity", open ? "opacity-100" : "opacity-0")}
+        className={cn("fixed inset-0 z-[60] bg-black/40 transition-opacity", open ? "opacity-100" : "opacity-0")}
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Filters"
         className={cn(
-          "fixed inset-y-0 left-0 z-50 w-[88%] max-w-sm bg-white flex flex-col transition-[transform,visibility] duration-300",
+          "fixed inset-y-0 left-0 z-[60] w-[88%] max-w-sm bg-white flex flex-col transition-[transform,visibility] duration-300",
           open ? "translate-x-0 visible shadow-2xl" : "-translate-x-full invisible",
         )}
       >
@@ -315,12 +315,13 @@ export function SortSelect({
   defaultLabel?: string;
 }) {
   return (
-    <label className="inline-flex items-center gap-2 text-sm text-slate-500">
+    <label className="inline-flex min-w-0 items-center gap-2 text-sm text-slate-500">
       <span className="hidden sm:inline">Sort by</span>
       <select
+        aria-label="Sort by"
         value={value ?? ""}
         onChange={(e) => onChange((e.target.value || undefined) as SortKey | undefined)}
-        className="h-9 pl-3 pr-8 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none"
+        className="h-10 min-w-0 pl-3 pr-8 rounded-lg border border-slate-200 bg-white text-base sm:text-sm font-medium text-slate-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none"
       >
         {defaultLabel && <option value="">{defaultLabel}</option>}
         {SORT_OPTIONS.map((o, i) => (

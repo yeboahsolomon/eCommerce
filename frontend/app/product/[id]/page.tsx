@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { api } from "@/lib/api";
 import ProductClient from "./ProductClientComponent";
 
+import { jsonLd } from "@/lib/json-ld";
 import { SITE } from "@/lib/site";
 import type { Product } from "@/types";
 type Props = {
@@ -42,7 +43,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 /** Structured data: lets search engines show the price, stock and rating. */
 function productJsonLd(product: Product) {
   const rating = Number(product.averageRating);
-  return JSON.stringify({
+  return jsonLd({
     '@context': 'https://schema.org',
     '@type': 'Product',
     name: product.name,
@@ -59,15 +60,14 @@ function productJsonLd(product: Product) {
     ...(product.reviewCount > 0 && rating > 0
       ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: rating, reviewCount: product.reviewCount } }
       : {}),
-    // Sellers write these texts: "<" must not be able to close the script tag.
-  }).replace(/</g, '\\u003c');
+  });
 }
 
 export default async function ProductPage({ params }: Props) {
   const product = await getProduct((await params).id);
   return (
     <>
-      {product && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: productJsonLd(product) }} />}
+      {product && <script type="application/ld+json" dangerouslySetInnerHTML={productJsonLd(product)} />}
       <ProductClient params={params} />
     </>
   );

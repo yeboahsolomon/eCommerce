@@ -13,11 +13,13 @@ export interface SellerCouponInput {
   startsAt?: string | null;
   expiresAt?: string | null;
   isActive?: boolean;
+  /** Show the code to everybody on the store page */
+  showOnStore?: boolean;
 }
 
 const SHOWN = {
   id: true, code: true, discountType: true, discountValue: true, minOrderInPesewas: true, maxDiscountInPesewas: true,
-  usageLimit: true, usageCount: true, startsAt: true, expiresAt: true, isActive: true, createdAt: true,
+  usageLimit: true, usageCount: true, startsAt: true, expiresAt: true, isActive: true, showOnStore: true, createdAt: true,
 } satisfies Prisma.CouponSelect;
 
 const toDates = <T extends Partial<SellerCouponInput>>({ startsAt, expiresAt, ...rest }: T) => ({

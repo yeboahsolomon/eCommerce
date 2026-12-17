@@ -207,7 +207,7 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
       ? MAX_PICK_QUANTITY
       : Math.max(1, Math.min(MAX_PICK_QUANTITY, selectedVariant?.stockQuantity ?? product.stockQuantity ?? MAX_PICK_QUANTITY));
     return (
-      <div className={`flex gap-3 ${className}`}>
+      <div className={`flex flex-wrap gap-3 ${className}`}>
         {product.isActive && currentStock && (
           <div className="flex items-center bg-white border-2 border-slate-200 rounded-xl h-14 shrink-0" aria-label="Quantity">
             <button
@@ -232,9 +232,9 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
       <button 
         onClick={handleAddToCart}
         disabled={!product.isActive || !currentStock}
-        className="flex-1 bg-blue-600 text-white h-14 rounded-xl font-bold hover:bg-blue-700 transition shadow-lg shadow-blue-200 flex items-center justify-center gap-2 active:scale-[0.98] text-lg disabled:opacity-50 disabled:cursor-not-allowed"
+        className="flex-1 whitespace-nowrap px-4 bg-blue-600 text-white h-14 rounded-xl font-bold hover:bg-blue-700 transition shadow-lg shadow-blue-200 flex items-center justify-center gap-2 active:scale-[0.98] text-lg disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <ShoppingCart className="h-5 w-5" />
+        <ShoppingCart className="h-5 w-5 shrink-0" />
         {!product.isActive ? "Not Available" : currentStock ? "Add to Cart" : "Out of Stock"}
       </button>
       </div>
@@ -317,10 +317,10 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
               <div className="flex-1">
                 {/* Seller Badge */}
                 {product.seller && (
-                  <div className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 bg-blue-50 px-3 py-1 rounded-full mb-3">
-                    <BadgeCheck className="h-3.5 w-3.5" />
+                  <Link href={product.seller.slug ? `/shop/${product.seller.slug}` : "/stores"} className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-full mb-3">
+                    {product.seller.isVerified ? <BadgeCheck className="h-3.5 w-3.5" aria-label="Verified seller" /> : <Store className="h-3.5 w-3.5" aria-hidden="true" />}
                     {product.seller.businessName}
-                  </div>
+                  </Link>
                 )}
 
                 <h1 className="text-2xl lg:text-3xl font-bold text-slate-900 leading-tight mb-3">{product.name}</h1>
@@ -577,13 +577,13 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
                 </div>
               </div>
 
-              <div className="pt-2">
-                 <Link href={`/products?seller=${product.seller?.id || 'official'}`} 
+              {product.seller?.slug && (
+                 <Link href={`/shop/${product.seller.slug}`}
                        onClick={() => setIsSellerModalOpen(false)}
                        className="w-full flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white py-3.5 rounded-xl font-bold transition-all active:scale-[0.98]">
-                    <Store className="h-5 w-5" /> All products from seller
+                    <Store className="h-5 w-5" /> Visit store
                  </Link>
-              </div>
+              )}
             </div>
           </div>
         </div>

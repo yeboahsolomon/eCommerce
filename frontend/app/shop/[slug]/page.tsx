@@ -1,39 +1,68 @@
-import type { Metadata } from 'next';
+import { cache, Suspense } from "react";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import Breadcrumbs from "@/components/shared/Breadcrumbs";
+import StoreCoupons from "@/components/store/StoreCoupons";
+import StoreHeader from "@/components/store/StoreHeader";
+import StoreProducts from "@/components/store/StoreProducts";
+import StoreReviews from "@/components/store/StoreReviews";
 import { api } from "@/lib/api";
-import ShopClient from "./ShopClient";
-
+import { jsonLd } from "@/lib/json-ld";
 import { SITE } from "@/lib/site";
-type Props = {
-  params: Promise<{ slug: string }>
-}
+
+type Props = { params: Promise<{ slug: string }> };
+
+// Metadata and the page both need the store: ask the API once per request.
+const getStore = cache(async (slug: string) => {
+  const res = await api.getStore(slug);
+  if (res.data?.store) return res.data.store;
+  // Only a store that really isn't there is "not found". Anything else goes to
+  // the error page, which lets the shopper try again.
+  if (res.status === 404) notFound();
+  throw new Error(res.message || "The store couldn't be loaded");
+});
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { slug } = await params;
-  
-  try {
-    const res = await api.getSellerBySlug(slug);
-    if (res.success && res.data?.profile) {
-       const profile = res.data.profile;
-       return {
-         title: `${profile.businessName} Shop | ${SITE.name}`,
-         description: profile.description?.substring(0, 160) || `Shop from ${profile.businessName} on ${SITE.name}.`,
-         openGraph: {
-           title: `${profile.businessName} Shop | ${SITE.name}`,
-           description: profile.description?.substring(0, 160) || `Shop from ${profile.businessName} on ${SITE.name}.`,
-           images: profile.logoUrl ? [profile.logoUrl] : [],
-         },
-       };
-    }
-  } catch (error) {
-    console.error("Failed to generate metadata for shop", error);
-  }
-
+  const store = await getStore((await params).slug);
+  const title = `${store.businessName} | ${SITE.name}`;
+  const description = store.description?.substring(0, 160) || `Shop from ${store.businessName} on ${SITE.name}.`;
+  const image = store.bannerUrl ?? store.logoUrl;
   return {
-    title: `Seller Shop | ${SITE.name}`,
-    description: `Shop verified sellers on ${SITE.name}.`,
+    title,
+    description,
+    alternates: { canonical: `/shop/${store.slug}` },
+    openGraph: { title, description, images: image ? [image] : [] },
   };
 }
 
-export default function ShopPage() {
-  return <ShopClient />;
+export default async function StorePage({ params }: Props) {
+  const store = await getStore((await params).slug);
+  const { rating } = store;
+
+  return (
+    <div className="space-y-6 pb-6">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={jsonLd({
+          "@context": "https://schema.org",
+          "@type": "Store",
+          name: store.businessName,
+          url: `${SITE.url}/shop/${store.slug}`,
+          ...(store.description ? { description: store.description } : {}),
+          ...(store.logoUrl ? { logo: store.logoUrl, image: store.logoUrl } : {}),
+          ...(store.ghanaRegion ? { address: { "@type": "PostalAddress", addressRegion: store.ghanaRegion, addressCountry: "GH" } } : {}),
+          ...(rating.totalReviews > 0
+            ? { aggregateRating: { "@type": "AggregateRating", ratingValue: Number(rating.averageRating.toFixed(1)), reviewCount: rating.totalReviews } }
+            : {}),
+        })}
+      />
+      <Breadcrumbs items={[{ label: "Stores", href: "/stores" }, { label: store.businessName }]} />
+      <StoreHeader store={store} />
+      {store.coupons.length > 0 && <StoreCoupons coupons={store.coupons} />}
+      <Suspense fallback={null}>
+        <StoreProducts slug={store.slug} name={store.businessName} isPaused={store.isPaused} />
+      </Suspense>
+      <StoreReviews storeId={store.id} />
+    </div>
+  );
 }

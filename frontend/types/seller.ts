@@ -86,14 +86,18 @@ export interface SellerProfile extends SellerProfileBase {
   wallet: { currentBalance: number; pendingBalance: number; totalEarned: number; totalWithdrawn: number } | null;
 }
 
-/** GET /seller/:slug: what shoppers may see */
-export interface PublicSellerProfile
-  extends Pick<
-    SellerProfileBase,
-    | 'id' | 'businessName' | 'slug' | 'description' | 'logoUrl' | 'bannerUrl' | 'ghanaRegion' | 'isVerified'
-    | 'website' | 'instagram' | 'facebook' | 'twitter' | 'isPaused' | 'pauseMessage' | 'createdAt'
-  > {
-  _count: { products: number; reviews: number };
+/** GET /stores */
+export interface StoreCard
+  extends Pick<SellerProfileBase, 'id' | 'businessName' | 'slug' | 'description' | 'logoUrl' | 'bannerUrl' | 'ghanaRegion' | 'isVerified' | 'isPaused' | 'createdAt'> {
+  _count: { products: number; followers: number };
+  rating: SellerReviewSummary;
+}
+
+export type StoreCoupon = Pick<Coupon, 'code' | 'discountType' | 'discountValue' | 'minOrderInPesewas' | 'maxDiscountInPesewas' | 'expiresAt'>;
+
+/** GET /stores/:slug: what shoppers may see */
+export interface PublicStore extends StoreCard, Pick<SellerProfileBase, 'website' | 'instagram' | 'facebook' | 'twitter' | 'pauseMessage'> {
+  coupons: StoreCoupon[];
 }
 
 /** GET /seller/wallet. Amounts in cedis. */
@@ -252,7 +256,7 @@ export interface SellerTasks {
 export type SellerCoupon = Pick<
   Coupon,
   | 'id' | 'code' | 'discountType' | 'discountValue' | 'minOrderInPesewas' | 'maxDiscountInPesewas'
-  | 'usageLimit' | 'usageCount' | 'startsAt' | 'expiresAt' | 'isActive' | 'createdAt'
+  | 'usageLimit' | 'usageCount' | 'startsAt' | 'expiresAt' | 'isActive' | 'showOnStore' | 'createdAt'
 >;
 
 /** Body of POST and PUT /seller/coupons */
@@ -265,4 +269,5 @@ export interface SellerCouponInput {
   maxDiscountInPesewas: number | null;
   usageLimit: number | null;
   expiresAt: string | null;
+  showOnStore: boolean;
 }

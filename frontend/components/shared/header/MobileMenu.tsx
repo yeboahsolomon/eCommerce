@@ -196,6 +196,9 @@ export default function MobileMenu({ isOpen, onClose, categories, sellerApplicat
            </div>
 
            <div className="border-t border-slate-100 p-4">
+             <Link href="/stores" onClick={onClose} className="block py-2 text-slate-600 hover:text-blue-600 transition-colors font-medium">
+                All Stores
+             </Link>
              <Link href="/flash-sales" onClick={onClose} className="flex items-center justify-between py-2 text-slate-600 hover:text-red-500 transition-colors font-medium">
                 Deals & Offers <span className="px-2 py-0.5 bg-red-100 text-red-600 text-[10px] font-bold rounded-full">HOT</span>
              </Link>

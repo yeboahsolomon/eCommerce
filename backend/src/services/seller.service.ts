@@ -9,7 +9,6 @@ import { confirmOwner } from './account.service.js';
 import { isOwnStorageUrl } from './auth.service.js';
 import { clearAllProductCaches } from './product.service.js';
 import { config } from '../config/env.js';
-import { VISIBLE_PRODUCT } from '../utils/product-visibility.js';
 import { lowStock, OUT_OF_STOCK, UNPAID_ORDER_STATUSES } from '../utils/seller-sales.js';
 
 export const SELLER_PRODUCT_FILTERS = ['active', 'inactive', 'out_of_stock', 'low_stock'] as const;
@@ -26,19 +25,6 @@ export class SellerService {
       include: {
         wallet: true,
       }
-    });
-  }
-
-  /** What shoppers may see of a store: no payout account, identity papers, fees or contact details. */
-  async getProfileBySlug(slug: string) {
-    return await prisma.sellerProfile.findUnique({
-      where: { slug, isActive: true },
-      select: {
-        id: true, businessName: true, slug: true, description: true, logoUrl: true, bannerUrl: true, ghanaRegion: true,
-        isVerified: true, website: true, instagram: true, facebook: true, twitter: true,
-        isPaused: true, pauseMessage: true, createdAt: true,
-        _count: { select: { products: { where: VISIBLE_PRODUCT }, reviews: true } },
-      },
     });
   }
 

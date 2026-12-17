@@ -9,3 +9,4 @@ export { reviewsApi, searchApi, uploadsApi } from './search';
 export { adminApi } from './admin';
 export { sellerApi } from './seller';
 export { shopperApi } from './shopper';
+export { storesApi } from './stores';

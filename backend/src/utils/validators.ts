@@ -126,6 +126,9 @@ export const payoutAccountSchema = z.object({
 
 // ==================== PRODUCT SCHEMAS ====================
 
+/** Photos a seller can give one product (frontend/components/seller/product-form/schema.ts has the same) */
+export const MAX_PRODUCT_IMAGES = 5;
+
 export const createProductSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
   description: z.string().optional(),
@@ -154,7 +157,10 @@ export const createProductSchema = z.object({
     .max(500000, 'Delivery fee cannot exceed ₵5,000')
     .nullable()
     .optional(),
-  images: z.array(z.string()).optional(),
+  images: z
+    .array(z.string().trim().min(1).max(2000))
+    .max(MAX_PRODUCT_IMAGES, `A product can have up to ${MAX_PRODUCT_IMAGES} photos`)
+    .optional(),
   variants: z.array(z.object({
     // Given for an option that already exists, so it is changed instead of replaced
     id: z.string().cuid().optional(),
@@ -193,6 +199,7 @@ export const productQuerySchema = z.object({
 export const productFacetsQuerySchema = z.object({
   category: z.string().max(100).optional(),
   search: z.string().max(200).optional(),
+  seller: z.string().max(100).optional(),
 });
 
 // ==================== CART SCHEMAS ====================

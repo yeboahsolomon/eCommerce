@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ChevronRight, Home } from 'lucide-react';
+import { jsonLd } from '@/lib/json-ld';
 
 interface BreadcrumbItem {
   label: string;
@@ -41,12 +42,13 @@ export default function Breadcrumbs({ items, className = '' }: BreadcrumbsProps)
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+        dangerouslySetInnerHTML={jsonLd(structuredData)}
       />
       <nav aria-label="Breadcrumb" className={`flex items-center text-sm text-gray-500 overflow-x-auto no-scrollbar ${className}`}>
         <Link
           href="/"
-          className="flex items-center gap-1 hover:text-blue-600 transition-colors shrink-0"
+          className="flex items-center gap-1 hover:text-blue-600 transition-colors shrink-0 py-1"
+          aria-label="Home"
         >
           <Home className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Home</span>

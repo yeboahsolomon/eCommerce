@@ -1,6 +1,5 @@
 
 import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import sharp from 'sharp';
 import { config } from '../config/env.js'; // Assuming config is exported from here
 
@@ -31,23 +30,6 @@ export class R2Service {
       forcePathStyle: false, // R2 supports virtual-hosted style but path style often safer for custom endpoints? Actually R2 suggests path style is fine or virtual. We use endpoint so path style might be needed or not.
       // Actually standard S3 SDK with R2 endpoint works fine.
     });
-  }
-
-  /**
-   * Generate a pre-signed URL for client-side upload
-   * @param key The unique key for the file (e.g., products/123/image.jpg)
-   * @param contentType MIME type of the file
-   * @param expiresInSeconds Expiration time in seconds (default 3600)
-   */
-  async generateUploadUrl(key: string, contentType: string, expiresInSeconds = 3600): Promise<string> {
-    const command = new PutObjectCommand({
-      Bucket: this.bucketName,
-      Key: key,
-      ContentType: contentType,
-      // ACL: 'public-read', // R2 doesn't support ACLs like S3, usually bucket policy or public access
-    });
-
-    return getSignedUrl(this.s3Client, command, { expiresIn: expiresInSeconds });
   }
 
   /**

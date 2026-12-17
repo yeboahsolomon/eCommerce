@@ -83,6 +83,7 @@ model User {
   returnRequests          ReturnRequest[]
   productQuestions        ProductQuestion[]
   stockAlerts             StockAlert[]
+  followedStores          StoreFollow[]
   reviewVotes             ReviewVote[]
   reviewReports           ReviewReport[]
   phoneCodes              PhoneCode[]
@@ -282,6 +283,7 @@ model SellerProfile {
   reviews      SellerReview[]
   coupons      Coupon[]
   disputes     Dispute[]
+  followers    StoreFollow[]
 
   // Social & Contact
   website   String?
@@ -1051,6 +1053,9 @@ model Coupon {
   // Part of the demo catalogue, which the super admin can remove (sample-data.service.ts)
   isSample Boolean @default(false)
 
+  // The seller shows this code to everybody on their store page
+  showOnStore Boolean @default(false)
+
   // Who pays for the discount: the sellers whose items it applies to, or the platform
   paidByPlatform Boolean @default(false)
 
@@ -1324,6 +1329,22 @@ model ProductQuestion {
 
   @@index([productId, answeredAt])
   @@index([userId])
+}
+
+/// A shopper who wants to hear about a store's new products.
+model StoreFollow {
+  id       String        @id @default(cuid())
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId   String
+  seller   SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  sellerId String
+
+  // Last notice about a new product: one a day at most
+  notifiedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@unique([userId, sellerId])
+  @@index([sellerId])
 }
 
 /// "Tell me when it's back in stock". Deleted once the notice is sent.

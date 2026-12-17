@@ -103,7 +103,7 @@ export const accountService = {
     const mine = { where: { userId }, omit: { userId: true } } as const;
     const [
       addresses, orders, reviewReports, reviews, sellerReviews, questions, wishlist, cart, stockAlerts,
-      notifications, returns, reportedProblems, reportedProducts, sellerApplications, store,
+      notifications, returns, reportedProblems, reportedProducts, sellerApplications, store, followedStores,
     ] = await Promise.all([
       prisma.address.findMany(mine),
       prisma.order.findMany({
@@ -144,13 +144,14 @@ export const accountService = {
         omit: { userId: true },
         include: { wallet: { include: { transactions: true } }, payouts: true, products: { omit: { costInPesewas: false } } },
       }),
+      prisma.storeFollow.findMany({ where: { userId }, select: { createdAt: true, seller: { select: { businessName: true } } } }),
     ]);
 
     return {
       exportedAt: new Date().toISOString(),
       note: 'Amounts ending in "InPesewas", and wallet and payout amounts, are in pesewas (100 pesewas = 1 cedi).',
       profile, addresses, orders, returns, reviews, sellerReviews, questions,
-      wishlist: wishlist?.items ?? [], cart: cart?.items ?? [], stockAlerts, notifications,
+      wishlist: wishlist?.items ?? [], cart: cart?.items ?? [], stockAlerts, followedStores, notifications,
       reportedProblems, reportedProducts, reportedReviews: reviewReports, sellerApplications, store,
     };
   },
@@ -190,7 +191,7 @@ export const accountService = {
           tx.refreshToken.deleteMany(own), tx.emailVerificationToken.deleteMany(own), tx.passwordResetToken.deleteMany(own),
           tx.address.deleteMany(own), tx.cart.deleteMany(own), tx.wishlist.deleteMany(own), tx.notification.deleteMany(own),
           tx.stockAlert.deleteMany(own), tx.sellerApplication.deleteMany(own), tx.phoneCode.deleteMany(own),
-          tx.reviewReport.deleteMany(own),
+          tx.reviewReport.deleteMany(own), tx.storeFollow.deleteMany(own),
           // The words stay for other shoppers; photos could show the person or their home
           tx.review.updateMany({ ...own, data: { images: [] } }),
           tx.productQuestion.deleteMany({ where: { userId, answeredAt: null } }),

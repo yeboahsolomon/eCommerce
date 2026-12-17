@@ -273,7 +273,7 @@ export default function ImageZoom({ images, productName }: ImageZoomProps) {
           
           {/* Image counter badge */}
           {images.length > 1 && (
-            <div className="absolute top-4 left-4 bg-black/50 backdrop-blur-sm text-white text-xs px-2.5 py-1 rounded-full font-medium z-20 pointer-events-none">
+            <div className="absolute bottom-4 right-4 bg-black/50 backdrop-blur-sm text-white text-xs px-2.5 py-1 rounded-full font-medium z-20 pointer-events-none">
               {activeIndex + 1} / {images.length}
             </div>
           )}

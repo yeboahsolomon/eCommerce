@@ -118,12 +118,12 @@ export default function Header() {
         )}
       >
         <div className={cn(
-             "max-w-store mx-auto px-4 lg:px-6 flex items-center justify-between gap-4 lg:gap-8 transition-all duration-300",
+             "max-w-store mx-auto px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-4 lg:gap-8 transition-all duration-300",
              isScrolled ? "h-[60px]" : "h-[72px]"
         )}>
           
           {/* LEFT: Mobile Menu & Logo */}
-          <div className="flex items-center gap-3 lg:gap-8 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-3 lg:gap-8 shrink-0">
              {/* Mobile Hamburger */}
              <button 
                 onClick={() => setIsMobileMenuOpen(true)}

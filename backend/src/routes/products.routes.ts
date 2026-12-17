@@ -60,6 +60,7 @@ router.get(
       res.json(await productService.getProductFacets({
         category: req.query.category as string | undefined,
         search: req.query.search as string | undefined,
+        seller: req.query.seller as string | undefined,
       }));
     } catch (error) {
       next(error);
@@ -246,33 +247,6 @@ router.post(
     try {
       await disputeService.reportProduct(req.user!.id, req.params.id, req.body);
       res.status(201).json({ success: true, message: 'Thank you. We will check this product.', data: null });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-
-/**
- * PUT /api/products/:id/images
- * Update product images (add, remove, reorder)
- * Expects { images: [{ url: string, isPrimary: boolean, sortOrder: number }] }
- */
-router.put(
-  '/:id/images',
-  authenticate,
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { id } = req.params;
-      const { images } = req.body;
-      const user = (req as any).user;
-
-      const data = await productService.updateProductImages(id, images, user);
-
-      res.json({
-        success: true,
-        message: 'Product images updated successfully',
-        data
-      });
     } catch (error) {
       next(error);
     }

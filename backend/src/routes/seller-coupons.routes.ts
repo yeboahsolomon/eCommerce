@@ -17,6 +17,7 @@ const couponFields = z.object({
   startsAt: z.iso.datetime().optional(),
   expiresAt: z.iso.datetime().nullish(),
   isActive: z.boolean().optional(),
+  showOnStore: z.boolean().optional(),
 });
 
 const createSchema = couponFields.extend({

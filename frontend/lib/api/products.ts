@@ -12,7 +12,7 @@ export const productsApi = {
   },
 
   /** Filter options (regions, sellers, price range) for a listing */
-  async getProductFacets(params?: { category?: string; search?: string }) {
+  async getProductFacets(params?: { category?: string; search?: string; seller?: string }) {
     return request<ProductFacets>('GET', '/products/facets', undefined, { params });
   },
 

@@ -5,9 +5,13 @@ import { redisService } from "./redis.service.js";
 import { FLASH_SALES_CACHE_PREFIX, HOMEPAGE_CACHE_KEY } from "./recommendation.service.js";
 import { generateSlug } from "../utils/helpers.js";
 import { CreateProductInput, UpdateProductInput } from "../utils/validators.js";
+import { storeService } from './store.service.js';
 import { VISIBLE_PRODUCT, isStoreClosed } from '../utils/product-visibility.js';
 
 const CACHE_TTL = 3600;
+/** The largest number the database's Int can hold */
+const MAX_INT = 2_147_483_647;
+const MAX_PAGE = 100_000;
 
 /**
  * Shopper-facing listing filters shared by /api/products and /api/categories/:slug.
@@ -109,9 +113,10 @@ export class ProductService {
   /**
    * Filter options for a listing: seller regions, sellers and the price range
    * of active products matching the category/search (other filters ignored,
-   * so options don't vanish as the shopper narrows down).
+   * so options don't vanish as the shopper narrows down). For one store, also
+   * the categories it sells in.
    */
-  async getProductFacets(query: { category?: string; search?: string }) {
+  async getProductFacets(query: { category?: string; search?: string; seller?: string }) {
     const cacheKey = `products:facets:${JSON.stringify(query)}`;
     const cached = await redisService.get(cacheKey);
     if (cached) return cached;
@@ -131,7 +136,12 @@ export class ProductService {
       ];
     }
 
-    const [bySeller, price] = await Promise.all([
+    if (query.seller) where.seller = { OR: [{ id: query.seller }, { slug: query.seller }] };
+
+    const [categories, bySeller, price] = await Promise.all([
+      query.seller
+        ? prisma.category.findMany({ where: { products: { some: where } }, select: { slug: true, name: true }, orderBy: { name: "asc" } })
+        : undefined,
       prisma.product.groupBy({ by: ["sellerId"], where, _count: { _all: true } }),
       prisma.product.aggregate({ where, _min: { priceInPesewas: true }, _max: { priceInPesewas: true } }),
     ]);
@@ -153,6 +163,7 @@ export class ProductService {
       data: {
         regions: [...regionCounts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
         sellers: sellerList,
+        ...(categories ? { categories } : {}),
         price: {
           minInPesewas: price._min.priceInPesewas ?? 0,
           maxInPesewas: price._max.priceInPesewas ?? 0,
@@ -181,7 +192,7 @@ export class ProductService {
       onSale,
     } = query;
 
-    const pageNum = parseInt(page as string, 10) || 1;
+    const pageNum = Math.min(parseInt(page as string, 10) || 1, MAX_PAGE);
     const limitNum = Math.min(parseInt(limit as string, 10) || 20, 50);
     const skip = (pageNum - 1) * limitNum;
 
@@ -201,6 +212,8 @@ export class ProductService {
       if (cat) {
         const categoryIds = [cat.id, ...cat.children.map((c) => c.id)];
         where.categoryId = { in: categoryIds };
+      } else {
+        where.categoryId = "non-existent";
       }
     }
 
@@ -222,8 +235,8 @@ export class ProductService {
 
     if (minPrice || maxPrice) {
       where.priceInPesewas = {};
-      if (minPrice) where.priceInPesewas.gte = parseInt(minPrice as string, 10);
-      if (maxPrice) where.priceInPesewas.lte = parseInt(maxPrice as string, 10);
+      if (minPrice) where.priceInPesewas.gte = Math.min(parseInt(minPrice as string, 10), MAX_INT);
+      if (maxPrice) where.priceInPesewas.lte = Math.min(parseInt(maxPrice as string, 10), MAX_INT);
     }
 
     if (featured === "true") where.isFeatured = true;
@@ -454,42 +467,17 @@ export class ProductService {
       },
     });
 
+    // The lists and the store page were saved without it.
+    await clearProductCaches(product);
+    if (product.isActive) {
+      storeService
+        .tellFollowers({ name: product.name, slug: product.slug, sellerId: sellerId! })
+        .catch((error) => console.error("[stores] Telling followers about a new product failed:", error));
+    }
+
     return {
       product: { ...product, priceInCedis: product.priceInPesewas / 100 },
     };
-  }
-
-  async updateProductImages(id: string, images: any[], user: any) {
-    if (!Array.isArray(images))
-      throw new ApiError(400, "Images must be an array");
-
-    const existingProduct = await prisma.product.findUnique({ where: { id } });
-    if (!existingProduct) throw new ApiError(404, "Product not found");
-
-    if (existingProduct.sellerId !== user.sellerProfile?.id)
-      throw new ApiError(403, "Not authorized to update this product");
-
-    await prisma.$transaction(async (tx) => {
-      await tx.productImage.deleteMany({ where: { productId: id } });
-      if (images.length > 0) {
-        await tx.productImage.createMany({
-          data: images.map((img: any, index: number) => ({
-            productId: id,
-            url: img.url,
-            isPrimary: img.isPrimary || index === 0,
-            sortOrder: img.sortOrder || index,
-          })),
-        });
-      }
-    });
-
-    await clearProductCaches(existingProduct);
-
-    const updatedProduct = await prisma.product.findUnique({
-      where: { id },
-      include: { images: { orderBy: { sortOrder: "asc" } } },
-    });
-    return { images: updatedProduct?.images };
   }
 
   async updateProduct(

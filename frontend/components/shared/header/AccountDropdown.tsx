@@ -95,6 +95,13 @@ export default function AccountDropdown({ sellerApplication }: { sellerApplicati
                 <Heart className="h-4 w-4" /> Saved Items
             </Link>
             <Link
+                href="/stores?following=true"
+                onClick={() => setIsOpen(false)}
+                className="flex items-center gap-3 px-5 py-2.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition-colors"
+            >
+                <Store className="h-4 w-4" /> Stores I Follow
+            </Link>
+            <Link
                 href="/account/reviews"
                 onClick={() => setIsOpen(false)}
                 className="flex items-center gap-3 px-5 py-2.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition-colors"

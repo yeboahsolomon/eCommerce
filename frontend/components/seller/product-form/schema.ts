@@ -2,7 +2,8 @@ import * as z from "zod";
 import { toCedisText, toPesewas } from "@/lib/money";
 import type { CreateProductInput, Product } from "@/types";
 
-export const MAX_IMAGES = 8;
+/** The server refuses more (MAX_PRODUCT_IMAGES in backend/src/utils/validators.ts) */
+export const MAX_IMAGES = 5;
 
 // Every box holds text while typing; the checks read it as a number.
 const isNumber = (text: string) => text.trim() !== "" && Number.isFinite(Number(text));

@@ -4,7 +4,6 @@ import type {
   MySellerApplication,
   PayoutAccount,
   PayoutRequestResult,
-  PublicSellerProfile,
   SellerCoupon,
   SellerCouponInput,
   SellerOrderCloseResult,
@@ -117,12 +116,4 @@ export const sellerApi = {
     return request<unknown>('DELETE', `/seller/coupons/${id}`);
   },
 
-  // Public Shop
-  async getSellerBySlug(slug: string) {
-    return request<{ profile: PublicSellerProfile }>('GET', `/seller/${slug}`);
-  },
-
-  async getSellerShopProducts(slug: string, params?: { page?: number; limit?: number; sort?: string; search?: string; category?: string }) {
-    return request<{ products: Product[]; pagination: Pagination }>('GET', `/seller/${slug}/products`, undefined, { params });
-  },
 };

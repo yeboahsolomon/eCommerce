@@ -4,7 +4,7 @@ import { memo, useCallback, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ShoppingCart, Star, ImageOff, Heart, MapPin, BadgeCheck, SlidersHorizontal, Scale } from "lucide-react";
+import { ShoppingCart, Star, ImageOff, Heart, MapPin, Store, SlidersHorizontal, Scale } from "lucide-react";
 import { Product } from "@/types";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
@@ -14,15 +14,19 @@ interface ProductCardProps {
   product: Product;
   /** Load the image immediately — set for cards in the first visible row (LCP). */
   eager?: boolean;
+  /** On a store's own page its name and region are not news. */
+  hideSeller?: boolean;
 }
 
-function ProductCard({ product, eager = false }: ProductCardProps) {
+function ProductCard({ product, eager = false, hideSeller = false }: ProductCardProps) {
   const { addItem, cart } = useCart();
   const { isInWishlist, toggleWishlist } = useWishlist();
   const isWishlisted = isInWishlist(product.id);
   const isCompared = useCompare().some((p) => p.id === product.id);
   const [imgError, setImgError] = useState(false);
   const router = useRouter();
+  // Some short lists don't say; the server checks again before anything is sold.
+  const soldOut = product.inStock === false;
 
   const discount = product.comparePriceInPesewas
     ? Math.round(((product.comparePriceInPesewas - product.priceInPesewas) / product.comparePriceInPesewas) * 100)
@@ -89,6 +93,8 @@ function ProductCard({ product, eager = false }: ProductCardProps) {
               ? "bg-rose-500 text-white shadow-rose-500/30"
               : "bg-white/80 text-slate-400 hover:bg-white hover:text-rose-500 hover:shadow-md"
           }`}
+          aria-label={`Save ${product.name}`}
+          aria-pressed={isWishlisted}
           title={isWishlisted ? "Remove from Wishlist" : "Add to Wishlist"}
         >
           <Heart className={`h-4 w-4 transition-transform duration-200 ${isWishlisted ? "fill-current scale-110" : "group-hover:scale-105"}`} />
@@ -117,7 +123,7 @@ function ProductCard({ product, eager = false }: ProductCardProps) {
             src={product.image}
             alt={product.name}
             fill
-            className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+            className={`object-cover transition-transform duration-500 ease-out group-hover:scale-105 ${soldOut ? "opacity-60" : ""}`}
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
             loading={eager ? "eager" : "lazy"}
             fetchPriority={eager ? "high" : undefined}
@@ -129,8 +135,13 @@ function ProductCard({ product, eager = false }: ProductCardProps) {
           </div>
         )}
 
+        {soldOut && (
+          <span className="absolute bottom-3 left-3 z-10 rounded-full bg-slate-900 px-3 py-1 text-xs font-semibold text-white">Out of stock</span>
+        )}
+
         {/* Hover Overlay — Add to Cart */}
-        <div className="absolute inset-x-0 bottom-0 translate-y-full group-hover:translate-y-0 transition-transform duration-300 ease-out z-10">
+        {!soldOut && (
+        <div className="absolute inset-x-0 bottom-0 translate-y-full group-hover:translate-y-0 focus-within:translate-y-0 hidden [@media(hover:hover)]:md:block transition-transform duration-300 ease-out z-10">
           <div className="p-3 pt-6 bg-gradient-to-t from-white/95 via-white/80 to-transparent">
             <button
               onClick={handleAddToCart}
@@ -150,6 +161,7 @@ function ProductCard({ product, eager = false }: ProductCardProps) {
             </button>
           </div>
         </div>
+        )}
       </div>
 
       {/* ─── Details Section ─── */}
@@ -162,10 +174,10 @@ function ProductCard({ product, eager = false }: ProductCardProps) {
               {product.category.name}
             </span>
           )}
-          {product.category?.name && product.seller?.ghanaRegion && (
+          {!hideSeller && product.category?.name && product.seller?.ghanaRegion && (
             <span className="text-slate-200">·</span>
           )}
-          {product.seller?.ghanaRegion && (
+          {!hideSeller && product.seller?.ghanaRegion && (
             <span className="flex items-center gap-0.5 text-[11px] text-slate-400 truncate">
               <MapPin className="h-3 w-3 flex-shrink-0" />
               {product.seller.ghanaRegion}
@@ -203,9 +215,9 @@ function ProductCard({ product, eager = false }: ProductCardProps) {
         )}
 
         {/* Seller Badge */}
-        {product.seller && (
+        {!hideSeller && product.seller && (
           <div className="flex items-center gap-1 mt-0.5">
-            <BadgeCheck className="h-3 w-3 text-blue-500 flex-shrink-0" />
+            <Store className="h-3 w-3 text-slate-400 flex-shrink-0" aria-hidden="true" />
             <span className="text-[11px] text-slate-500 truncate max-w-[120px]">
               {product.seller.businessName}
             </span>
@@ -216,7 +228,7 @@ function ProductCard({ product, eager = false }: ProductCardProps) {
         <div className="flex-1 min-h-1" />
 
         {/* Price & Mobile Cart Button */}
-        <div className="flex items-end justify-between mt-1 pt-2.5 border-t border-slate-100/80">
+        <div className="flex items-end justify-between gap-1 mt-1 pt-2.5 border-t border-slate-100/80">
           <div className="flex flex-col">
             {comparePriceInCedis && (
               <span className="text-[11px] text-slate-400 line-through font-medium leading-none mb-0.5">
@@ -225,7 +237,7 @@ function ProductCard({ product, eager = false }: ProductCardProps) {
             )}
             <div className="flex items-baseline gap-0.5">
               <span className="text-[13px] font-semibold text-slate-500 leading-none">₵</span>
-              <span className="text-xl sm:text-[22px] font-extrabold text-slate-900 leading-none tracking-tight tabular-nums">
+              <span className="text-lg min-[360px]:text-xl sm:text-[22px] font-extrabold text-slate-900 leading-none tracking-tight tabular-nums">
                 {mainPrice.whole}
               </span>
               <span className="text-[11px] font-bold text-slate-400 leading-none">.{mainPrice.decimal}</span>
@@ -233,9 +245,11 @@ function ProductCard({ product, eager = false }: ProductCardProps) {
           </div>
 
           {/* Mobile Cart Button */}
+          {!soldOut && (
           <button
             onClick={handleAddToCart}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-blue-600 md:hidden active:scale-95 transition-all duration-200 hover:bg-blue-600 hover:text-white"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600 [@media(hover:hover)]:md:hidden active:scale-95 transition-all duration-200 hover:bg-blue-600 hover:text-white"
+            aria-label={product.hasVariants ? `Choose options for ${product.name}` : `Add ${product.name} to cart`}
             title={product.hasVariants ? "Select Options" : "Add to Cart"}
           >
             {product.hasVariants ? (
@@ -246,6 +260,7 @@ function ProductCard({ product, eager = false }: ProductCardProps) {
               <ShoppingCart className="h-4 w-4" />
             )}
           </button>
+          )}
         </div>
       </div>
     </Link>

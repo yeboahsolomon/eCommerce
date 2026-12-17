@@ -119,60 +119,6 @@ describe('Product Routes', () => {
     });
   });
 
-  describe('PUT /api/products/:id/images', () => {
-    it('should allow seller to update their own product images', async () => {
-      // 1st lookup: ownership check; 2nd: the updated product returned to the client
-      mockPrisma.product.findUnique.mockResolvedValueOnce({
-        id: 'prod1',
-        slug: 'prod-1',
-        sellerId: testSeller.sellerProfile.id,
-      });
-
-      mockPrisma.$transaction.mockImplementation(async (callback: Function) => {
-        return callback(mockPrisma);
-      });
-
-      mockPrisma.productImage.deleteMany.mockResolvedValue({ count: 1 });
-      mockPrisma.productImage.createMany.mockResolvedValue({ count: 2 });
-      mockPrisma.product.findUnique.mockResolvedValueOnce({
-        id: 'prod1',
-        images: [
-          { url: '/new/img1.jpg', isPrimary: true },
-          { url: '/new/img2.jpg', isPrimary: false }
-        ]
-      });
-
-      const res = await request(app)
-        .put('/api/products/prod1/images')
-        .set('Cookie', getAuthCookie(testSeller))
-        .send({
-          images: [
-            { url: '/new/img1.jpg', isPrimary: true, sortOrder: 0 },
-            { url: '/new/img2.jpg', isPrimary: false, sortOrder: 1 }
-          ]
-        });
-
-      expect(res.status).toBe(200);
-      expect(res.body.success).toBe(true);
-      expect(mockPrisma.productImage.createMany).toHaveBeenCalled();
-    });
-
-    it('should return 403 if seller tries to update another sellers product', async () => {
-      // Product belongs to someone else
-      mockPrisma.product.findUnique.mockResolvedValue({
-        id: 'prod1',
-        sellerId: 'some-other-seller-id',
-      });
-
-      const res = await request(app)
-        .put('/api/products/prod1/images')
-        .set('Cookie', getAuthCookie(testSeller))
-        .send({ images: [] });
-
-      expect(res.status).toBe(403);
-    });
-  });
-
   describe('Seller-controlled fields', () => {
     it('should ignore isFeatured when a seller creates a product', async () => {
       mockPrisma.product.findUnique.mockResolvedValue(null);

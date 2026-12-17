@@ -13,6 +13,7 @@ import { SITE,telHref } from "@/lib/site";
 const FOOTER_LINKS = {
   shop: [
     { label: "Shop All Products", href: "/products" },
+    { label: "All Stores", href: "/stores" },
     { label: "Today's Deals", href: "/flash-sales" },
     { label: "Track Order", href: "/account/orders" },
     { label: "Become a Seller", href: "/seller/register" },

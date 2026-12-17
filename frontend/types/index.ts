@@ -351,6 +351,8 @@ export interface Coupon {
   startsAt: string | null;
   expiresAt: string | null;
   isActive: boolean;
+  /** Everybody sees the code on the store's page */
+  showOnStore: boolean;
   /** false: the sellers whose items are discounted pay for it */
   paidByPlatform: boolean;
   sellerId: string | null;
@@ -512,6 +514,8 @@ export interface ProductQueryParams {
 export interface ProductFacets {
   regions: { name: string; count: number }[];
   sellers: { slug: string; name: string; count: number }[];
+  /** Only when asked for one store */
+  categories?: { slug: string; name: string }[];
   price: { minInPesewas: number; maxInPesewas: number };
 }
 

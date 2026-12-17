@@ -96,15 +96,6 @@ it('pays out only to the saved account, whatever the request says', async () => 
   expect(mockPrisma.payout.create.mock.calls[0][0].data).toMatchObject({ destinationNumber: '0241234567', destinationName: 'Kwame Asante' });
 });
 
-it('keeps private details out of the public store page', async () => {
-  await request(app).get('/api/seller/kwames-palace');
-  const { select, where } = mockPrisma.sellerProfile.findUnique.mock.calls[0][0];
-  expect(where.isActive).toBe(true);
-  for (const field of ['mobileMoneyNumber', 'idCardNumber', 'idCardImage', 'taxId', 'businessPhone', 'businessEmail', 'commissionRate', 'userId']) {
-    expect(select).not.toHaveProperty(field);
-  }
-});
-
 it('treats a paused store like a closed one', () => {
   expect(isStoreClosed({ isActive: true, isPaused: true })).toBe(true);
   expect(isStoreClosed({ isActive: true, isPaused: false })).toBe(false);

@@ -24,7 +24,7 @@ export default function Pagination({
 }) {
   if (totalPages <= 1) return null;
   const btn =
-    "flex items-center gap-1 px-4 py-2.5 rounded-xl text-sm font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all";
+    "flex items-center gap-1 min-h-11 px-4 py-2.5 rounded-xl text-sm font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all";
 
   return (
     <nav className="flex items-center justify-center gap-2 mt-10 mb-4" aria-label="Pagination">
