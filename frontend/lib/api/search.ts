@@ -1,15 +1,22 @@
 import { request, type ApiResponse } from './client';
 import type { AxiosError } from 'axios';
-import type { Review, SearchResult, SearchSuggestion, Pagination, ProductQueryParams } from '../../types';
+import type { ProductReviewPage, ReviewInput, SearchResult, SearchSuggestion, Pagination, ProductQueryParams } from '../../types';
 import { axiosInstance } from '../axios';
 
 export const reviewsApi = {
-  async getProductReviews(productId: string, params?: { page?: number; limit?: number; sort?: string }) {
-    return request<{ reviews: Review[]; summary: import('../../types').ReviewSummary; pagination: Pagination }>('GET', `/reviews/product/${productId}`, undefined, { params });
+  async getProductReviews(
+    productId: string,
+    params?: { page?: number; limit?: number; sort?: string; rating?: number; photos?: boolean },
+  ) {
+    return request<ProductReviewPage>('GET', `/reviews/product/${productId}`, undefined, { params });
   },
 
-  async submitReview(productId: string, data: { rating: number; title?: string; comment?: string }) {
-    return request<{ review: Review }>('POST', `/reviews/product/${productId}`, data);
+  async submitReview(productId: string, data: ReviewInput) {
+    return request<{ id: string }>('POST', `/reviews/product/${productId}`, data);
+  },
+
+  async reportReview(id: string, data: { reason: string; description?: string }) {
+    return request<unknown>('POST', `/reviews/${id}/report`, data);
   },
 
   async getSellerRating(sellerId: string) {
@@ -19,6 +26,14 @@ export const reviewsApi = {
 
   async submitSellerReview(sellerId: string, data: { rating: number; comment?: string }) {
     return request<unknown>('POST', `/reviews/seller/${sellerId}`, data);
+  },
+
+  async updateSellerReview(sellerId: string, data: { rating: number; comment?: string }) {
+    return request<unknown>('PUT', `/reviews/seller/${sellerId}`, data);
+  },
+
+  async deleteSellerReview(sellerId: string) {
+    return request<unknown>('DELETE', `/reviews/seller/${sellerId}`);
   },
 };
 
@@ -43,7 +58,7 @@ export interface UploadedImage {
 }
 
 export const uploadsApi = {
-  async uploadImage(file: File, type: 'product' | 'avatar' = 'product'): Promise<ApiResponse<UploadedImage>> {
+  async uploadImage(file: File, type: 'product' | 'avatar' | 'review' = 'product'): Promise<ApiResponse<UploadedImage>> {
     const formData = new FormData();
     formData.append('image', file);
     formData.append('type', type);

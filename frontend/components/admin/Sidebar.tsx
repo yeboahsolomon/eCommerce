@@ -12,6 +12,7 @@ import {
   ShoppingCart,
   Package,
   Layers,
+  Star,
   Users,
   CreditCard,
   Wallet,
@@ -67,6 +68,7 @@ const sections: { title: string; links: NavLink[] }[] = [
     title: "Trust & Comms",
     links: [
       { href: "/admin/disputes", label: "Disputes", icon: AlertTriangle, badge: "openDisputes" },
+      { href: "/admin/reviews", label: "Reviews", icon: Star, badge: "reportedReviews" },
       { href: "/admin/announcements", label: "Announcements", icon: Megaphone },
     ],
   },

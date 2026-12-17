@@ -13,6 +13,8 @@ import type {
   AdminPayout,
   AdminProduct,
   AdminRecentOrder,
+  AdminReview,
+  AdminReviewKind,
   AdminSearchResults,
   AdminSellerApplication,
   AdminSellerDetail,
@@ -94,6 +96,23 @@ export const adminApi = {
   /** A category with products needs another one to move them to. */
   async deleteAdminCategory(id: string, moveProductsTo?: string) {
     return request<unknown>('DELETE', `/admin/categories/${id}`, { moveProductsTo });
+  },
+
+  // Reviews
+  async getAdminReviews(
+    kind: AdminReviewKind,
+    params?: { page?: number; limit?: number; status?: string; rating?: string; search?: string },
+  ) {
+    return request<{ reviews: AdminReview[]; pagination: Pagination }>(
+      'GET', kind === 'stores' ? '/admin/reviews/stores' : '/admin/reviews', undefined, { params });
+  },
+
+  async setAdminReviewVisible(kind: AdminReviewKind, id: string, visible: boolean) {
+    return request<unknown>('PUT', `/admin/reviews/${kind === 'stores' ? 'stores/' : ''}${id}/visibility`, { visible });
+  },
+
+  async dismissAdminReviewReports(id: string) {
+    return request<unknown>('POST', `/admin/reviews/${id}/dismiss-reports`);
   },
 
   // Notifications (the bell)

@@ -28,7 +28,7 @@ let hash: string;
 const sendDirect = vi.spyOn(emailService, 'sendDirect');
 
 const signedInAs = (overrides: object = {}) => {
-  const user = { ...testUser, password: hash, sellerProfile: null, sellerApplications: [], ...overrides };
+  const user = { ...testUser, password: hash, sellerProfile: null, sellerApplications: [], reviews: [], ...overrides };
   mockPrisma.user.findUnique.mockResolvedValue(user);
   mockPrisma.user.findUniqueOrThrow.mockResolvedValue(user);
 };

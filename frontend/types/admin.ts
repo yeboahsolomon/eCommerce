@@ -39,6 +39,27 @@ export interface AdminBadges {
   pendingApplications: number;
   openDisputes: number;
   pendingPayouts: number;
+  reportedReviews: number;
+}
+
+export type AdminReviewKind = 'products' | 'stores';
+
+/** A product review or a store rating, as the moderation page shows it. */
+export interface AdminReview {
+  id: string;
+  rating: number;
+  title: string | null;
+  comment: string | null;
+  images: string[];
+  sellerReply: string | null;
+  visible: boolean;
+  createdAt: string;
+  customer: { id: string; name: string };
+  /** The product or store, and its page in the shop */
+  subject: { name: string; link: string };
+  seller: { id: string; name: string } | null;
+  /** Not settled yet */
+  reports: { reason: string; description: string | null; by: string; date: string }[];
 }
 
 /** A category as the admin sees it (hidden ones included). */

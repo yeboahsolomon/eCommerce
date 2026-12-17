@@ -201,7 +201,7 @@ async function getActions(): Promise<AdminAction[]> {
 
   const [
     disputes, reports, riskyOrders, failedPayments, payouts, applications, oldApplications,
-    stalePending, staleProcessing, [stock],
+    stalePending, staleProcessing, reportedReviews, [stock],
   ] = await Promise.all([
     prisma.dispute.count({ where: { status: { in: ['OPEN', 'UNDER_REVIEW'] } } }),
     prisma.flaggedProduct.count({ where: { status: 'PENDING' } }),
@@ -212,6 +212,7 @@ async function getActions(): Promise<AdminAction[]> {
     prisma.sellerApplication.count({ where: { ...toReview, createdAt: { lt: aDayAgo } } }),
     prisma.order.count({ where: { status: 'PENDING', createdAt: { lt: aDayAgo } } }),
     prisma.order.count({ where: { status: 'PROCESSING', updatedAt: { lt: threeDaysAgo } } }),
+    prisma.review.count({ where: { reports: { some: { resolvedAt: null } } } }),
     prisma.$queryRaw<{ out: number; low: number }[]>`
       SELECT COUNT(*) FILTER (WHERE "stockQuantity" <= 0)::int AS "out",
              COUNT(*) FILTER (WHERE "stockQuantity" > 0)::int AS "low"
@@ -225,6 +226,8 @@ async function getActions(): Promise<AdminAction[]> {
       message: `${plural(disputes, 'dispute')} to settle`, link: '/admin/disputes' },
     { id: 'reports', severity: 'critical', title: 'Reported products', count: reports,
       message: `${plural(reports, 'report')} to check`, link: '/admin/disputes?tab=flagged' },
+    { id: 'reported-reviews', severity: 'attention', title: 'Reported reviews', count: reportedReviews,
+      message: `${plural(reportedReviews, 'review')} to check`, link: '/admin/reviews?status=reported' },
     { id: 'risky-orders', severity: 'critical', title: 'Flagged orders', count: riskyOrders,
       message: `${plural(riskyOrders, 'order')} flagged for review`, link: '/admin/orders?status=FLAGGED' },
     { id: 'failed-payments', severity: 'critical', title: 'Failed payments', count: failedPayments,

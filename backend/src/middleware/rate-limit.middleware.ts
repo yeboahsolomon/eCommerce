@@ -1,11 +1,37 @@
+import { createHmac, timingSafeEqual } from 'crypto';
+import type { Request } from 'express';
+import { ipKeyGenerator } from 'express-rate-limit';
+import { config } from '../config/env.js';
 import { rateLimit } from './rate-limiter-factory.js';
 
 // ==================== RATE LIMITERS ====================
 
-// General API rate limit - 100 requests per minute
+/**
+ * The web server builds product pages, store pages and the sitemap with
+ * requests of its own, on behalf of every visitor but from one address. It
+ * proves itself with a key made from the secret both servers already share
+ * (the same steps are in frontend/lib/axios.ts).
+ */
+const webServerKey = config.adminJwtSecret // only tests can run without it (config/env.ts)
+  ? createHmac('sha256', config.adminJwtSecret).update('web-server-requests').digest()
+  : null;
+
+export function isWebServer(req: Request): boolean {
+  if (!webServerKey || req.method !== 'GET') return false;
+  const key = Buffer.from(req.get('x-web-server-key') ?? '', 'hex');
+  return key.length === webServerKey.length && timingSafeEqual(key, webServerKey);
+}
+
+// Per minute. A page makes about 10 to 15 requests, and people on the same
+// mobile network or office often share one address.
+const VISITOR_LIMIT = 300;
+const WEB_SERVER_LIMIT = 6000;
+
+// General API rate limit
 export const generalLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 100,
+  max: (req) => (isWebServer(req) ? WEB_SERVER_LIMIT : VISITOR_LIMIT),
+  keyGenerator: (req) => (isWebServer(req) ? 'web-server' : ipKeyGenerator(req.ip ?? '')),
   message: {
     success: false,
     message: 'Too many requests, please try again later.',

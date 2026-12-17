@@ -97,10 +97,10 @@ export default function SellerDashboardPage() {
             color="orange"
          />
          <StatsCard 
-            title="Rating" 
-            value={stats.rating.toFixed(1)} 
+            title="Store Rating" 
+            value={stats.ratingCount > 0 ? stats.rating.toFixed(1) : "None yet"} 
             icon={Star}
-            subtext={`(${stats.ratingCount} reviews)`}
+            subtext={`(${stats.ratingCount} rating${stats.ratingCount === 1 ? "" : "s"})`}
             color="yellow"
          />
       </div>

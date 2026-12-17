@@ -1,5 +1,5 @@
 import { request } from './client';
-import type { Pagination } from '../../types';
+import type { Pagination, ReviewInput } from '../../types';
 import type { SellerOrderCloseResult } from '../../types/seller';
 
 // Product questions, stock alerts, returns, review votes/replies, notifications.
@@ -39,10 +39,32 @@ export interface MyReview {
   rating: number;
   title: string | null;
   comment: string | null;
+  images: string[];
   isVerifiedPurchase: boolean;
+  /** An admin took it off the store */
+  hidden: boolean;
   sellerReply: string | null;
   createdAt: string;
   product: { id: string; name: string; slug: string; image: string | null };
+}
+
+export interface MyReviewOverview {
+  /** Received, not reviewed yet */
+  waiting: { id: string; name: string; slug: string; image: string | null }[];
+  stores: {
+    sellerId: string;
+    rating: number;
+    comment: string | null;
+    hidden: boolean;
+    createdAt: string;
+    seller: { businessName: string; slug: string };
+  }[];
+}
+
+/** What the customer already wrote about the products and sellers of one order. */
+export interface OrderReviews {
+  products: { id: string; productId: string; rating: number; title: string | null; comment: string | null; images: string[] }[];
+  stores: { sellerId: string; rating: number; comment: string | null }[];
 }
 
 export interface SellerProductReview {
@@ -50,6 +72,7 @@ export interface SellerProductReview {
   rating: number;
   title: string | null;
   comment: string | null;
+  images: string[];
   isVerifiedPurchase: boolean;
   sellerReply: string | null;
   createdAt: string;
@@ -137,7 +160,14 @@ export const shopperApi = {
   async getMyProductReviews(params?: { page?: number; limit?: number }) {
     return request<{ reviews: MyReview[]; pagination: Pagination }>('GET', '/reviews/my-reviews', undefined, { params });
   },
-  async updateReview(id: string, data: { rating?: number; title?: string; comment?: string }) {
+  async getMyReviewOverview() {
+    return request<MyReviewOverview>('GET', '/reviews/my-overview');
+  },
+  async getOrderReviews(orderId: string) {
+    return request<OrderReviews>('GET', `/reviews/order/${orderId}`);
+  },
+  /** Replaces the whole review: an empty title or text is removed. */
+  async updateReview(id: string, data: ReviewInput) {
     return request<unknown>('PUT', `/reviews/${id}`, data);
   },
   async deleteReview(id: string) {

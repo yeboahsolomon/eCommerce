@@ -84,6 +84,7 @@ model User {
   productQuestions        ProductQuestion[]
   stockAlerts             StockAlert[]
   reviewVotes             ReviewVote[]
+  reviewReports           ReviewReport[]
 
   // Timestamps
   createdAt    DateTime       @default(now())
@@ -372,9 +373,12 @@ model SellerReview {
   rating  Int
   comment String?
 
+  isApproved Boolean @default(true) // false: hidden by an admin
+
   createdAt DateTime @default(now())
 
   @@index([sellerId])
+  @@index([userId])
 }
 
 // =================================================================
@@ -553,8 +557,10 @@ model Review {
   title   String?
   comment String?
 
+  images  String[] @default([]) // Photos the customer added
+
   isVerifiedPurchase Boolean @default(false)
-  isApproved         Boolean @default(false)
+  isApproved         Boolean @default(false) // false: hidden by an admin
 
   // The seller's public answer to this review
   sellerReply     String?
@@ -563,9 +569,11 @@ model Review {
   // "Was this helpful?" (count kept here so reviews can be sorted by it)
   helpfulCount Int          @default(0)
   votes        ReviewVote[]
+  reports      ReviewReport[]
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  editedAt  DateTime? // When the customer last changed it
 
   @@unique([productId, userId]) // One review per product per user
   @@index([productId])
@@ -1318,4 +1326,23 @@ model ReviewVote {
 
   @@unique([reviewId, userId])
   @@index([userId])
+}
+
+// A shopper or seller asks the admins to check a review
+model ReviewReport {
+  id       String @id @default(cuid())
+  review   Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  reviewId String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId   String
+
+  reason      String
+  description String?
+  resolvedAt  DateTime? // Set once an admin kept or hid the review
+
+  createdAt DateTime @default(now())
+
+  @@unique([reviewId, userId])
+  @@index([userId])
+  @@index([resolvedAt])
 }

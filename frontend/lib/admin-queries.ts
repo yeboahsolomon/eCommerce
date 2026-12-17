@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { adminAuthApi } from '@/lib/api/adminAuth';
 import type { ApiResponse } from '@/lib/api/client';
+import type { AdminReviewKind } from '@/types/admin';
 
 // ─────────────────────────────────────────────────────────────
 // Admin data fetching, in one place.
@@ -86,6 +87,8 @@ export const adminQueries = {
     queryOptions({ queryKey: ['admin', 'users', 'detail', id], queryFn: () => unwrap(api.getAdminUser(id)) }),
   categories: () =>
     queryOptions({ queryKey: ['admin', 'categories'], queryFn: () => unwrap(api.getAdminCategories()) }),
+  reviews: (kind: AdminReviewKind, params: ListParams & { rating?: string }) =>
+    queryOptions({ queryKey: ['admin', 'reviews', kind, params], queryFn: () => unwrap(api.getAdminReviews(kind, params)), ...list }),
   products: (params: ListParams) =>
     queryOptions({ queryKey: ['admin', 'products', params], queryFn: () => unwrap(api.getAdminProducts(params)), ...list }),
   payouts: (params: ListParams) =>
@@ -143,6 +146,9 @@ export const adminPagePrefetch: Record<string, () => { queryKey: readonly unknow
     adminQueries.transactionsSummary(),
   ],
   '/admin/disputes': () => [adminQueries.disputes(), adminQueries.flaggedProducts()],
+  '/admin/reviews': () => [
+    adminQueries.reviews('products', { page: 1, limit: 20, status: undefined, rating: undefined, search: undefined }),
+  ],
   '/admin/announcements': () => [adminQueries.announcements()],
   '/admin/settings': () => [adminQueries.profile(), adminQueries.config(), adminQueries.sessions()],
 };

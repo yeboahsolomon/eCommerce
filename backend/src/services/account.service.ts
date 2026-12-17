@@ -62,7 +62,7 @@ async function deleteOwnFiles(userId: string, urls: (string | null | undefined)[
   const base = (config.r2.publicUrl || '').replace(/\/+$/, '');
   if (!base) return;
   const keys = urls
-    .filter((url): url is string => !!url && [`${base}/avatars/${userId}/`, `${base}/products/${userId}/`].some((dir) => url.startsWith(dir)))
+    .filter((url): url is string => !!url && [`${base}/avatars/${userId}/`, `${base}/products/${userId}/`, `${base}/reviews/${userId}/`].some((dir) => url.startsWith(dir)))
     .map((url) => url.slice(base.length + 1));
   if (keys.length === 0) return;
   const { r2Service } = await import('./r2.service.js');
@@ -87,7 +87,7 @@ export const accountService = {
     const product = { select: { name: true, slug: true } };
     const mine = { where: { userId }, omit: { userId: true } } as const;
     const [
-      addresses, orders, reviews, sellerReviews, questions, wishlist, cart, stockAlerts,
+      addresses, orders, reviewReports, reviews, sellerReviews, questions, wishlist, cart, stockAlerts,
       notifications, returns, reportedProblems, reportedProducts, sellerApplications, store,
     ] = await Promise.all([
       prisma.address.findMany(mine),
@@ -112,6 +112,7 @@ export const accountService = {
         },
         orderBy: { createdAt: 'desc' },
       }),
+      prisma.reviewReport.findMany(mine),
       prisma.review.findMany({ ...mine, include: { product } }),
       prisma.sellerReview.findMany({ ...mine, include: { seller: { select: { businessName: true } } } }),
       prisma.productQuestion.findMany({ ...mine, include: { product } }),
@@ -135,7 +136,7 @@ export const accountService = {
       note: 'Amounts ending in "InPesewas", and wallet and payout amounts, are in pesewas (100 pesewas = 1 cedi).',
       profile, addresses, orders, returns, reviews, sellerReviews, questions,
       wishlist: wishlist?.items ?? [], cart: cart?.items ?? [], stockAlerts, notifications,
-      reportedProblems, reportedProducts, sellerApplications, store,
+      reportedProblems, reportedProducts, reportedReviews: reviewReports, sellerApplications, store,
     };
   },
 
@@ -155,6 +156,7 @@ export const accountService = {
       where: { id: userId },
       select: {
         email: true, firstName: true, password: true, avatarUrl: true,
+        reviews: { select: { images: true } },
         sellerProfile: { select: { id: true, idCardImage: true, logoUrl: true, bannerUrl: true } },
         sellerApplications: { select: { ghanaCardImageUrl: true, ghanaCardBackImageUrl: true, businessRegImageUrl: true } },
       },
@@ -180,6 +182,9 @@ export const accountService = {
           tx.refreshToken.deleteMany(own), tx.emailVerificationToken.deleteMany(own), tx.passwordResetToken.deleteMany(own),
           tx.address.deleteMany(own), tx.cart.deleteMany(own), tx.wishlist.deleteMany(own), tx.notification.deleteMany(own),
           tx.stockAlert.deleteMany(own), tx.sellerApplication.deleteMany(own),
+          tx.reviewReport.deleteMany(own),
+          // The words stay for other shoppers; photos could show the person or their home
+          tx.review.updateMany({ ...own, data: { images: [] } }),
           tx.productQuestion.deleteMany({ where: { userId, answeredAt: null } }),
           tx.emailLog.deleteMany({ where: { recipient: user.email } }),
           tx.securityLog.deleteMany({ where: { email: user.email } }),
@@ -234,7 +239,7 @@ export const accountService = {
     }
 
     await deleteOwnFiles(userId, [
-      user.avatarUrl, store?.idCardImage, store?.logoUrl, store?.bannerUrl,
+      user.avatarUrl, ...user.reviews.flatMap((r) => r.images), store?.idCardImage, store?.logoUrl, store?.bannerUrl,
       ...user.sellerApplications.flatMap((a) => [a.ghanaCardImageUrl, a.ghanaCardBackImageUrl, a.businessRegImageUrl]),
     ]);
     emailService

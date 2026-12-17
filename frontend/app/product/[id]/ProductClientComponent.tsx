@@ -443,7 +443,14 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
             </div>
           </div>
 
-          <ProductReviews productId={product.id} productName={product.name} />
+          <ProductReviews
+            productId={product.id}
+            productName={product.name}
+            onRatingChange={async () => {
+              const fresh = (await api.getProduct(product.id)).data?.product;
+              if (fresh) setProduct((p) => p && { ...p, averageRating: Number(fresh.averageRating) || 0, reviewCount: fresh.reviewCount });
+            }}
+          />
           {product.seller && <ProductQuestions productId={product.id} />}
         </div>
 

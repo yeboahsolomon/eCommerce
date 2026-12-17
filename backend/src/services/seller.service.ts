@@ -4,6 +4,7 @@ import { CreateSellerProfileInput, UpdateSellerProfileInput } from '../utils/val
 import { ApiError } from '../middleware/error.middleware.js';
 import { releaseSellerEarnings, syncOrderProgress } from './seller-order.service.js';
 import { RETURN_WINDOW_DAYS } from './return.service.js';
+import { reviewService } from './review.service.js';
 import { emailService } from './email.service.js';
 
 export class SellerService {
@@ -123,6 +124,7 @@ export class SellerService {
       pendingOrders,
       lowStockProducts,
       activeProducts,
+      storeRating,
       recentOrdersDb
     ] = await Promise.all([
       prisma.sellerOrder.count({ where: { sellerId } }),
@@ -144,6 +146,7 @@ export class SellerService {
       prisma.product.count({
         where: { sellerId, isActive: true }
       }),
+      reviewService.storeRating(sellerId),
       prisma.sellerOrder.findMany({
         where: { sellerId },
         include: {
@@ -163,8 +166,8 @@ export class SellerService {
         ordersGrowth: 0, // placeholder
         activeProducts,
         productsGrowth: 0, // placeholder
-        rating: 0, // placeholder until reviews implemented
-        ratingCount: 0, // placeholder
+        rating: storeRating.averageRating,
+        ratingCount: storeRating.totalReviews,
       },
       recentOrders: recentOrdersDb.map(o => ({
         id: o.id,

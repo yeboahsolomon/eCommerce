@@ -261,9 +261,13 @@ export interface Review {
   rating: number;
   title?: string;
   comment?: string;
+  /** Photos the customer added */
+  images: string[];
   isVerifiedPurchase: boolean;
   createdAt: string;
+  editedAt: string | null;
   sellerReply: string | null;
+  sellerRepliedAt: string | null;
   helpfulCount: number;
   /** The signed-in shopper's own vote / own review */
   votedHelpful: boolean;
@@ -278,7 +282,28 @@ export interface Review {
 export interface ReviewSummary {
   averageRating: number;
   totalReviews: number;
+  withPhotos: number;
   distribution: Record<1 | 2 | 3 | 4 | 5, number>;
+}
+
+/** What a customer can change in their review. */
+export interface ReviewInput {
+  rating: number;
+  title?: string;
+  comment?: string;
+  images?: string[];
+}
+
+export interface ProductReviewPage {
+  reviews: Review[];
+  summary: ReviewSummary;
+  /** The signed-in shopper's own review, on whichever page it is */
+  mine: { id: string; rating: number; title: string | null; comment: string | null; images: string[]; hidden: boolean } | null;
+  /** They received this product and haven't reviewed it yet */
+  canReview: boolean;
+  /** The viewer sells it, so they can't review it */
+  isOwnProduct: boolean;
+  pagination: Pagination;
 }
 
 // ==================== SEARCH ====================

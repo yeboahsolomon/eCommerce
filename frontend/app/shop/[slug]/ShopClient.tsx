@@ -1,7 +1,7 @@
 'use client';
 
 import { useParams,useSearchParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -49,11 +49,13 @@ export default function ShopClient() {
   const profile = sellerData?.data?.profile;
   const sellerId = profile?.id;
 
+  const [reviewLimit, setReviewLimit] = useState(10);
   // Fetch seller reviews (the endpoint is keyed by seller id, not slug)
   const { data: reviewsData } = useQuery({
-    queryKey: ['seller-reviews', sellerId],
-    queryFn: () => api.request<{ reviews: SellerReview[]; summary: SellerReviewSummary }>('GET', `/reviews/seller/${sellerId}`),
+    queryKey: ['seller-reviews', sellerId, reviewLimit],
+    queryFn: () => api.request<{ reviews: SellerReview[]; summary: SellerReviewSummary }>('GET', `/reviews/seller/${sellerId}`, undefined, { params: { limit: reviewLimit } }),
     enabled: !!sellerId,
+    placeholderData: keepPreviousData,
   });
 
   const products = productsData?.data?.products || [];
@@ -352,10 +354,19 @@ export default function ShopClient() {
                           />
                         ))}
                       </div>
-                      {review.comment && <p className="text-slate-600 text-sm leading-relaxed">{review.comment}</p>}
+                      {review.comment && <p className="text-slate-600 text-sm leading-relaxed whitespace-pre-line break-words">{review.comment}</p>}
                     </div>
                   </div>
                 ))}
+                {(reviewsSummary?.totalReviews ?? 0) > reviews.length && reviewLimit < 50 && (
+                  <button
+                    type="button"
+                    onClick={() => setReviewLimit((n) => n + 20)}
+                    className="mx-auto block text-sm font-semibold text-blue-600 hover:underline"
+                  >
+                    Show more reviews
+                  </button>
+                )}
               </div>
             ) : (
               <div className="text-center py-12 px-4 rounded-xl border border-dashed border-slate-200">

@@ -34,6 +34,8 @@ router.post(
         const key =
           req.body?.type === 'avatar'
             ? `avatars/${req.user!.id}/${uuid}.${ext}`
+            : req.body?.type === 'review'
+            ? `reviews/${req.user!.id}/${uuid}.webp`
             : `products/${req.user?.sellerProfile?.id || req.user?.id || 'temp'}/${uuid}.${ext}`;
 
         const url = await r2Service.uploadProcessedImage(req.file.buffer, key, req.file.mimetype);

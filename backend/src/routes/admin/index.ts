@@ -16,6 +16,7 @@ import transactionRoutes from './transactions.js';
 import settingsRoutes from './settings.js';
 import disputeRoutes from './disputes.js';
 import categoryRoutes from './categories.js';
+import reviewRoutes from './reviews.js';
 import announcementRoutes from './announcements.js';
 import notificationRoutes from './notifications.js';
 
@@ -40,6 +41,7 @@ import notificationRoutes from './notifications.js';
 //   /api/admin/users               → user management
 //   /api/admin/transactions        → payments
 //   /api/admin/disputes            → disputes and flagged products
+//   /api/admin/reviews             → product reviews and store ratings
 //   /api/admin/announcements       → announcements
 //   /api/admin/audit-logs          → audit log viewer
 //   /api/admin/settings            → admin profile, default commission, sample data
@@ -110,6 +112,7 @@ adminRouter.use('/audit-logs', adminAuditRoutes);
 adminRouter.use('/coupons', couponRoutes);
 
 adminRouter.use('/categories', categoryRoutes);
+adminRouter.use('/reviews', reviewRoutes);
 adminRouter.use('/transactions', transactionRoutes);
 adminRouter.use('/disputes', disputeRoutes);
 adminRouter.use('/announcements', announcementRoutes);

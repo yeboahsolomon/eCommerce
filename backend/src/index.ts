@@ -126,7 +126,7 @@ app.get('/api/csrf-token', (req: any, res) => {
 // Serve static files (uploaded images)
 app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
 
-// General rate limiting (100 req/min for most routes)
+// General rate limiting (see rate-limit.middleware.ts)
 app.use('/api', generalLimiter);
 
 // ==================== ROUTES ====================

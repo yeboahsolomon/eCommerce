@@ -40,6 +40,25 @@ export const fetchCsrfToken = async () => {
   return csrfTokenPromise;
 };
 
+/**
+ * Pages built on the web server ask the API for every visitor from one
+ * address. This key tells the API so, and it counts them apart from a single
+ * visitor's requests (backend: rate-limit.middleware.ts). In the browser the
+ * secret doesn't exist, and this never runs there.
+ */
+let webServerKeyPromise: Promise<string> | null = null;
+function webServerKey(): Promise<string> {
+  webServerKeyPromise ??= (async () => {
+    const secret = process.env.ADMIN_JWT_SECRET;
+    if (!secret) return '';
+    const text = new TextEncoder();
+    const key = await crypto.subtle.importKey('raw', text.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const signature = await crypto.subtle.sign('HMAC', key, text.encode('web-server-requests'));
+    return [...new Uint8Array(signature)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  })();
+  return webServerKeyPromise;
+}
+
 // Request interceptor to attach CSRF token
 axiosInstance.interceptors.request.use(async (config) => {
   const method = config.method?.toUpperCase();
@@ -48,6 +67,9 @@ axiosInstance.interceptors.request.use(async (config) => {
     if (token) {
       config.headers['X-CSRF-Token'] = token;
     }
+  } else if (typeof window === 'undefined') {
+    const key = await webServerKey();
+    if (key) config.headers['X-Web-Server-Key'] = key;
   }
   return config;
 });

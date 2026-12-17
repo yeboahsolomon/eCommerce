@@ -148,7 +148,7 @@ export class AdminSellerService {
     });
 
     const avgRating = await prisma.sellerReview.aggregate({
-      where: { sellerId: sellerProfileId },
+      where: { isApproved: true, sellerId: sellerProfileId },
       _avg: { rating: true },
     });
 

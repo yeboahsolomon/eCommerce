@@ -18,6 +18,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const products: MetadataRoute.Sitemap = [];
   for (let n = 1; products.length < MAX_PRODUCTS; n++) {
     const res = await api.getProducts({ page: n, limit: PAGE_SIZE });
+    // A failed page must not pass for the end: search engines would drop the rest.
+    if (!res.success) throw new Error(`Sitemap: ${res.message}`);
     const list = res.data?.products ?? [];
     products.push(...list.map((p) => page(`/product/${p.slug}`, 0.8, p.updatedAt)));
     const { pages, totalPages } = res.data?.pagination ?? {};

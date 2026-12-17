@@ -2,7 +2,8 @@
 
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
-import { use, useCallback, useEffect, useState } from "react";
+import { use, useCallback, useEffect, useState, type ComponentProps } from "react";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import Image from "next/image";
 import { Loader2,Package,MapPin,CreditCard,ArrowLeft,Printer,AlertCircle,ExternalLink,RotateCcw,ShoppingCart,Star,XCircle,Clock,CheckCircle2,Truck } from "lucide-react";
@@ -131,7 +132,12 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   const [isReporting, setIsReporting] = useState(false);
 
   const [returning, setReturning] = useState<SellerPart | null>(null);
-  const [reviewing, setReviewing] = useState<{ name: string; target: { productId: string } | { sellerId: string } } | null>(null);
+  const [reviewing, setReviewing] = useState<Pick<ComponentProps<typeof ReviewDialog>, "productName" | "target" | "initial"> | null>(null);
+  const { data: written, refetch: reloadWritten } = useQuery({
+    queryKey: ["order-reviews", id],
+    queryFn: async () => (await api.getOrderReviews(id)).data ?? null,
+    enabled: isAuthenticated,
+  });
   const [isRebuying, setIsRebuying] = useState(false);
   const [loadedAt, setLoadedAt] = useState(0);
   const { addItem } = useCart();
@@ -187,6 +193,16 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
     }
     setIsRebuying(false);
     router.push("/cart");
+  };
+
+  // Written before? Then the same button opens it for editing.
+  const reviewProduct = (productId: string, productName: string) => {
+    const mine = written?.products.find((r) => r.productId === productId);
+    setReviewing({ productName, target: mine ? { reviewId: mine.id } : { productId }, initial: mine });
+  };
+  const rateSeller = (sellerId: string, productName: string) => {
+    const mine = written?.stores.find((s) => s.sellerId === sellerId);
+    setReviewing({ productName, target: { sellerId, editing: !!mine }, initial: mine });
   };
 
   const handleCancelReturn = async (returnId: string) => {
@@ -372,10 +388,10 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                 )}
                 {part.status === "DELIVERED" && part.seller && part.sellerId && (
                   <button
-                    onClick={() => setReviewing({ name: part.seller!.businessName, target: { sellerId: part.sellerId! } })}
+                    onClick={() => rateSeller(part.sellerId!, part.seller!.businessName)}
                     className="inline-flex items-center gap-1.5 font-medium text-blue-600 hover:underline"
                   >
-                    <Star className="h-4 w-4" /> Rate seller
+                    <Star className="h-4 w-4" /> {written?.stores.some((s) => s.sellerId === part.sellerId) ? "Edit seller rating" : "Rate seller"}
                   </button>
                 )}
               </div>
@@ -422,10 +438,10 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                   </p>
                   {order.sellerOrders.some((part) => part.id === item.sellerOrderId && part.status === 'DELIVERED') && (
                      <button 
-                        onClick={() => setReviewing({ name: item.productName, target: { productId: item.productId } })}
+                        onClick={() => reviewProduct(item.productId, item.productName)}
                         className="text-sm font-medium text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition"
                      >
-                       Write a Review
+                       {written?.products.some((r) => r.productId === item.productId) ? "Edit your review" : "Write a Review"}
                      </button>
                   )}
                 </div>
@@ -525,9 +541,8 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
 
       {reviewing && (
         <ReviewDialog
-          productName={reviewing.name}
-          target={reviewing.target}
-          onSaved={() => undefined}
+          {...reviewing}
+          onSaved={() => void reloadWritten()}
           onClose={() => setReviewing(null)}
         />
       )}

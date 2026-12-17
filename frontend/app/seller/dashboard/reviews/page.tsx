@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Stars } from "@/components/product/ProductReviews";
+import ReportReviewButton from "@/components/product/ReportReviewButton";
+import ReviewPhotos from "@/components/product/ReviewPhotos";
 import AnswerBox from "@/components/seller/AnswerBox";
 import SellerList from "@/components/seller/SellerList";
 import { api } from "@/lib/api";
@@ -58,9 +60,11 @@ export default function SellerReviewsPage() {
             <Stars value={r.rating} />
             {r.title && <p className="font-medium text-slate-900">{r.title}</p>}
             {r.comment && <p className="text-sm text-slate-600 whitespace-pre-line break-words">{r.comment}</p>}
-            <p className="text-xs text-slate-400">
+            <ReviewPhotos images={r.images} />
+            <p className="text-xs text-slate-500">
               {r.user.firstName}, {new Date(r.createdAt).toLocaleDateString("en-GB")}{r.isVerifiedPurchase && ", verified purchase"}
             </p>
+            <ReportReviewButton reviewId={r.id} />
           </div>
           <AnswerBox value={r.sellerReply} label="Your reply" onSave={(text) => reply(r.id, text)} />
         </li>
