@@ -8,11 +8,13 @@ interface AnswerBoxProps {
   /** The answer already published, if any. */
   value: string | null;
   label: string;
+  /** Shows this button first, instead of an empty box right away. */
+  openWith?: string;
   onSave: (text: string) => Promise<boolean>;
 }
 
 /** Shows a published answer with an Edit button, or a box to write one. */
-export default function AnswerBox({ value, label, onSave }: AnswerBoxProps) {
+export default function AnswerBox({ value, label, openWith, onSave }: AnswerBoxProps) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(value ?? "");
   const [saving, setSaving] = useState(false);
@@ -21,11 +23,15 @@ export default function AnswerBox({ value, label, onSave }: AnswerBoxProps) {
     return (
       <div className="border-l-2 border-blue-200 bg-slate-50 rounded-r-lg px-4 py-3 text-sm">
         <p className="text-slate-700 whitespace-pre-line break-words">{value}</p>
-        <button type="button" onClick={() => { setText(value); setEditing(true); }} className="mt-1 text-blue-700 font-medium hover:underline">
+        <button type="button" onClick={() => { setText(value); setEditing(true); }} className="-mb-2 py-2 pr-4 text-blue-700 font-medium hover:underline">
           Edit
         </button>
       </div>
     );
+  }
+
+  if (!value && openWith && !editing) {
+    return <button type="button" onClick={() => setEditing(true)} className={buttonSecondary}>{openWith}</button>;
   }
 
   const submit = async (e: React.FormEvent) => {
@@ -41,6 +47,7 @@ export default function AnswerBox({ value, label, onSave }: AnswerBoxProps) {
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value)}
+        autoFocus={editing}
         required
         minLength={2}
         maxLength={1000}

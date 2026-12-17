@@ -24,15 +24,15 @@ export default function SetupList({ productCount }: { productCount?: number }) {
   if (done === steps.length) return null;
 
   return (
-    <section aria-label="Finish setting up" className="rounded-xl border border-blue-200 bg-blue-50 p-4 sm:p-5">
+    <section aria-label="Finish setting up" className="@container rounded-xl border border-blue-200 bg-blue-50 p-4 sm:p-5">
       <p className="text-sm font-semibold text-slate-900">Finish setting up your store: {done} of {steps.length} done</p>
-      <ul className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+      <ul className="mt-2 grid gap-x-6 @md:grid-cols-2">
         {steps.map((step) => (
           <li key={step.label} className="flex items-center gap-2 text-sm">
             {step.done ? <CheckCircle2 className="h-4 w-4 shrink-0 text-green-700" /> : <Circle className="h-4 w-4 shrink-0 text-slate-500" />}
             {step.done
-              ? <span className="text-slate-600">{step.label}</span>
-              : <Link href={step.href} className="font-medium text-blue-700 hover:underline">{step.label}</Link>}
+              ? <span className="py-1.5 text-slate-600">{step.label}</span>
+              : <Link href={step.href} className="flex-1 py-1.5 font-medium text-blue-700 hover:underline">{step.label}</Link>}
           </li>
         ))}
       </ul>

@@ -42,26 +42,41 @@ export default function SalesPanel({ data, period, onPeriod, refreshing }: {
       </div>
 
       <div className={cn("transition-opacity", refreshing && "opacity-50")}>
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-5 px-5 pt-5 sm:px-6 lg:grid-cols-[1.4fr_1.2fr_1fr_1fr_1fr]">
-          <Figure label="Sales" large>{formatPesewas(sales.totalInPesewas)}<Change percent={sales.change} days={data.days} /></Figure>
-          <Figure label="Orders" large>{orders.total}<Change percent={orders.change} days={data.days} /></Figure>
-          <Figure label="Average order">{orders.total ? formatPesewas(averageOrderInPesewas) : "None yet"}</Figure>
-          <Figure label="Store rating">{rating.count ? `${rating.average.toFixed(1)} of 5 (${rating.count})` : "None yet"}</Figure>
-          <Figure label="Ready to withdraw">
-            <Link href={`${DASHBOARD}/payouts`} className="text-blue-700 underline-offset-2 hover:underline">{formatPesewas(wallet.availableInPesewas)}</Link>
-          </Figure>
+        <dl className="flex flex-wrap gap-x-12 gap-y-4 px-5 pt-5 sm:px-6">
+          <Figure label="Sales" value={formatPesewas(sales.totalInPesewas)}><Change percent={sales.change} days={data.days} /></Figure>
+          <Figure label="Orders" value={orders.total}><Change percent={orders.change} days={data.days} /></Figure>
         </dl>
         <SalesChart series={data.series} />
+        <dl className="divide-y divide-slate-200 border-t border-slate-200 text-sm sm:grid sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <Detail label="Average order">{orders.total ? formatPesewas(averageOrderInPesewas) : "None yet"}</Detail>
+          <Detail label="Store rating">{rating.count ? `${rating.average.toFixed(1)} of 5 (${rating.count})` : "None yet"}</Detail>
+          <Detail label="Ready to withdraw">
+            <Link href={`${DASHBOARD}/payouts`} className="text-blue-700 underline-offset-2 hover:underline">{formatPesewas(wallet.availableInPesewas)}</Link>
+          </Detail>
+        </dl>
       </div>
     </section>
   );
 }
 
-function Figure({ label, large, children }: { label: string; large?: boolean; children: React.ReactNode }) {
+function Figure({ label, value, children }: { label: string; value: string | number; children: React.ReactNode }) {
   return (
-    <div className="min-w-0">
+    <div>
       <dt className="text-sm text-slate-600">{label}</dt>
-      <dd className={cn("mt-1 break-words font-semibold text-slate-900", large ? "text-2xl tracking-tight" : "text-base lg:pt-1.5")}>{children}</dd>
+      <dd className="mt-1">
+        <span className="block whitespace-nowrap text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">{value}</span>
+        {children}
+      </dd>
+    </div>
+  );
+}
+
+/** Label and value side by side on a phone, in three columns on anything wider. */
+function Detail({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex justify-between gap-4 px-5 py-3 sm:block sm:px-6 sm:py-4">
+      <dt className="text-slate-600">{label}</dt>
+      <dd className="font-semibold tabular-nums text-slate-900 sm:mt-0.5">{children}</dd>
     </div>
   );
 }

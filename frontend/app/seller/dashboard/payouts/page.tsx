@@ -9,6 +9,7 @@ import { Badge, Card, LoadError, Loading, PageHeader, panelClass, type Tone } fr
 import { useUrlFilters } from "@/components/seller/useUrlFilters";
 import { useStore } from "@/components/seller/useStore";
 import { api } from "@/lib/api";
+import { shortDate } from "@/lib/date";
 import { momoNetwork } from "@/lib/momo";
 import { formatCedis } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -23,7 +24,6 @@ const STATUS: Record<PayoutStatus, { label: string; tone: Tone }> = {
   CANCELLED: { label: "Declined", tone: "neutral" },
 };
 
-const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 export default function SellerPayoutsPage() {
   const filters = useUrlFilters();
@@ -46,22 +46,20 @@ export default function SellerPayoutsPage() {
     <div className="space-y-6">
       <PageHeader title="Payouts" description="What you have earned, and sending it to your mobile money." />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="space-y-6">
-          <Balances wallet={wallet.data.wallet} />
-          <section aria-labelledby="payouts-title" className={panelClass}>
-            <h2 id="payouts-title" className="px-5 pb-2 pt-5 font-semibold text-slate-900">Payouts you asked for</h2>
-            {!payouts.data?.payouts.length ? (
-              <p className="px-5 pb-6 pt-1 text-sm text-slate-600">{payouts.isError ? "These didn't load. Refresh the page to try again." : payouts.data ? "None yet." : "Loading"}</p>
-            ) : (
-              <ul className="divide-y divide-slate-200">{payouts.data.payouts.map((p) => <PayoutRow key={p.id} payout={p} />)}</ul>
-            )}
-          </section>
-        </div>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
+        <Balances wallet={wallet.data.wallet} />
         <Card title="Withdraw money" className="lg:row-span-2">
           {/* Starts empty again after each payout */}
           <PayoutRequestForm key={payouts.data?.payouts[0]?.id} available={wallet.data.wallet.currentBalance} account={account} openPayout={open} settingsHref={`${DASHBOARD}/settings?tab=payouts`} />
         </Card>
+        <section aria-labelledby="payouts-title" className={panelClass}>
+          <h2 id="payouts-title" className="px-5 pb-2 pt-5 font-semibold text-slate-900">Payouts you asked for</h2>
+          {!payouts.data?.payouts.length ? (
+            <p className="px-5 pb-6 pt-1 text-sm text-slate-600">{payouts.isError ? "These didn't load. Refresh the page to try again." : payouts.data ? "None yet." : "Loading"}</p>
+          ) : (
+            <ul className="divide-y divide-slate-200">{payouts.data.payouts.map((p) => <PayoutRow key={p.id} payout={p} />)}</ul>
+          )}
+        </section>
       </div>
 
       <section aria-labelledby="history-title">
@@ -116,7 +114,7 @@ function PayoutRow({ payout: p }: { payout: SellerPayout }) {
       </div>
       <div className="shrink-0 text-right">
         <Badge tone={status.tone}>{status.label}</Badge>
-        <p className="mt-1 text-slate-600">{date(p.processedAt ?? p.createdAt)}</p>
+        <p className="mt-1 text-slate-600">{shortDate(p.processedAt ?? p.createdAt)}</p>
       </div>
     </li>
   );
@@ -128,7 +126,7 @@ function HistoryRow({ entry }: { entry: WalletHistoryItem }) {
     <li className="flex items-start justify-between gap-4 px-5 py-3.5 text-sm">
       <div className="min-w-0">
         <p className="break-words font-medium text-slate-900">{entry.description || "Wallet change"}</p>
-        <p className="text-slate-600">{date(entry.createdAt)}{note && `. ${note}.`}</p>
+        <p className="text-slate-600">{shortDate(entry.createdAt)}{note && `. ${note}.`}</p>
       </div>
       <p className={cn("shrink-0 font-semibold tabular-nums", note ? "text-slate-500" : entry.amount > 0 ? "text-green-700" : "text-slate-900")}>
         {entry.changesTotal && entry.amount > 0 && "+"}{formatCedis(note ? Math.abs(entry.amount) : entry.amount)}

@@ -21,7 +21,7 @@ export default function BestSellers({ items, days }: { items: SellerOverview["be
                   {item.productImage ? <Image src={item.productImage} alt="" fill sizes="40px" className="object-cover" /> : <Package className="h-5 w-5 text-slate-400" />}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-slate-900">{item.productName}</span>
+                  <span className="line-clamp-2 text-sm font-medium text-slate-900">{item.productName}</span>
                   <span className="block text-sm text-slate-600">{item.unitsSold} sold</span>
                 </span>
                 <span className="text-sm font-semibold tabular-nums text-slate-900">{formatCedis(item.revenue)}</span>

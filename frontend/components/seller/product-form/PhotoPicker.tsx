@@ -58,11 +58,11 @@ export default function PhotoPicker({ images, onChange, onBusy, error }: {
       next.splice(to, 0, ...next.splice(from, 1));
       return next;
     });
-  const tool = "rounded-md bg-white p-1.5 text-slate-800 shadow hover:bg-slate-100 disabled:opacity-40";
+  const tool = "rounded-md bg-white p-2 text-slate-800 shadow hover:bg-slate-100 disabled:opacity-40";
 
   return (
     <div>
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]">
         {images.map((url, i) => (
           <li key={url} className="relative aspect-square overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
             <Image src={url} alt={i === 0 ? "Cover photo" : `Photo ${i + 1}`} fill sizes="(max-width: 640px) 50vw, 160px" className="object-cover" unoptimized />
@@ -79,7 +79,7 @@ export default function PhotoPicker({ images, onChange, onBusy, error }: {
           </li>
         ))}
         {room > 0 && (
-          <li className={cn(images.length === 0 && "col-span-2 sm:col-span-4")}>
+          <li className={cn(images.length === 0 && "col-span-full")}>
             <div
               {...getRootProps({ "aria-label": "Add photos", role: "button" })}
               className={cn(

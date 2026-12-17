@@ -13,6 +13,7 @@ import SellerList from "@/components/seller/SellerList";
 import { FilterTabs, PageHeader, panelClass } from "@/components/seller/ui";
 import { useUrlFilters } from "@/components/seller/useUrlFilters";
 import { api } from "@/lib/api";
+import { shortDate } from "@/lib/date";
 import { cn } from "@/lib/utils";
 
 const FILTERS = ["all", "unanswered"] as const;
@@ -71,11 +72,11 @@ export default function SellerReviewsPage() {
                   {r.comment && <p className="whitespace-pre-line break-words text-sm text-slate-700">{r.comment}</p>}
                   <ReviewPhotos images={r.images} />
                   <p className="text-xs text-slate-600">
-                    {r.user.firstName}, {new Date(r.createdAt).toLocaleDateString("en-GB")}{r.isVerifiedPurchase && ", verified purchase"}
+                    {r.user.firstName}, {shortDate(r.createdAt)}{r.isVerifiedPurchase && ", verified purchase"}
                   </p>
                   <ReportReviewButton reviewId={r.id} />
                 </div>
-                <AnswerBox value={r.sellerReply} label="Your reply" onSave={(text) => reply(r.id, text)} />
+                <AnswerBox value={r.sellerReply} label="Your reply" openWith="Reply" onSave={(text) => reply(r.id, text)} />
               </li>
             ))}
           </ul>

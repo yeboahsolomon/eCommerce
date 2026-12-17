@@ -30,9 +30,10 @@ export default function Pagination({
     <nav className="flex items-center justify-center gap-2 mt-10 mb-4" aria-label="Pagination">
       <button onClick={() => onChange(page - 1)} disabled={page <= 1} className={btn}>
         <ChevronLeft className="h-4 w-4" />
-        <span className="hidden sm:inline">Previous</span>
+        <span className="sr-only sm:not-sr-only">Previous</span>
       </button>
-      <div className="flex items-center gap-1">
+      <span className="px-3 text-sm font-medium text-slate-700 sm:hidden">Page {page} of {totalPages}</span>
+      <div className="hidden items-center gap-1 sm:flex">
         {pageNumbers(page, totalPages).map((n, i) =>
           n === "..." ? (
             <span key={`gap-${i}`} className="w-10 h-10 flex items-center justify-center text-slate-400 text-sm">
@@ -55,7 +56,7 @@ export default function Pagination({
         )}
       </div>
       <button onClick={() => onChange(page + 1)} disabled={page >= totalPages} className={btn}>
-        <span className="hidden sm:inline">Next</span>
+        <span className="sr-only sm:not-sr-only">Next</span>
         <ChevronRight className="h-4 w-4" />
       </button>
     </nav>

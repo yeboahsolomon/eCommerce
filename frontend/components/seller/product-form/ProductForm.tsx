@@ -10,8 +10,9 @@ import { toast } from "sonner";
 import { Input } from "@/components/ui/Input";
 import { DASHBOARD } from "@/components/seller/nav";
 import { unwrap, useRefreshSeller } from "@/components/seller/queries";
-import { Card, FormError, PageHeader, Switch, buttonPrimary, buttonSecondary, labelClass, selectClass, textareaClass } from "@/components/seller/ui";
+import { Card, FormError, PageHeader, Switch, buttonPrimary, buttonSecondary, labelClass, selectClass, stickyBarClass, textareaClass } from "@/components/seller/ui";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import type { Product } from "@/types";
 import CategorySelect from "./CategorySelect";
 import OptionsEditor from "./OptionsEditor";
@@ -63,13 +64,13 @@ export default function ProductForm({ product }: { product?: Product }) {
         className="space-y-6"
       >
         <div>
-          <Link href={PRODUCTS} className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-slate-900">
+          <Link href={PRODUCTS} className="-mt-2 mb-1 inline-flex items-center py-2 gap-1 text-sm font-medium text-slate-600 hover:text-slate-900">
             <ChevronLeft className="h-4 w-4" /> Products
           </Link>
           <PageHeader title={product ? "Edit product" : "Add a product"} description={product?.name} />
         </div>
 
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="space-y-6">
             <Card title="About the product">
               <div className="space-y-5">
@@ -117,7 +118,7 @@ export default function ProductForm({ product }: { product?: Product }) {
             </Card>
           </div>
 
-          <div className="space-y-6">
+          <div className="grid items-start gap-6 sm:grid-cols-2 xl:grid-cols-1">
             <Card title="Price">
               <div className="space-y-5">
                 <Input label="Price (₵)" inputMode="decimal" placeholder="0.00" {...register("price")} error={errors.price?.message} />
@@ -169,10 +170,10 @@ export default function ProductForm({ product }: { product?: Product }) {
           </div>
         </div>
 
-        <div className="sticky bottom-20 z-20 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-lg lg:bottom-4">
+        <div className={stickyBarClass}>
           <div className="flex items-center justify-end gap-2">
             <Link href={PRODUCTS} className={buttonSecondary}>Cancel</Link>
-            <button type="submit" disabled={isSubmitting || uploading} className={buttonPrimary}>
+            <button type="submit" disabled={isSubmitting || uploading} className={cn(buttonPrimary, "max-sm:flex-1")}>
               {(isSubmitting || uploading) && <Loader2 className="h-4 w-4 animate-spin" />}
               {uploading ? "Uploading photos" : product ? "Save product" : "Add product"}
             </button>

@@ -41,11 +41,11 @@ export default function SellerShell({ children }: { children: ReactNode }) {
   if (!isSeller) return <div className="min-h-dvh bg-slate-50"><Loading /></div>;
 
   return (
-    <div className="min-h-dvh bg-slate-50 text-slate-900 lg:pl-64">
+    <div className="min-h-dvh bg-slate-50 text-slate-900 md:pl-22 lg:pl-64">
       <a href="#main" className="sr-only z-[60] rounded-lg bg-white px-4 py-2 font-medium focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
         Skip to the page
       </a>
-      {menuOpen && <div className="fixed inset-0 z-40 bg-slate-900/50 lg:hidden" onClick={() => setMenuOpenOn(null)} aria-hidden="true" />}
+      {menuOpen && <div className="fixed inset-0 z-40 bg-slate-900/50 md:hidden" onClick={() => setMenuOpenOn(null)} aria-hidden="true" />}
       <Sidebar open={menuOpen} onClose={() => setMenuOpenOn(null)} pathname={pathname} />
 
       <div className="flex min-h-dvh min-w-0 flex-col">
@@ -57,7 +57,7 @@ export default function SellerShell({ children }: { children: ReactNode }) {
           </div>
         </header>
         <AnnouncementBanner />
-        <main id="main" className="mx-auto w-full max-w-6xl flex-1 overflow-x-clip px-4 py-6 pb-28 sm:px-6 lg:px-8 lg:py-8">
+        <main id="main" className="mx-auto w-full max-w-6xl flex-1 overflow-x-clip px-4 pb-28 pt-5 sm:px-6 md:pb-10 md:pt-6 lg:px-8 lg:py-8 2xl:max-w-[88rem]">
           <Suspense fallback={<Loading />}>{children}</Suspense>
         </main>
       </div>
@@ -105,30 +105,31 @@ function ViewStoreLink() {
 
 function Sidebar({ open, onClose, pathname }: { open: boolean; onClose: () => void; pathname: string }) {
   const { logout } = useAuth();
-  const footerLink = "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-blue-100 hover:bg-white/10 hover:text-white";
+  const footerLink = "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-blue-100 hover:bg-white/10 hover:text-white rail:flex-col rail:gap-1 rail:px-1 rail:py-2 rail:text-[11px]";
   return (
     <aside
       aria-label="Seller menu"
       className={cn(
         // "invisible" also keeps the closed menu out of the Tab order
-        "fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-blue-950 transition-[translate,visibility] duration-200 motion-reduce:transition-none lg:visible lg:translate-x-0",
+        "fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-blue-950 transition-[translate,visibility] duration-200 motion-reduce:transition-none md:visible md:w-22 md:translate-x-0 lg:w-64",
         open ? "visible translate-x-0" : "invisible -translate-x-full",
       )}
     >
-      <div className="flex h-16 shrink-0 items-center justify-between px-5">
-        <Link href={DASHBOARD} className="rounded text-white">
-          <span className="block font-bold leading-tight">{SITE.name}</span>
-          <span className="block text-sm text-amber-400">Seller dashboard</span>
+      <div className="flex h-16 shrink-0 items-center justify-between px-5 rail:justify-center rail:px-0">
+        <Link href={DASHBOARD} aria-label={`${SITE.name} seller dashboard`} className="rounded text-white">
+          <span className="hidden h-10 w-10 items-center justify-center rounded-lg bg-amber-400 text-lg font-bold text-blue-950 rail:flex">{SITE.name[0]}</span>
+          <span className="block font-bold leading-tight rail:hidden">{SITE.name}</span>
+          <span className="block text-sm text-amber-400 rail:hidden">Seller dashboard</span>
         </Link>
-        <button type="button" onClick={onClose} aria-label="Close menu" className="rounded-lg p-2 text-blue-100 hover:bg-white/10 lg:hidden">
+        <button type="button" onClick={onClose} aria-label="Close menu" className="rounded-lg p-2 text-blue-100 hover:bg-white/10 md:hidden">
           <X className="h-5 w-5" />
         </button>
       </div>
 
-      <nav aria-label="Dashboard" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+      <nav aria-label="Dashboard" className="flex-1 space-y-5 overflow-y-auto px-3 py-4 rail:space-y-0.5 rail:px-1.5 rail:py-2">
         {NAV_GROUPS.map((group, i) => (
           <div key={group.title ?? i}>
-            {group.title && <p className="px-3 pb-1.5 text-xs font-medium text-blue-300">{group.title}</p>}
+            {group.title && <p className="px-3 pb-1.5 text-xs font-medium text-blue-300 rail:hidden">{group.title}</p>}
             <ul className="space-y-0.5">
               {group.items.map((item) => <li key={item.href}><SidebarLink item={item} current={isCurrent(item.href, pathname)} /></li>)}
             </ul>
@@ -136,8 +137,8 @@ function Sidebar({ open, onClose, pathname }: { open: boolean; onClose: () => vo
         ))}
       </nav>
 
-      <div className="shrink-0 space-y-0.5 border-t border-white/10 p-3">
-        <Link href="/" className={footerLink}><ArrowLeft className="h-5 w-5 text-blue-300" /> Back to the shop</Link>
+      <div className="shrink-0 space-y-0.5 border-t border-white/10 p-3 rail:p-1.5">
+        <Link href="/" className={footerLink}><ArrowLeft className="h-5 w-5 text-blue-300" /> <span>Back<span className="rail:hidden"> to the shop</span></span></Link>
         <button type="button" onClick={logout} className={footerLink}><LogOut className="h-5 w-5 text-blue-300" /> Sign out</button>
       </div>
     </aside>
@@ -158,14 +159,14 @@ function SidebarLink({ item, current }: { item: NavItem; current: boolean }) {
       href={item.href}
       aria-current={current ? "page" : undefined}
       className={cn(
-        "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+        "relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors rail:flex-col rail:gap-1 rail:px-1 rail:py-2 rail:text-[11px]",
         current ? "bg-white text-blue-950" : "text-blue-100 hover:bg-white/10 hover:text-white",
       )}
     >
       <item.icon className={cn("h-5 w-5", current ? "text-blue-700" : "text-blue-300")} aria-hidden="true" />
       <span className="flex-1">{item.name}</span>
       {waiting > 0 && (
-        <span className="rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-blue-950">
+        <span className="rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-blue-950 rail:absolute rail:right-2.5 rail:top-1 rail:px-1.5 rail:py-0 rail:text-[10px] rail:leading-4">
           {shortCount(waiting)}<span className="sr-only"> waiting</span>
         </span>
       )}
@@ -175,7 +176,7 @@ function SidebarLink({ item, current }: { item: NavItem; current: boolean }) {
 
 function BottomBar({ pathname, menuOpen, onMenu }: { pathname: string; menuOpen: boolean; onMenu: () => void }) {
   return (
-    <nav aria-label="Quick links" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+    <nav aria-label="Quick links" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
       {BOTTOM_NAV.map((item) => <BottomLink key={item.href} item={item} current={isCurrent(item.href, pathname)} />)}
       <button type="button" onClick={onMenu} aria-expanded={menuOpen} className="flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium text-slate-600">
         <Menu className="h-5 w-5" aria-hidden="true" /> Menu

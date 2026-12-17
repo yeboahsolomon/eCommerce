@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Tablets: the seller dashboard menu is a narrow strip of icons. */
+@custom-variant rail (@media (width >= 48rem) and (width < 64rem));
+
 :root {
   /* Brand Colors - Deep Royal Blue & Vibrant Gold */
   --primary: 222 47% 11%;     /* #0f172a - Slate 900 equivalent */

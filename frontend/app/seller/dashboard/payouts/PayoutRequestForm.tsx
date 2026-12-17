@@ -65,7 +65,7 @@ export default function PayoutRequestForm({ available, account, openPayout, sett
       className="space-y-4"
     >
       <Input label="Amount (₵)" inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value.trim())} error={problem ?? undefined} />
-      <button type="button" onClick={() => setAmount(String(available))} className="text-sm font-medium text-blue-700 hover:underline">Withdraw everything ({formatCedis(available)})</button>
+      <button type="button" onClick={() => setAmount(String(available))} className="-my-2 block py-2 text-left text-sm font-medium text-blue-700 hover:underline">Withdraw everything ({formatCedis(available)})</button>
       <p className="text-sm text-slate-600">
         Goes to {account}. <Link href={settingsHref} className="font-medium text-blue-700 hover:underline">Change</Link>
       </p>

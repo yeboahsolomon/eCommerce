@@ -9,6 +9,7 @@ import SellerList from "@/components/seller/SellerList";
 import { Badge, ConfirmBox, PageHeader, buttonPrimary, buttonSecondary, panelClass } from "@/components/seller/ui";
 import { useUrlFilters } from "@/components/seller/useUrlFilters";
 import { api } from "@/lib/api";
+import { shortDate } from "@/lib/date";
 import { useNow } from "@/lib/client-hooks";
 import { formatPesewas } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -41,7 +42,7 @@ export default function SellerCouponsPage() {
         onPage={(next) => filters.set({ page: next })}
       >
         {(coupons) => (
-          <ul className="grid gap-4 md:grid-cols-2">
+          <ul className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
             {coupons.map((coupon) => (
               <CouponCard key={coupon.id} coupon={coupon} onEdit={() => setOpen({ kind: "form", coupon })} onDelete={() => setOpen({ kind: "delete", coupon })} />
             ))}
@@ -53,8 +54,6 @@ export default function SellerCouponsPage() {
     </div>
   );
 }
-
-const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 function useCouponState(coupon: SellerCoupon) {
   const now = useNow(60_000) ?? 0;
@@ -93,7 +92,7 @@ function CouponCard({ coupon, onEdit, onDelete }: { coupon: SellerCoupon; onEdit
         <li>Used {coupon.usageCount} {coupon.usageCount === 1 ? "time" : "times"}{coupon.usageLimit && ` of ${coupon.usageLimit}`}</li>
         {!!coupon.minOrderInPesewas && <li>For orders from {formatPesewas(coupon.minOrderInPesewas)}</li>}
         {coupon.discountType === "percentage" && !!coupon.maxDiscountInPesewas && <li>At most {formatPesewas(coupon.maxDiscountInPesewas)} off</li>}
-        <li>{coupon.expiresAt ? `${state.label === "Expired" ? "Ended on" : "Until"} ${day(coupon.expiresAt)}` : "No end date"}</li>
+        <li>{coupon.expiresAt ? `${state.label === "Expired" ? "Ended on" : "Until"} ${shortDate(coupon.expiresAt)}` : "No end date"}</li>
       </ul>
       <div className="mt-4 flex flex-wrap gap-2">
         <button type="button" onClick={onEdit} className={buttonSecondary}><Pencil className="h-4 w-4" /> Edit</button>

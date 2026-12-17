@@ -8,9 +8,10 @@ import { ExternalLink, Eye, EyeOff, Package, PackagePlus, Pencil, Trash2 } from 
 import { toast } from "sonner";
 import { DASHBOARD } from "@/components/seller/nav";
 import { unwrap, useRefreshSeller } from "@/components/seller/queries";
+import RowMenu, { menuItemClass } from "@/components/seller/RowMenu";
 import SearchBox from "@/components/seller/SearchBox";
 import SellerList from "@/components/seller/SellerList";
-import { Badge, ConfirmBox, FilterTabs, PageHeader, buttonPrimary, panelClass } from "@/components/seller/ui";
+import { Badge, ConfirmBox, FilterTabs, PageHeader, buttonPrimary, buttonSecondary, panelClass } from "@/components/seller/ui";
 import { useUrlFilters } from "@/components/seller/useUrlFilters";
 import { api } from "@/lib/api";
 import { formatPesewas } from "@/lib/money";
@@ -80,50 +81,38 @@ function ProductRow({ product, onDelete }: { product: Product; onDelete: () => v
     onError: (error) => toast.error(error.message),
   });
   const edit = `${DASHBOARD}/products/${product.id}/edit`;
-  const iconButton = "rounded-lg p-2.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40";
-  const toggleLabel = showing ? `Hide ${product.name}` : `Put ${product.name} on sale`;
 
   return (
-    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)_9rem_auto] sm:px-5">
-      <span className="relative flex h-14 w-14 items-center justify-center overflow-hidden rounded-lg bg-slate-100">
+    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-4 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)_9rem_auto] sm:items-center sm:px-5">
+      <span className="relative flex h-14 w-14 items-center justify-center overflow-hidden rounded-lg bg-slate-100 max-sm:row-span-2">
         {product.image ? <Image src={product.image} alt="" fill sizes="56px" className="object-cover" /> : <Package className="h-6 w-6 text-slate-400" />}
       </span>
       <div className="min-w-0">
         <Link href={edit} className="line-clamp-2 break-words font-medium text-slate-900 hover:underline">{product.name}</Link>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600">
           <span className="font-semibold tabular-nums text-slate-900">{formatPesewas(product.priceInPesewas)}</span>
-          <span>{product.category.name}</span>
+          <span className="max-sm:hidden">{product.category.name}</span>
           {product.hiddenByAdmin ? <Badge tone="red">Hidden by admin</Badge> : !showing && <Badge>Hidden</Badge>}
         </p>
       </div>
       <Stock product={product} />
-      <div className="col-start-2 -ml-2.5 flex sm:col-start-auto sm:ml-0 sm:w-36 sm:justify-end">
-        <Link href={edit} aria-label={`Edit ${product.name}`} title="Edit" className={iconButton}><Pencil className="h-4 w-4" /></Link>
-        <button
-          type="button"
-          onClick={() => toggle.mutate()}
-          disabled={toggle.isPending || product.hiddenByAdmin}
-          aria-label={toggleLabel}
-          title={product.hiddenByAdmin ? "Hidden by an admin. Contact support to have it shown again." : showing ? "Hide" : "Put on sale"}
-          className={iconButton}
-        >
-          {showing ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-        </button>
-        {showing && (
-          <a href={`/product/${product.slug}`} target="_blank" rel="noopener" aria-label={`View ${product.name} in the shop`} title="View in the shop" className={iconButton}>
-            <ExternalLink className="h-4 w-4" />
-          </a>
-        )}
-        <button type="button" onClick={onDelete} aria-label={`Delete ${product.name}`} title="Delete" className={cn(iconButton, "hover:bg-red-50 hover:text-red-700")}>
-          <Trash2 className="h-4 w-4" />
-        </button>
+      <div className="-mr-2.5 flex items-center gap-1 max-sm:col-start-3 max-sm:row-start-1">
+        <Link href={edit} aria-label={`Edit ${product.name}`} className={cn(buttonSecondary, "max-sm:hidden")}>Edit</Link>
+        <RowMenu label={`More for ${product.name}`}>
+          <Link href={edit} className={cn(menuItemClass, "sm:hidden")}><Pencil className="h-4 w-4" /> Edit</Link>
+          <button type="button" onClick={() => toggle.mutate()} disabled={toggle.isPending || product.hiddenByAdmin} className={menuItemClass}>
+            {showing ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />} {showing ? "Hide from my store" : "Put on sale"}
+          </button>
+          {showing && <a href={`/product/${product.slug}`} target="_blank" rel="noopener" className={menuItemClass}><ExternalLink className="h-4 w-4" /> View in the shop</a>}
+          <button type="button" onClick={onDelete} className={cn(menuItemClass, "text-red-700 hover:bg-red-50")}><Trash2 className="h-4 w-4" /> Delete</button>
+        </RowMenu>
       </div>
     </li>
   );
 }
 
 function Stock({ product }: { product: Product }) {
-  const position = "col-start-2 text-sm sm:col-start-auto";
+  const position = "text-sm max-sm:col-start-2 max-sm:row-start-2";
   if (product.trackInventory === false) return <p className={cn(position, "text-slate-600")}>Stock not counted</p>;
 
   const limit = product.lowStockThreshold ?? 5;

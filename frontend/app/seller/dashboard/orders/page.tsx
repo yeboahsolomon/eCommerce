@@ -3,7 +3,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ShoppingBag } from "lucide-react";
 import { ORDER_STATUS } from "@/components/seller/OrderStatus";
-import { unwrap } from "@/components/seller/queries";
+import { unwrap, useTasks } from "@/components/seller/queries";
 import SearchBox from "@/components/seller/SearchBox";
 import SellerList from "@/components/seller/SellerList";
 import { FilterTabs, PageHeader } from "@/components/seller/ui";
@@ -19,6 +19,9 @@ export default function SellerOrdersPage() {
   const { page, search } = filters;
   const status = filters.oneOf("status", FILTERS);
 
+  const tasks = useTasks().data;
+  const waiting: Partial<Record<(typeof FILTERS)[number], number>> = { PENDING: tasks?.newOrders, PROCESSING: tasks?.toShip };
+
   const query = useQuery({
     queryKey: ["seller-orders", status, search, page],
     queryFn: () => unwrap(api.getSellerOrders({ page, search: search || undefined, status: status === "ALL" ? undefined : status })),
@@ -31,7 +34,7 @@ export default function SellerOrdersPage() {
       <SearchBox value={search} onSearch={(text) => filters.set({ search: text })} placeholder="Order number, customer or phone" />
       <FilterTabs
         label="Orders to show"
-        options={FILTERS.map((value) => ({ value, label: value === "ALL" ? "All" : ORDER_STATUS[value].label }))}
+        options={FILTERS.map((value) => ({ value, label: value === "ALL" ? "All" : ORDER_STATUS[value].label, count: waiting[value] }))}
         value={status}
         onChange={(value) => filters.set({ status: value === "ALL" ? undefined : value })}
       />

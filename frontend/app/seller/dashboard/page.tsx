@@ -6,7 +6,7 @@ import { PackagePlus } from "lucide-react";
 import { DASHBOARD } from "@/components/seller/nav";
 import { unwrap } from "@/components/seller/queries";
 import SetupList from "@/components/seller/SetupList";
-import { LoadError, Loading, PageHeader, buttonPrimary } from "@/components/seller/ui";
+import { LoadError, ListLoading, PageHeader, buttonPrimary } from "@/components/seller/ui";
 import { useUrlFilters } from "@/components/seller/useUrlFilters";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
@@ -36,21 +36,22 @@ export default function SellerOverviewPage() {
           </Link>
         }
       />
-      <TaskList />
-      {isError && !data ? (
-        <LoadError what="your sales figures" onRetry={refetch} />
-      ) : !data ? (
-        <Loading />
-      ) : (
-        <>
-          <SetupList productCount={data.activeProducts} />
-          <SalesPanel data={data} period={period} onPeriod={(days) => filters.set({ days })} refreshing={isPlaceholderData} />
-          <div className="grid items-start gap-6 lg:grid-cols-2">
-            <RecentOrders />
-            <BestSellers items={data.bestSellers} days={data.days} />
+      {/* One column, most urgent first; on a wide screen the short lists stand beside the sales. */}
+      <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start">
+        <div className="contents xl:order-2 xl:flex xl:flex-col xl:gap-6">
+          <div className="order-1 empty:hidden"><TaskList /></div>
+          {data && <div className="order-5 empty:hidden"><SetupList productCount={data.activeProducts} /></div>}
+          {data && <div className="order-4"><BestSellers items={data.bestSellers} days={data.days} /></div>}
+        </div>
+        <div className="contents xl:block xl:min-w-0 xl:space-y-6">
+          <div className="order-2">
+            {data
+              ? <SalesPanel data={data} period={period} onPeriod={(days) => filters.set({ days })} refreshing={isPlaceholderData} />
+              : isError ? <LoadError what="your sales figures" onRetry={refetch} /> : <ListLoading />}
           </div>
-        </>
-      )}
+          <div className="order-3"><RecentOrders /></div>
+        </div>
+      </div>
     </div>
   );
 }

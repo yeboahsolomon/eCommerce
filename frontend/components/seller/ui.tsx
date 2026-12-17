@@ -11,7 +11,7 @@ export function Card({ title, description, children, className }: { title: strin
   return (
     <section className={cn(panelClass, "p-5 sm:p-6", className)}>
       <h2 className="text-base font-semibold text-slate-900">{title}</h2>
-      {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
+      {description && <p className="mt-1 text-sm text-slate-600">{description}</p>}
       <div className="mt-5">{children}</div>
     </section>
   );
@@ -24,12 +24,10 @@ export const panelClass = "rounded-xl border border-slate-200 bg-white";
 
 export function PageHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
-        {description && <p className="mt-1 max-w-prose text-sm text-slate-600">{description}</p>}
-      </div>
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <h1 className="min-w-0 break-words text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
       {actions}
+      {description && <p className="basis-full text-sm text-slate-600">{description}</p>}
     </div>
   );
 }
@@ -47,15 +45,27 @@ export function Badge({ tone = "neutral", children }: { tone?: Tone; children: R
   return <span className={cn("inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium", TONES[tone])}>{children}</span>;
 }
 
-/** A row of choices that narrow a list; scrolls sideways on a phone. */
+/** Tabs that don't fit a phone scroll sideways, to the edge of the screen, and fade out where there are more. */
+export const tabStripClass =
+  "relative -mx-4 flex gap-1 overflow-x-auto border-b border-slate-200 px-4 [scrollbar-width:none] sm:-mx-6 sm:px-6 md:mx-0 md:px-0 max-md:pr-12 max-md:[mask-image:linear-gradient(to_right,black_calc(100%-3rem),transparent)]";
+
+/** A row of choices that narrow a list. */
 export function FilterTabs<F extends string>({ options, value, onChange, label = "Show" }: {
-  options: { value: F; label: string }[];
+  /** `count`: how many things wait there */
+  options: { value: F; label: string; count?: number }[];
   value: F;
   onChange: (value: F) => void;
   label?: string;
 }) {
+  const strip = useRef<HTMLDivElement>(null);
+  // Arriving through a link, the chosen tab may be past the edge of a phone.
+  useEffect(() => {
+    const chosen = strip.current?.querySelector<HTMLElement>("[aria-pressed=true]");
+    if (chosen) strip.current?.scrollTo({ left: chosen.offsetLeft - 64 });
+  }, [value]);
+
   return (
-    <div role="group" aria-label={label} className="flex gap-1 overflow-x-auto border-b border-slate-200">
+    <div ref={strip} role="group" aria-label={label} className={tabStripClass}>
       {options.map((option) => (
         <button
           key={option.value}
@@ -68,6 +78,7 @@ export function FilterTabs<F extends string>({ options, value, onChange, label =
           )}
         >
           {option.label}
+          {!!option.count && <span className="ml-1.5 rounded-full bg-amber-400 px-1.5 py-0.5 text-xs font-bold text-blue-950">{option.count}</span>}
         </button>
       ))}
     </div>
@@ -78,6 +89,24 @@ export function Loading() {
   return (
     <div role="status" className="flex justify-center py-20">
       <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+      <span className="sr-only">Loading</span>
+    </div>
+  );
+}
+
+/** Grey rows in the shape of a list, so the page doesn't jump when it arrives. */
+export function ListLoading() {
+  return (
+    <div role="status" className={cn(panelClass, "divide-y divide-slate-200")}>
+      {[0, 1, 2, 3].map((row) => (
+        <div key={row} className="flex animate-pulse items-center gap-4 px-4 py-5 motion-reduce:animate-none sm:px-5">
+          <span className="h-12 w-12 shrink-0 rounded-lg bg-slate-200" />
+          <span className="flex-1 space-y-2.5">
+            <span className="block h-4 w-2/5 rounded bg-slate-200" />
+            <span className="block h-3.5 w-3/5 rounded bg-slate-100" />
+          </span>
+        </div>
+      ))}
       <span className="sr-only">Loading</span>
     </div>
   );
@@ -104,7 +133,7 @@ export function LoadError({ what, onRetry }: { what: string; onRetry: () => void
   );
 }
 
-/** A window over the page. The browser keeps the keyboard inside it, and Escape closes it. */
+/** A window over the page; on a phone it sits at the bottom, near the thumb. The browser keeps the keyboard inside it, and Escape closes it. */
 export function Dialog({ title, onClose, busy = false, children }: { title: string; onClose: () => void; busy?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -122,7 +151,7 @@ export function Dialog({ title, onClose, busy = false, children }: { title: stri
         if (!busy) onClose();
       }}
       onMouseDown={(e) => e.target === ref.current && !busy && onClose()}
-      className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-900/50"
+      className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-900/50 max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:pb-[env(safe-area-inset-bottom)]"
     >
       <div className="p-5 sm:p-6">
         <div className="mb-4 flex items-start justify-between gap-4">
@@ -163,10 +192,14 @@ export function ConfirmBox({ title, children, confirmText, danger, busy, error, 
   );
 }
 
-export const DialogButtons = ({ children }: { children: ReactNode }) => <div className="mt-6 flex flex-wrap justify-end gap-2">{children}</div>;
+export const DialogButtons = ({ children }: { children: ReactNode }) => <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{children}</div>;
 
 export const FormError = ({ children }: { children?: ReactNode }) =>
   children ? <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{children}</p> : null;
+
+/** Holds a form's save button in view: on a phone right on top of the bottom bar, elsewhere floating. */
+export const stickyBarClass =
+  "sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 -mx-4 border-t border-slate-200 bg-white px-4 py-3 shadow-lg sm:-mx-6 sm:px-6 md:bottom-4 md:mx-0 md:rounded-xl md:border md:px-4";
 
 /** Appears once something changed, and stays in view until it's saved or undone. */
 export function SaveBar({ dirty, saving, onReset }: { dirty: boolean; saving: boolean; onReset: () => void }) {
@@ -179,7 +212,7 @@ export function SaveBar({ dirty, saving, onReset }: { dirty: boolean; saving: bo
 
   if (!dirty) return null;
   return (
-    <div className="sticky bottom-20 z-20 lg:bottom-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-lg">
+    <div className={cn(stickyBarClass, "flex flex-wrap items-center justify-between gap-3")}>
       <p className="text-sm font-medium text-slate-700">You have unsaved changes</p>
       <div className="flex gap-2">
         <button type="button" onClick={onReset} disabled={saving} className={buttonSecondary}>Undo</button>
@@ -215,7 +248,7 @@ export function Switch({ label, description, checked, onChange, disabled }: {
 }
 
 const field =
-  "w-full rounded-md border border-slate-300 bg-white px-3 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition";
+  "w-full rounded-md border border-slate-300 bg-white px-3 text-base placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition sm:text-sm";
 export const selectClass = cn(field, "h-10");
 export const textareaClass = cn(field, "py-2 resize-y");
 export const labelClass = "text-sm font-medium leading-none";

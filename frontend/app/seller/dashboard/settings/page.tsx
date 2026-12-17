@@ -9,7 +9,7 @@ import PayoutSection from "./PayoutSection";
 import PreferencesSection from "./PreferencesSection";
 import StoreSection from "./StoreSection";
 import SetupList from "@/components/seller/SetupList";
-import { LoadError, Loading, PageHeader } from "@/components/seller/ui";
+import { LoadError, Loading, PageHeader, tabStripClass } from "@/components/seller/ui";
 import { useStore } from "@/components/seller/useStore";
 
 const TABS = [
@@ -47,7 +47,7 @@ export default function SellerSettingsPage() {
         <div
           role="tablist"
           aria-label="Settings"
-          className="flex gap-1 overflow-x-auto border-b border-slate-200 mb-6 lg:mb-0 lg:flex-col lg:border-0 lg:sticky lg:top-24 lg:self-start"
+          className={cn(tabStripClass, "mb-6 lg:mb-0 lg:flex-col lg:border-0 lg:sticky lg:top-24 lg:self-start")}
           onKeyDown={(e) => {
             const step = ["ArrowRight", "ArrowDown"].includes(e.key) ? 1 : ["ArrowLeft", "ArrowUp"].includes(e.key) ? -1 : 0;
             if (!step) return;

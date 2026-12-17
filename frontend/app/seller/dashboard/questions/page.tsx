@@ -10,6 +10,7 @@ import SellerList from "@/components/seller/SellerList";
 import { FilterTabs, PageHeader, panelClass } from "@/components/seller/ui";
 import { useUrlFilters } from "@/components/seller/useUrlFilters";
 import { api } from "@/lib/api";
+import { shortDate } from "@/lib/date";
 import { cn } from "@/lib/utils";
 
 const FILTERS = ["waiting", "all"] as const;
@@ -66,7 +67,7 @@ export default function SellerQuestionsPage() {
                 <div>
                   <Link href={`/product/${q.product.slug}`} target="_blank" className="text-sm text-blue-700 hover:underline">{q.product.name}</Link>
                   <p className="break-words font-medium text-slate-900">{q.question}</p>
-                  <p className="text-xs text-slate-600">{q.user.firstName}, {new Date(q.createdAt).toLocaleDateString("en-GB")}</p>
+                  <p className="text-xs text-slate-600">{q.user.firstName}, {shortDate(q.createdAt)}</p>
                 </div>
                 <AnswerBox value={q.answer} label="Your answer" onSave={(text) => answer(q.id, text)} />
               </li>

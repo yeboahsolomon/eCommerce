@@ -33,9 +33,9 @@ export default function TaskList() {
   }
 
   return (
-    <section aria-labelledby="tasks-title" className="overflow-hidden rounded-xl border border-amber-300 bg-amber-50">
+    <section aria-labelledby="tasks-title" className="@container overflow-hidden rounded-xl border border-amber-300 bg-amber-50">
       <h2 id="tasks-title" className="px-5 pt-4 text-sm font-semibold text-amber-950">Waiting for you</h2>
-      <ul className="grid gap-x-6 px-2 pb-2 pt-1 sm:grid-cols-2">
+      <ul className="grid gap-x-6 px-2 pb-2 pt-1 @lg:grid-cols-2">
         {waiting.map(({ key, icon: Icon, one, many, href }) => (
           <li key={key}>
             <Link href={DASHBOARD + href} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-900 hover:bg-amber-100">

@@ -19,7 +19,7 @@ export default function RecentOrders() {
     <section aria-labelledby="recent-title" className={panelClass}>
       <div className="flex items-center justify-between px-5 pb-3 pt-5">
         <h2 id="recent-title" className="font-semibold text-slate-900">Latest orders</h2>
-        <Link href={`${DASHBOARD}/orders`} className="text-sm font-medium text-blue-700 hover:underline">All orders</Link>
+        <Link href={`${DASHBOARD}/orders`} className="-my-2 py-2 text-sm font-medium text-blue-700 hover:underline">All orders</Link>
       </div>
       {!data?.orders.length ? (
         <p className="px-5 pb-8 pt-2 text-sm text-slate-600">

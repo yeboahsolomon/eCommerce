@@ -1,6 +1,6 @@
 "use client";
 
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatPesewas } from "@/lib/money";
 import type { SellerOverview } from "@/types/seller";
 
@@ -15,25 +15,25 @@ const axisMoney = (pesewas: number) =>
 
 const tick = { fill: "#475569", fontSize: 12 };
 
-/** Sales per day. */
+/** Sales per day, as bars: each day stands on its own, and many days have none. */
 export default function SalesChart({ series }: { series: Day[] }) {
   if (series.every((day) => day.orders === 0)) {
     return <p className="px-6 pb-14 pt-12 text-center text-sm text-slate-600">No sales in this period. They will be drawn here, day by day.</p>;
   }
   return (
     <div className="px-2 pb-4 pt-6 sm:px-4">
-      <div className="h-64" aria-hidden="true">
+      <div className="h-52 sm:h-64" aria-hidden="true">
         <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 1, height: 1 }}>
-          <AreaChart data={series} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+          <BarChart data={series} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
             <CartesianGrid vertical={false} stroke="#e2e8f0" />
             <XAxis dataKey="date" tickFormatter={(date: string) => dayLabel(date)} axisLine={false} tickLine={false} tick={tick} tickMargin={10} minTickGap={32} />
             <YAxis tickFormatter={axisMoney} axisLine={false} tickLine={false} tick={tick} width={60} />
             <Tooltip
-              cursor={{ stroke: "#64748b" }}
+              cursor={{ fill: "#f1f5f9" }}
               content={({ active, payload }) => (active && payload?.[0] ? <DayTooltip day={payload[0].payload as Day} /> : null)}
             />
-            <Area type="linear" dataKey="salesInPesewas" stroke="#2563eb" strokeWidth={2} fill="#2563eb" fillOpacity={0.1} activeDot={{ r: 4, stroke: "#fff", strokeWidth: 2 }} />
-          </AreaChart>
+            <Bar dataKey="salesInPesewas" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={32} isAnimationActive={false} />
+          </BarChart>
         </ResponsiveContainer>
       </div>
       {/* The same numbers for people who can't see the chart */}
