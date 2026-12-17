@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { useEffect } from "react";
 import { cn } from "@/lib/utils";
+import UserAvatar from "@/components/shared/UserAvatar";
 
 import { SITE } from "@/lib/site";
 import { useLoginHref } from "@/lib/auth-redirect";
@@ -77,9 +78,7 @@ export default function MobileMenu({ isOpen, onClose, categories, sellerApplicat
           <div className="p-4 border-b border-slate-100">
              {isAuthenticated ? (
                 <div className="flex items-center gap-3 mb-4">
-                   <div className="h-10 w-10 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold">
-                     {user?.firstName?.[0] || 'U'}
-                   </div>
+                   <UserAvatar user={user} />
                    <div>
                      <p className="font-bold text-slate-900 leading-none">{user?.firstName} {user?.lastName}</p>
                      <p className="text-xs text-slate-500 mt-1">{user?.email}</p>

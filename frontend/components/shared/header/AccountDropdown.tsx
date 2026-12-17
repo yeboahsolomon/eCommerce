@@ -5,7 +5,7 @@ import Link from "next/link";
 import { User,Store,Heart,Bell,Star,LogOut,Package,Settings,ChevronDown } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useRef,useState,useEffect } from "react";
-import { cn } from "@/lib/utils";
+import UserAvatar from "@/components/shared/UserAvatar";
 
 import { useLoginHref } from "@/lib/auth-redirect";
 export default function AccountDropdown({ sellerApplication }: { sellerApplication?: MySellerApplication | null }) {
@@ -45,12 +45,7 @@ export default function AccountDropdown({ sellerApplication }: { sellerApplicati
         onClick={() => setIsOpen(!isOpen)}
         className="flex items-center gap-2 p-1.5 rounded-full hover:bg-slate-50 transition-colors group"
       >
-        <div className={cn(
-            "h-10 w-10 rounded-full flex items-center justify-center font-bold text-lg shadow-sm border-2 border-transparent group-hover:border-blue-100 transition-all",
-            "bg-blue-100 text-blue-600"
-        )}>
-          {user?.firstName?.[0] || 'U'}
-        </div>
+        <UserAvatar user={user} className="text-lg shadow-sm border-2 border-transparent group-hover:border-blue-100 transition-all" />
         <div className="hidden lg:flex flex-col items-start leading-tight">
           <span className="text-xs text-slate-500">Hello, {user?.firstName}</span>
           <span className="text-sm font-bold text-slate-900 flex items-center gap-1 group-hover:text-blue-600 transition-colors">

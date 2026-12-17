@@ -2,7 +2,7 @@
 
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
-import { useState,useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import PhoneVerificationModal from "@/components/auth/PhoneVerificationModal";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -41,6 +41,7 @@ export default function SettingsPage() {
     handleSubmit,
     formState: { errors, isDirty },
     reset,
+    getFieldState,
   } = useForm<ProfileFormValues>({
     resolver: zodResolver(profileSchema),
     defaultValues: {
@@ -50,8 +51,16 @@ export default function SettingsPage() {
     },
   });
 
-  // Update default values when user loads
-  // useEffect to reset form when user loads is good practice, or just key the form
+  // The page can open before the signed-in user has loaded, and the saved profile can change
+  // (a save here, a verified phone number): show what is saved, but never over unsaved typing.
+  const savedFirst = user?.firstName ?? "";
+  const savedLast = user?.lastName ?? "";
+  const savedPhone = user?.phone ?? "";
+  useEffect(() => {
+    if (!user) return;
+    const saved = { firstName: savedFirst, lastName: savedLast, phone: savedPhone };
+    if (!getFieldState("firstName").isDirty && !getFieldState("lastName").isDirty && !getFieldState("phone").isDirty) reset(saved);
+  }, [user, savedFirst, savedLast, savedPhone, reset, getFieldState]);
   
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -119,8 +128,8 @@ export default function SettingsPage() {
       const res = await updateProfile(data);
       if (res.success) {
         toast.success("Profile updated successfully");
-        reset(data); // Reset dirty state
-        router.refresh();
+        // Not edited any more: the form now follows the saved profile (with the number as stored)
+        reset(data);
       } else {
         toast.error(res.message || "Failed to update profile");
       }
@@ -193,6 +202,7 @@ export default function SettingsPage() {
                     width={96}
                     height={96}
                     className="h-full w-full object-cover"
+                    unoptimized
                   />
                ) : (
                   <span>{initials}</span>
