@@ -4,12 +4,14 @@
 
 generator client {
   provider        = "prisma-client-js"
-  previewFeatures = ["omitApi"]
+  previewFeatures = ["omitApi", "postgresqlExtensions"]
 }
 
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  // Trigram indexes: fast "contains" searches and spelling mistakes (search.service.ts)
+  extensions = [pg_trgm]
 }
 
 // =================================================================
@@ -308,6 +310,7 @@ model SellerProfile {
 
   @@index([isActive])
   @@index([isVerified])
+  @@index([businessName(ops: raw("gin_trgm_ops"))], type: Gin, map: "SellerProfile_businessName_trgm_idx")
 }
 
 // =================================================================
@@ -529,6 +532,8 @@ model Product {
   @@index([slug])
   @@index([sku])
   @@index([name])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Product_name_trgm_idx")
+  @@index([description(ops: raw("gin_trgm_ops"))], type: Gin, map: "Product_description_trgm_idx")
 }
 
 model ProductImage {
@@ -1394,4 +1399,14 @@ model ReviewReport {
   @@unique([reviewId, userId])
   @@index([userId])
   @@index([resolvedAt])
+}
+
+/// How many visitors searched a term on a day: the words only, never who searched. Feeds trending searches.
+model SearchTermDay {
+  term  String
+  day   DateTime @db.Date
+  count Int      @default(1)
+
+  @@id([term, day])
+  @@index([day])
 }

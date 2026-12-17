@@ -46,6 +46,24 @@ export function listingFilters(q: {
   return and;
 }
 
+/** What product lists send for each product (cards need the store, options and stock). */
+export const LISTING_INCLUDE = {
+  category: { select: { id: true, name: true, slug: true } },
+  images: { orderBy: { sortOrder: "asc" }, take: 5 },
+  variants: true,
+  seller: { select: { id: true, businessName: true, slug: true, ghanaRegion: true, businessAddress: true, logoUrl: true } },
+} satisfies Prisma.ProductInclude;
+
+export function toListingProduct<P extends Prisma.ProductGetPayload<{ include: typeof LISTING_INCLUDE }>>(product: P) {
+  return {
+    ...product,
+    priceInCedis: product.priceInPesewas / 100,
+    comparePriceInCedis: product.comparePriceInPesewas ? product.comparePriceInPesewas / 100 : null,
+    inStock: !product.trackInventory || product.stockQuantity > 0 || product.allowBackorder,
+    image: product.images[0]?.url || null,
+  };
+}
+
 /** A web address for this product name that no other product has. */
 async function freeSlug(name: string, ownId?: string): Promise<string> {
   const base = generateSlug(name);
@@ -258,21 +276,7 @@ export class ProductService {
     const [products, total] = await Promise.all([
       prisma.product.findMany({
         where,
-        include: {
-          category: { select: { id: true, name: true, slug: true } },
-          images: { orderBy: { sortOrder: "asc" }, take: 5 },
-          variants: true,
-          seller: {
-            select: {
-              id: true,
-              businessName: true,
-              slug: true,
-              ghanaRegion: true,
-              businessAddress: true,
-              logoUrl: true,
-            },
-          },
-        },
+        include: LISTING_INCLUDE,
         orderBy,
         skip,
         take: limitNum,
@@ -280,18 +284,7 @@ export class ProductService {
       prisma.product.count({ where }),
     ]);
 
-    const transformedProducts = products.map((product) => ({
-      ...product,
-      priceInCedis: product.priceInPesewas / 100,
-      comparePriceInCedis: product.comparePriceInPesewas
-        ? product.comparePriceInPesewas / 100
-        : null,
-      inStock:
-        !product.trackInventory ||
-        product.stockQuantity > 0 ||
-        product.allowBackorder,
-      image: product.images[0]?.url || null,
-    }));
+    const transformedProducts = products.map(toListingProduct);
 
     const result = {
       success: true,

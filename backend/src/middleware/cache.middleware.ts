@@ -10,6 +10,9 @@ interface CacheEntry {
 
 const cache = new Map<string, CacheEntry>();
 
+/** Oldest entries go first past this: each new search text is a new entry. */
+const MAX_ENTRIES = 2000;
+
 // Default TTL: 5 minutes
 const DEFAULT_TTL = 5 * 60 * 1000;
 
@@ -28,6 +31,8 @@ export const cacheService = {
   },
 
   set: (key: string, data: any, ttlMs: number = DEFAULT_TTL): void => {
+    cache.delete(key); // re-added at the end, as the newest
+    if (cache.size >= MAX_ENTRIES) cache.delete(cache.keys().next().value!);
     cache.set(key, {
       data,
       expiry: Date.now() + ttlMs,

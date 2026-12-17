@@ -1,253 +1,178 @@
 /**
- * Search Routes Tests
- * Tests: main search, suggestions, popular searches, validation, filters
+ * Search: what reaches the database, filters, sorting, suggestions and limits.
+ * The SQL itself was checked against PostgreSQL; here Prisma is mocked.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
-import cookieParser from 'cookie-parser';
 import request from 'supertest';
-import {
-  mockPrisma,
-  resetAllMocks,
-} from './test-helpers.js';
+import { mockPrisma, resetAllMocks } from './test-helpers.js';
 
-// ==================== MOCKS ====================
-
-vi.mock('../config/database.js', () => ({
-  default: mockPrisma,
-  prisma: mockPrisma,
-}));
-
-// Mock rate-limit middleware to pass through
-vi.mock('../middleware/rate-limit.middleware.js', () => ({
-  searchLimiter: (_req: any, _res: any, next: any) => next(),
-  generalLimiter: (_req: any, _res: any, next: any) => next(),
-  authLimiter: (_req: any, _res: any, next: any) => next(),
-}));
-
-// Mock cache middleware to pass through
-vi.mock('../middleware/cache.middleware.js', () => ({
-  cacheSearch: (_req: any, _res: any, next: any) => next(),
-}));
+vi.mock('../config/database.js', () => ({ default: mockPrisma, prisma: mockPrisma }));
+vi.mock('../middleware/rate-limit.middleware.js', () => {
+  const pass = (_req: any, _res: any, next: any) => next();
+  return { searchLimiter: pass, suggestionLimiter: pass, generalLimiter: pass, authLimiter: pass };
+});
+vi.mock('../middleware/cache.middleware.js', () => ({ cacheSearch: (_req: any, _res: any, next: any) => next() }));
 
 import searchRoutes from '../routes/search.routes.js';
-import { errorHandler, notFoundHandler } from '../middleware/error.middleware.js';
+import { errorHandler } from '../middleware/error.middleware.js';
+import { searchWords } from '../services/search.service.js';
+import { searchTrendsService, trendTerm } from '../services/search-trends.service.js';
 
-// ==================== APP SETUP ====================
+const app = express();
+app.use('/api/search', searchRoutes);
+app.use(errorHandler);
 
-function createApp() {
-  const app = express();
-  app.use(express.json());
-  app.use(cookieParser());
-  app.use('/api/search', searchRoutes);
-  app.use(notFoundHandler);
-  app.use(errorHandler);
-  return app;
-}
+const product = (id: string, fields: Record<string, unknown> = {}) => ({
+  id, name: id, slug: id, priceInPesewas: 1000, comparePriceInPesewas: null, trackInventory: true, allowBackorder: false,
+  stockQuantity: 5, hasVariants: false, images: [], averageRating: 0, createdAt: new Date(2026, 0, 1), salesCount: 0, ...fields,
+});
 
-const testSearchProduct = {
-  id: 'prod-search-1',
-  name: 'Nike Air Max 90',
-  slug: 'nike-air-max-90',
-  description: 'Classic running shoes with Air cushioning',
-  priceInPesewas: 120000,
-  comparePriceInPesewas: 150000,
-  stockQuantity: 25,
-  averageRating: 4.2,
-  reviewCount: 8,
-  isFeatured: false,
-  isActive: true,
-  metaTitle: null,
-  metaDescription: null,
-  categoryId: 'cat-shoes-1',
-  images: [{ url: '/uploads/nike-air-max.jpg' }],
-  category: { id: 'cat-shoes-1', name: 'Shoes', slug: 'shoes' },
-};
+/** The matches the database ranks, best first */
+const ranked = (...ids: string[]) => mockPrisma.$transaction.mockResolvedValue([[], ids.map((id, i) => ({ id, score: 100 - i }))]);
 
-// ==================== TESTS ====================
+beforeEach(() => {
+  resetAllMocks();
+  searchTrendsService.reset();
+  mockPrisma.$queryRaw = vi.fn().mockReturnValue('query');
+  mockPrisma.product.groupBy.mockResolvedValue([]);
+  mockPrisma.category.findMany.mockResolvedValue([]);
+  mockPrisma.sellerProfile.findMany.mockResolvedValue([]);
+});
 
-describe('Search Routes', () => {
-  let app: express.Express;
-
-  beforeEach(() => {
-    resetAllMocks();
-    app = createApp();
+describe('words', () => {
+  it('splits the search into distinct words without stray punctuation', () => {
+    expect(searchWords('  Red  shoes, RED size-9! ')).toEqual(['red', 'shoes', 'size-9']);
+    expect(searchWords('?!')).toEqual([]);
+    expect(searchWords('a b c d e f g h')).toHaveLength(6);
   });
 
-  // ===== MAIN SEARCH =====
+  it('sends the words to the database as values, never as SQL', async () => {
+    ranked();
+    await request(app).get('/api/search').query({ q: "x'; DROP TABLE \"Product\"; --" });
+    const sql = mockPrisma.$queryRaw.mock.calls.map(([s]: any[]) => s).find((s: any) => Array.isArray(s?.strings) && s.strings.join('').includes('FROM "Product"'));
+    expect(sql.strings.join('?')).not.toMatch(/drop/i);
+    expect(sql.values.join(' ')).toContain('drop');
+  });
+});
 
-  describe('GET /api/search', () => {
-    it('should return search results for a valid query', async () => {
-      mockPrisma.product.findMany.mockResolvedValue([testSearchProduct]);
-      mockPrisma.product.count.mockResolvedValue(1);
-
-      const res = await request(app).get('/api/search?q=nike');
-
-      expect(res.status).toBe(200);
-      expect(res.body.success).toBe(true);
-      expect(res.body.data.results).toHaveLength(1);
-      expect(res.body.data.results[0].name).toBe('Nike Air Max 90');
-      expect(res.body.data.results[0].priceInCedis).toBe(1200);
-      expect(res.body.data.pagination).toBeDefined();
-      expect(res.body.data.pagination.total).toBe(1);
-    });
-
-    it('should return empty results for non-matching query', async () => {
-      mockPrisma.product.findMany.mockResolvedValue([]);
-      mockPrisma.product.count.mockResolvedValue(0);
-
-      const res = await request(app).get('/api/search?q=zyxnonexistent');
-
-      expect(res.status).toBe(200);
-      expect(res.body.data.results).toHaveLength(0);
-      expect(res.body.data.pagination.total).toBe(0);
-    });
-
-    it('should return 400 for missing query parameter', async () => {
-      const res = await request(app).get('/api/search');
-      expect(res.status).toBe(400);
-    });
-
-    it('should apply price filters', async () => {
-      mockPrisma.product.findMany.mockResolvedValue([testSearchProduct]);
-      mockPrisma.product.count.mockResolvedValue(1);
-
-      const res = await request(app).get('/api/search?q=shoes&minPrice=10000&maxPrice=200000');
-
-      expect(res.status).toBe(200);
-      expect(res.body.data.filters.minPrice).toBe(100); // 10000 pesewas = ₵100
-      expect(res.body.data.filters.maxPrice).toBe(2000);
-    });
-
-    it('should apply category filter', async () => {
-      mockPrisma.category.findFirst.mockResolvedValue({
-        id: 'cat-shoes-1',
-        name: 'Shoes',
-        slug: 'shoes',
-        children: [],
-      });
-      mockPrisma.product.findMany.mockResolvedValue([testSearchProduct]);
-      mockPrisma.product.count.mockResolvedValue(1);
-
-      const res = await request(app).get('/api/search?q=air&category=shoes');
-
-      expect(res.status).toBe(200);
-      expect(res.body.data.filters.category).toBe('shoes');
-    });
-
-    it('should apply location and seller rating filters', async () => {
-      mockPrisma.product.findMany.mockResolvedValue([testSearchProduct]);
-      mockPrisma.product.count.mockResolvedValue(1);
-
-      const res = await request(app).get('/api/search?q=shoes&region=Greater%20Accra&minRating=4');
-
-      expect(res.status).toBe(200);
-      
-      // Verify prisma was called with the correct filters if supported by backend
-      const findManyCall = mockPrisma.product.findMany.mock.calls[0][0];
-      expect(findManyCall.where).toBeDefined();
-    });
-
-    it('should sort by price ascending', async () => {
-      mockPrisma.product.findMany.mockResolvedValue([testSearchProduct]);
-      mockPrisma.product.count.mockResolvedValue(1);
-
-      const res = await request(app).get('/api/search?q=shoes&sort=price_asc');
-
-      expect(res.status).toBe(200);
-      expect(res.body.data.filters.sort).toBe('price_asc');
-
-      // Verify orderBy includes priceInPesewas: 'asc'
-      const findManyCall = mockPrisma.product.findMany.mock.calls[0][0];
-      const hasAscSort = findManyCall.orderBy.some(
-        (o: Record<string, string>) => o.priceInPesewas === 'asc'
-      );
-      expect(hasAscSort).toBe(true);
-    });
-
-    it('should paginate results', async () => {
-      mockPrisma.product.findMany.mockResolvedValue([]);
-      mockPrisma.product.count.mockResolvedValue(50);
-
-      const res = await request(app).get('/api/search?q=shoes&page=3&limit=10');
-
-      expect(res.status).toBe(200);
-      expect(res.body.data.pagination.page).toBe(3);
-      expect(res.body.data.pagination.pages).toBe(5);
-
-      // Verify skip/take
-      const findManyCall = mockPrisma.product.findMany.mock.calls[0][0];
-      expect(findManyCall.skip).toBe(20); // (3-1) * 10
-      expect(findManyCall.take).toBe(10);
-    });
+describe('GET /api/search', () => {
+  it('asks for a search text, and refuses odd values', async () => {
+    for (const query of [{}, { q: '' }, { q: 'x', sort: 'cheap' }, { q: 'x', page: '-1' }, { q: 'x', minRating: '9' }, { q: 'x'.repeat(101) }]) {
+      expect((await request(app).get('/api/search').query(query)).status).toBe(400);
+    }
   });
 
-  // ===== SEARCH SUGGESTIONS =====
-
-  describe('GET /api/search/suggestions', () => {
-    it('should return product and category suggestions', async () => {
-      mockPrisma.product.findMany.mockResolvedValue([
-        { id: 'p1', name: 'Nike Air Max', slug: 'nike-air-max' },
-        { id: 'p2', name: 'Nike Free Run', slug: 'nike-free-run' },
-      ]);
-      mockPrisma.category.findMany.mockResolvedValue([
-        { id: 'c1', name: 'Nike Shoes', slug: 'nike-shoes' },
-      ]);
-
-      const res = await request(app).get('/api/search/suggestions?q=nike');
-
-      expect(res.status).toBe(200);
-      expect(res.body.success).toBe(true);
-      expect(res.body.data.suggestions).toHaveLength(3);
-
-      // Products come first
-      expect(res.body.data.suggestions[0].type).toBe('product');
-      expect(res.body.data.suggestions[2].type).toBe('category');
-    });
-
-    it('should return empty suggestions for short query', async () => {
-      const res = await request(app).get('/api/search/suggestions?q=n');
-
-      expect(res.status).toBe(200);
-      expect(res.body.data.suggestions).toHaveLength(0);
-    });
-
-    it('should limit product results to 5', async () => {
-      mockPrisma.product.findMany.mockResolvedValue([]);
-      mockPrisma.category.findMany.mockResolvedValue([]);
-
-      await request(app).get('/api/search/suggestions?q=shoes');
-
-      const productCall = mockPrisma.product.findMany.mock.calls[0][0];
-      expect(productCall.take).toBe(5);
-    });
+  it('keeps the best match first and sends what product cards need', async () => {
+    ranked('b', 'a');
+    mockPrisma.product.findMany
+      .mockResolvedValueOnce([product('a'), product('b')])
+      .mockResolvedValueOnce([product('a', { trackInventory: false, stockQuantity: 0 }), product('b', { hasVariants: true })]);
+    const res = await request(app).get('/api/search?q=shoe');
+    expect(res.status).toBe(200);
+    expect(res.body.data.products.map((p: any) => [p.id, p.inStock, p.hasVariants])).toEqual([['b', true, true], ['a', true, false]]);
+    expect(mockPrisma.product.findMany.mock.calls[1][0].include.seller).toBeDefined();
   });
 
-  // ===== POPULAR SEARCHES =====
+  it('sorts by price when asked, and pages after sorting', async () => {
+    ranked('a', 'b', 'c');
+    mockPrisma.product.findMany
+      .mockResolvedValueOnce([product('a', { priceInPesewas: 900 }), product('b', { priceInPesewas: 100 }), product('c', { priceInPesewas: 500 })])
+      .mockResolvedValueOnce([product('c'), product('a')]);
+    const res = await request(app).get('/api/search?q=x&sort=price_asc&limit=2&page=2');
+    expect(mockPrisma.product.findMany.mock.calls[1][0].where.id.in).toEqual(['a']);
+    expect(res.body.data.pagination).toEqual({ page: 2, limit: 2, total: 3, pages: 2 });
+  });
 
-  describe('GET /api/search/popular', () => {
-    it('should return popular search terms', async () => {
-      mockPrisma.product.findMany.mockResolvedValue([
-        { id: 'p1', name: 'Samsung Galaxy S24', slug: 'samsung-galaxy-s24' },
-        { id: 'p2', name: 'MacBook Pro M3', slug: 'macbook-pro-m3' },
-      ]);
+  it('applies the filters, and finds nothing in an unknown category', async () => {
+    ranked('a');
+    mockPrisma.category.findFirst.mockResolvedValue(null);
+    mockPrisma.product.findMany.mockResolvedValue([]);
+    await request(app).get('/api/search?q=x&inStock=true&onSale=true&minRating=4&minPrice=100&maxPrice=900&category=nope');
+    const where = JSON.stringify(mockPrisma.product.findMany.mock.calls[0][0].where);
+    for (const part of ['"trackInventory":false', '"gte":4', '"gte":100', '"lte":900', '"categoryId":{"in":[]}']) expect(where).toContain(part);
+    // Category counts ignore the chosen category, so the shopper can switch
+    expect(JSON.stringify(mockPrisma.product.groupBy.mock.calls[0][0].where)).not.toContain('categoryId');
+  });
 
-      const res = await request(app).get('/api/search/popular');
+  it('answers quickly when nothing matches', async () => {
+    ranked();
+    const res = await request(app).get('/api/search?q=zzzz');
+    expect(res.body.data).toMatchObject({ products: [], categories: [], pagination: { total: 0 } });
+    expect(mockPrisma.product.findMany).not.toHaveBeenCalled();
+  });
+});
 
+describe('GET /api/search/suggestions', () => {
+  it('offers products, categories and stores', async () => {
+    ranked('p1');
+    mockPrisma.product.findMany.mockResolvedValue([{ id: 'p1', name: 'Kente cloth', slug: 'kente-cloth' }]);
+    mockPrisma.category.findMany.mockResolvedValue([{ id: 'c1', name: 'Kente', slug: 'kente' }]);
+    mockPrisma.sellerProfile.findMany.mockResolvedValue([{ id: 's1', businessName: 'Kente House', slug: 'kente-house' }]);
+    const res = await request(app).get('/api/search/suggestions?q=kente');
+    expect(res.body.data.suggestions.map((s: any) => `${s.type}:${s.slug}`)).toEqual(['product:kente-cloth', 'category:kente', 'store:kente-house']);
+    expect(res.headers['cache-control']).toContain('max-age=60');
+    expect(mockPrisma.sellerProfile.findMany.mock.calls[0][0].where).toMatchObject({ isActive: true, isPaused: false });
+  });
+
+  it('ignores one letter, and a text sent twice no longer breaks it', async () => {
+    for (const q of ['k', ['ab', 'cd']]) {
+      const res = await request(app).get('/api/search/suggestions').query({ q });
       expect(res.status).toBe(200);
-      expect(res.body.success).toBe(true);
-      expect(res.body.data.popular).toHaveLength(2);
-      expect(res.body.data.popular[0]).toHaveProperty('text');
-      expect(res.body.data.popular[0]).toHaveProperty('slug');
-    });
+      expect(res.body.data.suggestions).toEqual([]);
+    }
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
+});
 
-    it('should order by featured products first', async () => {
-      mockPrisma.product.findMany.mockResolvedValue([]);
-      await request(app).get('/api/search/popular');
+describe('result cache', () => {
+  it('keeps a bounded number of answers', async () => {
+    const { cacheService } = await vi.importActual<typeof import('../middleware/cache.middleware.js')>('../middleware/cache.middleware.js');
+    cacheService.clear();
+    for (let i = 0; i < 2100; i++) cacheService.set(`search:${i}`, i);
+    expect(cacheService.stats().size).toBe(2000);
+    expect(cacheService.get('search:0')).toBeNull();
+    expect(cacheService.get('search:2099')).toBe(2099);
+    cacheService.clear();
+  });
+});
 
-      const findManyCall = mockPrisma.product.findMany.mock.calls[0][0];
-      expect(findManyCall.orderBy[0]).toEqual({ isFeatured: 'desc' });
-    });
+describe('trending searches', () => {
+  it('counts only terms that are safe to show others', () => {
+    expect(trendTerm('  Kente   CLOTH ')).toBe('kente cloth');
+    expect(trendTerm('a')).toBeNull();
+    expect(trendTerm('call 024 123 4567')).toBeNull();
+    expect(trendTerm('kofi@mail.com')).toBeNull();
+    expect(trendTerm('12345')).toBeNull();
+    expect(trendTerm('one two three four five six')).toBeNull();
+  });
+
+  it('counts a search once per visitor a day, and only its first page', async () => {
+    ranked();
+    mockPrisma.product.findMany.mockResolvedValue([]);
+    await request(app).get('/api/search?q=Kente');
+    await request(app).get('/api/search?q=kente%20');
+    await request(app).get('/api/search?q=sandals&page=2');
+    await new Promise((r) => setImmediate(r));
+    expect(mockPrisma.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.$executeRaw.mock.calls[0].slice(1)).toEqual(['kente', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)]);
+  });
+
+  it('lists the most searched terms that still find products, topped up with liked products', async () => {
+    mockPrisma.searchTermDay.deleteMany.mockResolvedValue({ count: 0 });
+    mockPrisma.searchTermDay.groupBy.mockResolvedValue([
+      { term: 'kente', _sum: { count: 9 } },
+      { term: 'gone item', _sum: { count: 5 } },
+    ]);
+    mockPrisma.$transaction
+      .mockResolvedValueOnce([[], [{ id: 'p1', score: 50 }]])
+      .mockResolvedValueOnce([[], []]);
+    mockPrisma.product.findMany.mockResolvedValue([{ name: 'Kente', slug: 'kente-1' }, { name: 'Shea Butter', slug: 'shea' }]);
+
+    const res = await request(app).get('/api/search/popular');
+    expect(res.status).toBe(200);
+    expect(res.body.data.popular).toEqual([{ text: 'kente', slug: 'kente' }, { text: 'Shea Butter', slug: 'shea' }]);
+    expect(mockPrisma.searchTermDay.groupBy).toHaveBeenCalledWith(expect.objectContaining({ having: { count: { _sum: { gte: 3 } } } }));
   });
 });

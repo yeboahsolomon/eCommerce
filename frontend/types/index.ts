@@ -314,27 +314,22 @@ export interface ProductReviewPage {
 
 // ==================== SEARCH ====================
 
-export interface SearchResult {
-  id: string;
-  name: string;
-  slug: string;
-  description?: string;
-  priceInCedis: number;
-  comparePriceInCedis?: number | null;
-  image: string | null;
-  category: Category;
-  averageRating: number;
-  reviewCount: number;
-  inStock: boolean;
-  isFeatured: boolean;
+export type SearchSort = 'relevance' | 'newest' | 'price_asc' | 'price_desc' | 'rating' | 'best_selling';
+
+/** GET /search */
+export interface SearchResponse {
+  query: string;
+  products: Product[];
+  /** Categories of the matches, with how many each has */
+  categories: { slug: string; name: string; count: number }[];
+  pagination: Pagination;
 }
 
 export interface SearchSuggestion {
-  type: 'product' | 'category';
+  type: 'product' | 'category' | 'store';
   id: string;
   text: string;
   slug: string;
-  description: string;
 }
 
 // ==================== COUPONS ====================

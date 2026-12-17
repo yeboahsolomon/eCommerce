@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState,useEffect } from "react";
-import { ShoppingBag,Menu,Heart,Search as SearchIcon } from "lucide-react";
+import { ShoppingBag,Menu,Heart,Search as SearchIcon,ArrowLeft } from "lucide-react";
 import { motion } from "framer-motion";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
@@ -34,6 +34,8 @@ export default function Header() {
   const [isMegaMenuOpen, setIsMegaMenuOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isMiniCartOpen, setIsMiniCartOpen] = useState(false);
+  // Phones: the search icon opens a search box across the header
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
   
   // Scroll & Sticky State
   const [isScrolled, setIsScrolled] = useState(false);
@@ -105,6 +107,7 @@ export default function Header() {
     setIsMegaMenuOpen(false);
     setIsMobileMenuOpen(false);
     setIsMiniCartOpen(false);
+    setIsSearchOpen(false);
   }
 
   return (
@@ -114,7 +117,7 @@ export default function Header() {
         className={cn(
             "fixed top-0 left-0 right-0 z-40 transition-all duration-300",
             isScrolled ? "bg-white/95 backdrop-blur-md shadow-sm border-b border-slate-200" : "bg-white border-b border-slate-200",
-            isVisible ? "translate-y-0" : "-translate-y-full"
+            isVisible || isSearchOpen ? "translate-y-0" : "-translate-y-full"
         )}
       >
         <div className={cn(
@@ -122,6 +125,16 @@ export default function Header() {
              isScrolled ? "h-[60px]" : "h-[72px]"
         )}>
           
+          {/* Phone search: covers the header row while open */}
+          {isSearchOpen && (
+            <div className="md:hidden absolute inset-x-0 top-0 z-10 flex items-center gap-1 bg-white px-2" style={{ height: isScrolled ? 60 : 72 }}>
+              <button type="button" onClick={() => setIsSearchOpen(false)} aria-label="Close search" className="shrink-0 p-2.5 text-slate-600 hover:bg-slate-100 rounded-full">
+                <ArrowLeft className="h-6 w-6" />
+              </button>
+              <Search autoFocus className="flex-1 max-w-none" onDone={() => setIsSearchOpen(false)} onCancel={() => setIsSearchOpen(false)} />
+            </div>
+          )}
+
           {/* LEFT: Mobile Menu & Logo */}
           <div className="flex items-center gap-1 sm:gap-3 lg:gap-8 shrink-0">
              {/* Mobile Hamburger */}
@@ -153,9 +166,9 @@ export default function Header() {
           <div className="flex items-center gap-1 lg:gap-4 shrink-0">
              
              {/* Search (phones; tablets and up have the search bar) */}
-             <Link href="/search" aria-label="Search" className="md:hidden p-2 text-slate-600 hover:bg-slate-100 rounded-full">
+             <button type="button" onClick={() => setIsSearchOpen(true)} aria-label="Search" aria-expanded={isSearchOpen} className="md:hidden p-2 text-slate-600 hover:bg-slate-100 rounded-full">
                 <SearchIcon className="h-6 w-6" />
-             </Link>
+             </button>
 
              {/* Wishlist (tablet and up) */}
              <Link href="/account/wishlist" aria-label="Wishlist" className="hidden md:flex items-center gap-2 p-2 hover:bg-slate-100 rounded-lg group transition-colors relative">
@@ -275,6 +288,11 @@ export default function Header() {
            </div>
         </div>
       </header>
+
+      {/* Dims the page behind the phone search; a tap closes it */}
+      {isSearchOpen && (
+        <div className="md:hidden fixed inset-0 z-30 bg-slate-900/40" onClick={() => setIsSearchOpen(false)} aria-hidden="true" />
+      )}
       
       {/* Spacers to prevent content jumping */}
       <div className={cn("transition-all duration-300", isScrolled ? "h-[60px]" : "h-[72px] md:h-[120px]")} />

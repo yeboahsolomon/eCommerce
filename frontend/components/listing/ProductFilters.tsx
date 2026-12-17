@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Check, SlidersHorizontal, Star, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import SortMenu from "@/components/listing/SortMenu";
 import type { ProductFacets } from "@/types";
 import {
   SORT_OPTIONS,
@@ -267,12 +268,14 @@ export function FilterDrawer(
         role="dialog"
         aria-modal="true"
         aria-label="Filters"
+        // A sheet from the bottom, like the sort menu: thumb-reach on phones
         className={cn(
-          "fixed inset-y-0 left-0 z-[60] w-[88%] max-w-sm bg-white flex flex-col transition-[transform,visibility] duration-300",
-          open ? "translate-x-0 visible shadow-2xl" : "-translate-x-full invisible",
+          "fixed inset-x-0 bottom-0 z-[60] mx-auto flex max-h-[85dvh] w-full flex-col rounded-t-2xl bg-white sm:max-w-lg transition-[transform,visibility] duration-300 motion-reduce:transition-none",
+          open ? "translate-y-0 visible shadow-2xl" : "translate-y-full invisible",
         )}
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+        <div aria-hidden="true" className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-slate-300" />
+        <div className="flex shrink-0 items-center justify-between px-5 pb-3 pt-2 border-b border-slate-100">
           <h2 className="font-bold text-slate-900 flex items-center gap-2">
             <SlidersHorizontal className="h-4 w-4" /> Filters
           </h2>
@@ -280,10 +283,10 @@ export function FilterDrawer(
             <X className="h-5 w-5 text-slate-500" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-5">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5">
           <FilterPanel filters={props.filters} facets={props.facets} onChange={props.onChange} />
         </div>
-        <div className="p-4 border-t border-slate-100 flex gap-3">
+        <div className="flex shrink-0 gap-3 border-t border-slate-100 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <button
             onClick={props.onClear}
             className="flex-1 h-11 rounded-xl border border-slate-200 font-semibold text-slate-700 hover:bg-slate-50"
@@ -314,24 +317,11 @@ export function SortSelect({
   /** Label of the default order when no sort is chosen */
   defaultLabel?: string;
 }) {
-  return (
-    <label className="inline-flex min-w-0 items-center gap-2 text-sm text-slate-500">
-      <span className="hidden sm:inline">Sort by</span>
-      <select
-        aria-label="Sort by"
-        value={value ?? ""}
-        onChange={(e) => onChange((e.target.value || undefined) as SortKey | undefined)}
-        className="h-10 min-w-0 pl-3 pr-8 rounded-lg border border-slate-200 bg-white text-base sm:text-sm font-medium text-slate-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none"
-      >
-        {defaultLabel && <option value="">{defaultLabel}</option>}
-        {SORT_OPTIONS.map((o, i) => (
-          <option key={o.key} value={defaultLabel || i > 0 ? o.key : ""}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
+  const options = [
+    ...(defaultLabel ? [{ value: "", label: defaultLabel }] : []),
+    ...SORT_OPTIONS.map((o, i) => ({ value: defaultLabel || i > 0 ? o.key : "", label: o.label })),
+  ];
+  return <SortMenu options={options} value={value ?? ""} onChange={(v) => onChange((v || undefined) as SortKey | undefined)} />;
 }
 
 export function ActiveFilterChips({

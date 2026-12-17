@@ -72,6 +72,7 @@ export const mockPrisma = {
   productQuestion: createMockModel(),
   stockAlert: createMockModel(),
   storeFollow: createMockModel(),
+  searchTermDay: createMockModel(),
   reviewVote: createMockModel(),
   reviewReport: createMockModel(),
   phoneCode: createMockModel(),
@@ -81,6 +82,7 @@ export const mockPrisma = {
   superAdmin: createMockModel(),
   $transaction: vi.fn(),
   $queryRaw: vi.fn(),
+  $executeRaw: vi.fn(),
 };
 
 // ==================== MOCK PAYMENT SERVICES ====================
@@ -308,6 +310,7 @@ export function resetAllMocks() {
     typeof work === 'function' ? work(mockPrisma) : Promise.all(work as Promise<unknown>[]),
   );
   mockPrisma.$queryRaw.mockReset();
+  mockPrisma.$executeRaw.mockReset();
 
   Object.values(mockPrisma).forEach((model) => {
     if (typeof model === 'object' && model !== null) {

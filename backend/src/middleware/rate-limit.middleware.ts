@@ -76,13 +76,20 @@ export const loginLimiter = rateLimit({
 });
 
 // Search rate limit - 30 requests per minute
+// Per address per minute. Many shoppers on one mobile network can share an
+// address, and the suggestions while typing count too, so these are generous.
 export const searchLimiter = rateLimit({
-  windowMs: 60 * 1000, // 1 minute
-  max: 30,
-  message: {
-    success: false,
-    message: 'Too many search requests, please slow down.',
-  },
+  windowMs: 60 * 1000,
+  max: 120,
+  message: { success: false, message: 'Too many searches. Please wait a moment.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+export const suggestionLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 300,
+  message: { success: false, message: 'Too many searches. Please wait a moment.' },
   standardHeaders: true,
   legacyHeaders: false,
 });

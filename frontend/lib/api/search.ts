@@ -1,6 +1,6 @@
 import { request, type ApiResponse } from './client';
 import type { AxiosError } from 'axios';
-import type { ProductReviewPage, ReviewInput, SearchResult, SearchSuggestion, Pagination, ProductQueryParams } from '../../types';
+import type { ProductReviewPage, ReviewInput, SearchResponse, SearchSort, SearchSuggestion } from '../../types';
 import { axiosInstance } from '../axios';
 
 export const reviewsApi = {
@@ -38,8 +38,11 @@ export const reviewsApi = {
 };
 
 export const searchApi = {
-  async search(query: string, params?: ProductQueryParams) {
-    return request<{ results: SearchResult[]; pagination: Pagination }>('GET', '/search', undefined, { params: { q: query, ...params } });
+  async search(query: string, params?: {
+    page?: number; limit?: number; sort?: SearchSort; category?: string;
+    minPrice?: number; maxPrice?: number; minRating?: number; inStock?: boolean; onSale?: boolean;
+  }) {
+    return request<SearchResponse>('GET', '/search', undefined, { params: { q: query, ...params } });
   },
 
   async getSearchSuggestions(query: string) {

@@ -4,9 +4,8 @@ import type { MySellerApplication } from "@/types/seller";
 import { X, ChevronRight, User, ShoppingBag, Heart, Bell, Star, Store, Globe, LogOut } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { cn } from "@/lib/utils";
-import { useRouter } from "next/navigation";
 
 import { SITE } from "@/lib/site";
 import { useLoginHref } from "@/lib/auth-redirect";
@@ -27,8 +26,6 @@ interface MobileMenuProps {
 export default function MobileMenu({ isOpen, onClose, categories, sellerApplication }: MobileMenuProps) {
   const { user, isAuthenticated, logout } = useAuth();
   const loginLink = useLoginHref();
-  const router = useRouter();
-  const [searchQuery, setSearchQuery] = useState("");
 
   // Prevent body scroll when menu is open
   useEffect(() => {
@@ -41,14 +38,6 @@ export default function MobileMenu({ isOpen, onClose, categories, sellerApplicat
       document.body.style.overflow = 'unset';
     };
   }, [isOpen]);
-
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (searchQuery.trim()) {
-      router.push(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
-      onClose();
-    }
-  };
 
   return (
     <>
@@ -84,19 +73,6 @@ export default function MobileMenu({ isOpen, onClose, categories, sellerApplicat
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto">
           
-          {/* Search */}
-          <div className="p-4 border-b border-slate-100">
-            <form onSubmit={handleSearch}>
-               <input 
-                  type="text" 
-                  placeholder="Search products..." 
-                  className="w-full h-10 px-4 bg-slate-100 border-transparent rounded-lg focus:bg-white focus:border-blue-500 transition-all text-sm"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-               />
-            </form>
-          </div>
-
           {/* User Section */}
           <div className="p-4 border-b border-slate-100">
              {isAuthenticated ? (
