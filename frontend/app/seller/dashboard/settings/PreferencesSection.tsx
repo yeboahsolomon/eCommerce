@@ -4,8 +4,8 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import type { SellerProfile } from "@/types/seller";
-import { Card, SaveBar, Switch, labelClass, textareaClass } from "./ui";
-import { useSaveStore } from "./useStore";
+import { Card, SaveBar, Switch, labelClass, textareaClass } from "@/components/seller/ui";
+import { useSaveStore } from "@/components/seller/useStore";
 
 const MAX_MESSAGE = 200;
 

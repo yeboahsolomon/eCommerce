@@ -42,6 +42,38 @@ export function listingFilters(q: {
   return and;
 }
 
+/** A web address for this product name that no other product has. */
+async function freeSlug(name: string, ownId?: string): Promise<string> {
+  const base = generateSlug(name);
+  for (let suffix = 0; ; suffix++) {
+    const slug = suffix ? `${base}-${suffix}` : base;
+    const taken = await prisma.product.findUnique({ where: { slug }, select: { id: true } });
+    if (!taken || taken.id === ownId) return slug;
+  }
+}
+
+type VariantInput = NonNullable<CreateProductInput["variants"]>[number];
+
+const totalStock = (variants: VariantInput[]) =>
+  variants.reduce((sum, variant) => sum + (variant.stockQuantity ?? 0), 0);
+
+/**
+ * Make a product's options match the list. Options that stay keep their id, so
+ * they also stay in shoppers' carts and linked to past orders.
+ */
+async function saveVariants(tx: Prisma.TransactionClient, productId: string, variants: VariantInput[]) {
+  const keep = variants.flatMap(({ id }) => (id ? [id] : []));
+  await tx.productVariant.deleteMany({ where: { productId, id: { notIn: keep } } });
+  for (const { id, ...data } of variants) {
+    if (id) {
+      const { count } = await tx.productVariant.updateMany({ where: { id, productId }, data });
+      if (!count) throw new ApiError(409, "One of the options was just removed. Refresh the page and try again.");
+    } else {
+      await tx.productVariant.create({ data: { ...data, productId } });
+    }
+  }
+}
+
 /** Forget every cached store page that may show this product. */
 export async function clearProductCaches(product: { id: string; slug: string; sku?: string | null }) {
   const dealKey = `deal-of-the-day:${new Date().toISOString().split("T")[0]}`;
@@ -368,7 +400,7 @@ export class ProductService {
   }
 
   async createProduct(
-    data: CreateProductInput & { images?: string[]; variants?: any[] },
+    data: CreateProductInput & { images?: string[]; variants?: CreateProductInput["variants"] },
     user: any,
   ) {
     const { images, variants, ...productData } = data;
@@ -383,12 +415,8 @@ export class ProductService {
       );
     sellerId = user.sellerProfile.id;
 
-    let slug = generateSlug(productData.name);
-    let suffix = 0;
-    while (await prisma.product.findUnique({ where: { slug } })) {
-      suffix++;
-      slug = `${generateSlug(productData.name)}-${suffix}`;
-    }
+    const slug = await freeSlug(productData.name);
+    if (variants?.length) productData.stockQuantity = totalStock(variants);
 
     if (productData.sku) {
       const existingSku = await prisma.product.findUnique({
@@ -415,7 +443,9 @@ export class ProductService {
             : undefined,
         hasVariants: variants && variants.length > 0 ? true : false,
         variants:
-          variants && variants.length > 0 ? { create: variants } : undefined,
+          variants && variants.length > 0
+            ? { create: variants.map(({ id: _id, ...variant }) => variant) }
+            : undefined,
       },
       include: {
         category: true,
@@ -464,7 +494,7 @@ export class ProductService {
 
   async updateProduct(
     id: string,
-    data: UpdateProductInput & { images?: string[]; variants?: any[] },
+    data: UpdateProductInput & { images?: string[]; variants?: CreateProductInput["variants"] },
     user: any,
   ) {
     const { images, variants, ...updateData } = data;
@@ -486,7 +516,7 @@ export class ProductService {
     delete (updateData as any).isFeatured;
 
     if (updateData.name && updateData.name !== existingProduct.name) {
-      (updateData as any).slug = generateSlug(updateData.name);
+      (updateData as any).slug = await freeSlug(updateData.name, id);
     }
 
     if (updateData.sku && updateData.sku !== existingProduct.sku) {
@@ -497,61 +527,58 @@ export class ProductService {
         throw new ApiError(409, "A product with this SKU already exists.");
     }
 
-    if (
-      updateData.stockQuantity !== undefined &&
-      updateData.stockQuantity !== existingProduct.stockQuantity
-    ) {
-      const quantityChange =
-        updateData.stockQuantity - existingProduct.stockQuantity;
-      const action = quantityChange > 0 ? "RESTOCK" : "ADJUSTMENT";
-      await prisma.inventoryLog.create({
-        data: {
-          productId: id,
-          action,
-          quantityChange,
-          previousQuantity: existingProduct.stockQuantity,
-          newQuantity: updateData.stockQuantity,
-          userId: user?.id,
-          notes: "Manual update via Product Edit",
+    if (variants !== undefined) {
+      (updateData as any).hasVariants = variants.length > 0;
+      if (variants.length) updateData.stockQuantity = totalStock(variants);
+    }
+
+    const product = await prisma.$transaction(async (tx) => {
+      if (
+        updateData.stockQuantity !== undefined &&
+        updateData.stockQuantity !== existingProduct.stockQuantity
+      ) {
+        const quantityChange =
+          updateData.stockQuantity - existingProduct.stockQuantity;
+        const action = quantityChange > 0 ? "RESTOCK" : "ADJUSTMENT";
+        await tx.inventoryLog.create({
+          data: {
+            productId: id,
+            action,
+            quantityChange,
+            previousQuantity: existingProduct.stockQuantity,
+            newQuantity: updateData.stockQuantity,
+            userId: user?.id,
+            notes: "Manual update via Product Edit",
+          },
+        });
+      }
+
+      if (images !== undefined) {
+        await tx.productImage.deleteMany({ where: { productId: id } });
+        if (images.length > 0) {
+          await tx.productImage.createMany({
+            data: images.map((url, index) => ({
+              productId: id,
+              url,
+              isPrimary: index === 0,
+              sortOrder: index,
+            })),
+          });
+        }
+      }
+
+      if (variants !== undefined) await saveVariants(tx, id, variants);
+
+      return tx.product.update({
+        // Checked again here, in case an admin hid the product in the meantime.
+        where: updateData.isActive ? { id, hiddenByAdmin: false } : { id },
+        data: updateData,
+        include: {
+          category: true,
+          images: { orderBy: { sortOrder: "asc" } },
+          variants: true,
         },
       });
-    }
-
-    if (images !== undefined) {
-      await prisma.productImage.deleteMany({ where: { productId: id } });
-      if (images.length > 0) {
-        await prisma.productImage.createMany({
-          data: images.map((url, index) => ({
-            productId: id,
-            url,
-            isPrimary: index === 0,
-            sortOrder: index,
-          })),
-        });
-      }
-    }
-
-    if (variants !== undefined) {
-      await prisma.productVariant.deleteMany({ where: { productId: id } });
-      if (variants.length > 0) {
-        await prisma.productVariant.createMany({
-          data: variants.map((v: any) => ({ productId: id, ...v }) as any),
-        });
-        (updateData as any).hasVariants = true;
-      } else {
-        (updateData as any).hasVariants = false;
-      }
-    }
-
-    const product = await prisma.product.update({
-      // Checked again here, in case an admin hid the product in the meantime.
-      where: updateData.isActive ? { id, hiddenByAdmin: false } : { id },
-      data: updateData,
-      include: {
-        category: true,
-        images: { orderBy: { sortOrder: "asc" } },
-        variants: true,
-      },
     });
 
     // The old details: a renamed product is still cached under its old link.

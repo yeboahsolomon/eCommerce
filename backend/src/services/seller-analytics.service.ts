@@ -1,6 +1,6 @@
 import prisma from '../config/database.js';
 import { ApiError } from '../middleware/error.middleware.js';
-import { SellerOrderStatus } from '@prisma/client';
+import { SOLD_SELLER_ORDER } from '../utils/seller-sales.js';
 
 // ============================================================
 // Seller Analytics Service
@@ -44,7 +44,7 @@ interface RevenueAnalytics {
   previousPeriod: { startDate: string; endDate: string };
 }
 
-interface BestSellerItem {
+export interface BestSellerItem {
   productId: string;
   productName: string;
   productImage: string | null;
@@ -115,7 +115,7 @@ export class SellerAnalyticsService {
       prisma.sellerOrder.aggregate({
         where: {
           sellerId,
-          status: { in: ['PROCESSING', 'SHIPPED', 'DELIVERED'] as SellerOrderStatus[] },
+          ...SOLD_SELLER_ORDER,
           createdAt: { gte: range.startDate, lte: range.endDate },
         },
         _sum: { totalInPesewas: true },
@@ -123,7 +123,7 @@ export class SellerAnalyticsService {
       prisma.sellerOrder.count({
         where: {
           sellerId,
-          status: { in: ['PROCESSING', 'SHIPPED', 'DELIVERED'] as SellerOrderStatus[] },
+          ...SOLD_SELLER_ORDER,
           createdAt: { gte: range.startDate, lte: range.endDate },
         },
       }),
@@ -191,13 +191,11 @@ export class SellerAnalyticsService {
     const sellerId = await this.resolveSellerProfile(userId);
     const previousRange = this.getPreviousPeriod(range);
 
-    const revenueStatuses = ['PROCESSING', 'SHIPPED', 'DELIVERED'] as SellerOrderStatus[];
-
     const [currentAggregate, previousAggregate] = await Promise.all([
       prisma.sellerOrder.aggregate({
         where: {
           sellerId,
-          status: { in: revenueStatuses },
+          ...SOLD_SELLER_ORDER,
           createdAt: { gte: range.startDate, lte: range.endDate },
         },
         _sum: { payoutAmountInPesewas: true },
@@ -205,7 +203,7 @@ export class SellerAnalyticsService {
       prisma.sellerOrder.aggregate({
         where: {
           sellerId,
-          status: { in: revenueStatuses },
+          ...SOLD_SELLER_ORDER,
           createdAt: { gte: previousRange.startDate, lte: previousRange.endDate },
         },
         _sum: { payoutAmountInPesewas: true },
@@ -244,7 +242,19 @@ export class SellerAnalyticsService {
    * Returns top-performing products by units sold.
    */
   async getBestSellers(userId: string, range: DateRange, limit: number = 10): Promise<BestSellersAnalytics> {
-    const sellerId = await this.resolveSellerProfile(userId);
+    const bestSellers = await this.bestSellersOf(await this.resolveSellerProfile(userId), range, limit);
+    return {
+      currency: 'GHS',
+      bestSellers,
+      period: {
+        startDate: range.startDate.toISOString(),
+        endDate: range.endDate.toISOString(),
+      },
+    };
+  }
+
+  /** The same list for a store that is already known, such as on the dashboard. */
+  async bestSellersOf(sellerId: string, range: DateRange, limit: number): Promise<BestSellerItem[]> {
     const previousRange = this.getPreviousPeriod(range);
 
     // Get order items for this seller's orders in the current period
@@ -253,7 +263,7 @@ export class SellerAnalyticsService {
       where: {
         sellerOrder: {
           sellerId,
-          status: { in: ['PROCESSING', 'SHIPPED', 'DELIVERED'] as SellerOrderStatus[] },
+          ...SOLD_SELLER_ORDER,
           createdAt: { gte: range.startDate, lte: range.endDate },
         },
       },
@@ -267,16 +277,7 @@ export class SellerAnalyticsService {
       take: limit,
     });
 
-    if (currentPeriodItems.length === 0) {
-      return {
-        currency: 'GHS',
-        bestSellers: [],
-        period: {
-          startDate: range.startDate.toISOString(),
-          endDate: range.endDate.toISOString(),
-        },
-      };
-    }
+    if (currentPeriodItems.length === 0) return [];
 
     // Get product IDs for name/image lookup
     const productIds = currentPeriodItems.map((item) => item.productId);
@@ -301,7 +302,7 @@ export class SellerAnalyticsService {
           productId: { in: productIds },
           sellerOrder: {
             sellerId,
-            status: { in: ['PROCESSING', 'SHIPPED', 'DELIVERED'] as SellerOrderStatus[] },
+            ...SOLD_SELLER_ORDER,
             createdAt: { gte: previousRange.startDate, lte: previousRange.endDate },
           },
         },
@@ -316,7 +317,7 @@ export class SellerAnalyticsService {
     );
 
     // Assemble best-seller list
-    const bestSellers: BestSellerItem[] = currentPeriodItems.map((item) => {
+    return currentPeriodItems.map((item) => {
       const product = productMap.get(item.productId);
       const currentUnits = item._sum.quantity || 0;
       const previousUnits = prevQuantityMap.get(item.productId) || 0;
@@ -334,14 +335,5 @@ export class SellerAnalyticsService {
         trend,
       };
     });
-
-    return {
-      currency: 'GHS',
-      bestSellers,
-      period: {
-        startDate: range.startDate.toISOString(),
-        endDate: range.endDate.toISOString(),
-      },
-    };
   }
 }

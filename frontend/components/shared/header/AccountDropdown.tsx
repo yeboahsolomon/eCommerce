@@ -118,13 +118,13 @@ export default function AccountDropdown({ sellerApplication }: { sellerApplicati
           </div>
 
           <div className="border-t border-slate-100 my-1 py-1">
-            {(user?.role === 'SELLER' || user?.role === 'ADMIN') ? (
+            {user?.role === 'SELLER' ? (
                 <Link 
                     href="/seller/dashboard" 
                     onClick={() => setIsOpen(false)}
                     className="flex items-center gap-3 px-5 py-2.5 text-sm font-medium text-purple-600 hover:bg-purple-50 transition-colors"
                 >
-                    <Store className="h-4 w-4" /> Dashboard
+                    <Store className="h-4 w-4" /> Seller dashboard
                 </Link>
             ) : sellerApplication ? (
                  <Link 

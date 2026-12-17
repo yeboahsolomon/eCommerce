@@ -1,59 +1,35 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import type { ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
 import Pagination from "@/components/listing/Pagination";
-import { cn } from "@/lib/utils";
+import { EmptyState, LoadError, Loading } from "./ui";
 
-interface SellerListProps<F extends string> {
-  title: string;
-  subtitle: string;
-  filters: { value: F; label: string }[];
-  filter: F;
-  onFilter: (value: F) => void;
-  isLoading: boolean;
-  isError: boolean;
-  isEmpty: boolean;
-  emptyText: string;
+interface SellerListProps<T> {
+  /** For "We couldn't load ..." */
+  what: string;
+  query: { isError: boolean; refetch: () => void };
+  /** Undefined while loading */
+  items: T[] | undefined;
+  empty: { icon: LucideIcon; title: string; text?: string; action?: ReactNode };
   page: number;
-  totalPages: number;
+  totalPages: number | undefined;
   onPage: (page: number) => void;
-  children: React.ReactNode;
+  children: (items: T[]) => ReactNode;
 }
 
-/** Heading, filter tabs, loading/empty states and paging shared by seller list pages. */
-export default function SellerList<F extends string>(p: SellerListProps<F>) {
+/** The loading, failed, empty and filled states of a dashboard list, with its page numbers. */
+export default function SellerList<T>({ what, query, items, empty, page, totalPages = 1, onPage, children }: SellerListProps<T>) {
+  if (!items) return query.isError ? <LoadError what={what} onRetry={query.refetch} /> : <Loading />;
+  if (!items.length && page > 1 && page > totalPages) {
+    // The last item of the last page was just dealt with.
+    return <EmptyState icon={empty.icon} title="Nothing on this page any more" action={<button type="button" onClick={() => onPage(1)} className="font-medium text-blue-700 hover:underline">Go to the first page</button>} />;
+  }
+  if (!items.length) return <EmptyState icon={empty.icon} title={empty.title} action={empty.action}>{empty.text}</EmptyState>;
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">{p.title}</h1>
-        <p className="text-slate-500">{p.subtitle}</p>
-      </div>
-      <div className="bg-white p-4 rounded-xl border border-slate-100 flex gap-3 overflow-x-auto">
-        {p.filters.map((f) => (
-          <button
-            key={f.value}
-            type="button"
-            aria-pressed={p.filter === f.value}
-            onClick={() => p.onFilter(f.value)}
-            className={cn(
-              "px-4 py-2 rounded-lg text-sm font-bold whitespace-nowrap transition-colors",
-              p.filter === f.value ? "bg-blue-600 text-white" : "bg-slate-50 text-slate-600 hover:bg-slate-100",
-            )}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
-      {p.isLoading ? (
-        <div className="flex justify-center py-12"><Loader2 className="h-8 w-8 animate-spin text-blue-600" /></div>
-      ) : p.isError || p.isEmpty ? (
-        <p className="bg-white p-12 rounded-xl border border-slate-100 text-center text-slate-500">
-          {p.isError ? "We couldn't load this list. Please refresh the page." : p.emptyText}
-        </p>
-      ) : (
-        <ul className="space-y-4">{p.children}</ul>
-      )}
-      <Pagination page={p.page} totalPages={p.totalPages} onChange={p.onPage} />
-    </div>
+    <>
+      {children(items)}
+      <Pagination page={page} totalPages={totalPages} onChange={onPage} />
+    </>
   );
 }

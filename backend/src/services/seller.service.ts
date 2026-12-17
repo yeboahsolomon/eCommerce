@@ -1,16 +1,19 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma, SellerOrderStatus } from '@prisma/client';
 import prisma from '../config/database.js';
 import { PayoutAccountInput, UpdateSellerProfileInput } from '../utils/validators.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { releaseSellerEarnings, syncOrderProgress } from './seller-order.service.js';
 import { RETURN_WINDOW_DAYS } from './return.service.js';
-import { reviewService } from './review.service.js';
 import { emailService } from './email.service.js';
 import { confirmOwner } from './account.service.js';
 import { isOwnStorageUrl } from './auth.service.js';
 import { clearAllProductCaches } from './product.service.js';
 import { config } from '../config/env.js';
 import { VISIBLE_PRODUCT } from '../utils/product-visibility.js';
+import { lowStock, OUT_OF_STOCK, UNPAID_ORDER_STATUSES } from '../utils/seller-sales.js';
+
+export const SELLER_PRODUCT_FILTERS = ['active', 'inactive', 'out_of_stock', 'low_stock'] as const;
+export type SellerProductFilter = (typeof SELLER_PRODUCT_FILTERS)[number];
 
 export class SellerService {
   
@@ -92,101 +95,30 @@ export class SellerService {
   }
 
   /**
-   * Get Seller Dashboard Stats
+   * The seller's part of customer orders, newest first.
+   * Orders the customer hasn't paid for yet are marked, and left out of the
+   * "PENDING" list: there is nothing to do for them.
    */
-  async getDashboardStats(userId: string) {
-    const profile = await this.getProfileByUserId(userId);
-    if (!profile) throw new ApiError(404, 'Seller profile not found');
-
-    const sellerId = profile.id;
-    const startOfToday = new Date();
-    startOfToday.setHours(0,0,0,0);
-
-    const [
-      totalOrders,
-      ordersToday,
-      totalRevenue,
-      pendingOrders,
-      lowStockProducts,
-      activeProducts,
-      storeRating,
-      recentOrdersDb
-    ] = await Promise.all([
-      prisma.sellerOrder.count({ where: { sellerId } }),
-      prisma.sellerOrder.count({ 
-        where: { sellerId, createdAt: { gte: startOfToday } } 
-      }),
-      prisma.sellerOrder.aggregate({
-        where: { sellerId, status: { in: ['PROCESSING', 'SHIPPED', 'DELIVERED'] } },
-        _sum: { subtotalInPesewas: true }
-      }),
-      prisma.sellerOrder.count({ where: { sellerId, status: { in: ['PENDING'] } } }),
-      prisma.product.count({
-        where: {
-          sellerId,
-          trackInventory: true,
-          stockQuantity: { lte: 5 } // Hardcoded low stock for now
-        }
-      }),
-      prisma.product.count({
-        where: { sellerId, isActive: true }
-      }),
-      reviewService.storeRating(sellerId),
-      prisma.sellerOrder.findMany({
-        where: { sellerId },
-        include: {
-          order: { select: { orderNumber: true } },
-          items: true,
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 5,
-      })
-    ]);
-
-    return {
-      stats: {
-        totalSales: totalRevenue._sum.subtotalInPesewas || 0, // returned directly in pesewas
-        salesGrowth: 0, // placeholder
-        totalOrders,
-        ordersGrowth: 0, // placeholder
-        activeProducts,
-        productsGrowth: 0, // placeholder
-        rating: storeRating.averageRating,
-        ratingCount: storeRating.totalReviews,
+  async getSellerOrders(
+    sellerId: string,
+    { page, limit, status, search }: { page: number; limit: number; status?: SellerOrderStatus; search?: string },
+  ) {
+    const where: Prisma.SellerOrderWhereInput = {
+      sellerId,
+      status,
+      order: {
+        ...(status === 'PENDING' ? { status: { notIn: UNPAID_ORDER_STATUSES } } : {}),
+        ...(search
+          ? {
+              OR: [
+                { orderNumber: { contains: search, mode: 'insensitive' } },
+                { shippingFullName: { contains: search, mode: 'insensitive' } },
+                { shippingPhone: { contains: search } },
+              ],
+            }
+          : {}),
       },
-      recentOrders: recentOrdersDb.map(o => ({
-        id: o.id,
-        orderNumber: o.order.orderNumber,
-        status: o.status,
-        createdAt: o.createdAt,
-        totalAmount: o.totalInPesewas,
-        items: o.items.map(item => ({
-           id: item.id,
-           quantity: item.quantity,
-           price: item.unitPriceInPesewas,
-        })),
-      })),
-      salesChart: [
-        { name: 'Mon', sales: 0 },
-        { name: 'Tue', sales: 0 },
-        { name: 'Wed', sales: 0 },
-        { name: 'Thu', sales: 0 },
-        { name: 'Fri', sales: 0 },
-        { name: 'Sat', sales: 0 },
-        { name: 'Sun', sales: 0 },
-      ]
     };
-  }
-
-  /**
-   * Get Seller Orders
-   */
-  async getSellerOrders(userId: string, page: number, limit: number, status?: string) {
-    const profile = await this.getProfileByUserId(userId);
-    if (!profile) throw new ApiError(404, 'Seller profile not found');
-
-    const where: any = { sellerId: profile.id };
-    if (status) where.status = status as any;
 
     const [orders, total] = await Promise.all([
       prisma.sellerOrder.findMany({
@@ -196,16 +128,19 @@ export class SellerService {
           order: {
             select: {
               orderNumber: true,
+              status: true,
               shippingFullName: true,
               shippingPhone: true,
               shippingStreetAddress: true,
+              shippingArea: true,
               shippingCity: true,
               shippingRegion: true,
-              createdAt: true,
-            }
-          }
+              shippingGpsAddress: true,
+              payment: { select: { method: true } },
+            },
+          },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
       }),
@@ -213,41 +148,46 @@ export class SellerService {
     ]);
 
     return {
-      orders: orders.map(o => ({
-        id: o.id,
-        orderNumber: o.order.orderNumber,
-        status: o.status,
-        createdAt: o.createdAt,
-        totalAmount: o.totalInPesewas,
-        deliveryFee: o.shippingFeeInPesewas,
-        discount: o.discountInPesewas,
-        shippingMethod: o.shippingMethod,
-        trackingNumber: o.trackingNumber,
-        trackingUrl: o.trackingUrl,
+      orders: orders.map(({ order, ...part }) => ({
+        id: part.id,
+        orderNumber: order.orderNumber,
+        status: part.status,
+        awaitingPayment: part.status === 'PENDING' && UNPAID_ORDER_STATUSES.includes(order.status),
+        payOnDelivery: order.payment?.method === 'CASH_ON_DELIVERY',
+        createdAt: part.createdAt,
+        shippedAt: part.shippedAt,
+        deliveredAt: part.deliveredAt,
+        totalAmount: part.totalInPesewas,
+        deliveryFee: part.shippingFeeInPesewas,
+        discount: part.discountInPesewas,
+        platformFee: part.platformFeeInPesewas,
+        earnings: part.payoutAmountInPesewas,
+        shippingMethod: part.shippingMethod,
+        trackingNumber: part.trackingNumber,
+        trackingUrl: part.trackingUrl,
         address: {
-          fullName: o.order.shippingFullName,
-          phone: o.order.shippingPhone,
-          streetAddress: o.order.shippingStreetAddress,
-          city: o.order.shippingCity,
-          region: o.order.shippingRegion,
+          fullName: order.shippingFullName,
+          phone: order.shippingPhone,
+          streetAddress: order.shippingStreetAddress,
+          area: order.shippingArea,
+          city: order.shippingCity,
+          region: order.shippingRegion,
+          gpsAddress: order.shippingGpsAddress,
         },
-        items: o.items.map(item => ({
+        items: part.items.map((item) => ({
           id: item.id,
           quantity: item.quantity,
           returnedQuantity: item.returnedQuantity,
           price: item.unitPriceInPesewas,
+          variantName: item.variantName,
+          sku: item.productSku,
           product: {
             name: item.productName,
             images: item.productImage ? [item.productImage] : [],
-          }
+          },
         })),
       })),
-      pagination: {
-        page,
-        limit,
-        total,
-        pages: Math.ceil(total / limit),
-      }
+      pagination: { page, limit, total, pages: Math.ceil(total / limit) },
     };
   }
 
@@ -290,7 +230,7 @@ export class SellerService {
     if (NEXT[order.status] !== status) {
       throw new ApiError(409, `A ${order.status.toLowerCase()} order can't be marked ${status.toLowerCase()}.`);
     }
-    if (['PENDING', 'PAYMENT_PENDING', 'FAILED'].includes(order.order.status)) {
+    if (UNPAID_ORDER_STATUSES.includes(order.order.status)) {
       throw new ApiError(409, "The customer hasn't paid for this order yet.");
     }
 
@@ -384,95 +324,89 @@ export class SellerService {
     }
   }
 
-  /**
-   * Get Seller Products
-   */
-  async getSellerProducts(sellerId: string, params: { page: number; limit: number; search?: string; status?: string }) {
-    const { page, limit, search, status } = params;
-    const skip = (page - 1) * limit;
-
-    const where: any = { sellerId };
-
-    if (search) {
-      where.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { sku: { contains: search, mode: 'insensitive' } },
-      ];
-    }
-
-    if (status) {
-      if (status === 'active') where.isActive = true;
-      if (status === 'inactive') where.isActive = false;
-      if (status === 'out_of_stock') {
-        where.OR = [
-            { trackInventory: true, stockQuantity: 0, allowBackorder: false }
-        ]
-      }
-    }
+  /** The seller's own products, hidden ones included, newest first. */
+  async getSellerProducts(
+    sellerId: string,
+    { page, limit, search, status }: { page: number; limit: number; search?: string; status?: SellerProductFilter },
+  ) {
+    const byStatus: Record<SellerProductFilter, () => Prisma.ProductWhereInput> = {
+      active: () => ({ isActive: true }),
+      inactive: () => ({ isActive: false }),
+      out_of_stock: () => ({ isActive: true, ...OUT_OF_STOCK }),
+      low_stock: () => ({ isActive: true, ...lowStock(), NOT: OUT_OF_STOCK }),
+    };
+    const where: Prisma.ProductWhereInput = {
+      sellerId,
+      // Each in its own group: both can hold an OR of their own.
+      AND: [
+        status ? byStatus[status]() : {},
+        search
+          ? { OR: [{ name: { contains: search, mode: 'insensitive' } }, { sku: { contains: search, mode: 'insensitive' } }] }
+          : {},
+      ],
+    };
 
     const [products, total] = await Promise.all([
       prisma.product.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
-        skip,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
         take: limit,
         include: {
           category: { select: { name: true } },
-          images: { take: 1, orderBy: { isPrimary: 'desc' } }
-        }
+          images: { take: 1, orderBy: { sortOrder: 'asc' } },
+          variants: { select: { id: true, name: true, stockQuantity: true }, orderBy: { createdAt: 'asc' } },
+        },
       }),
       prisma.product.count({ where }),
     ]);
 
     return {
-      products: products.map(p => ({
-        ...p,
-        priceInCedis: p.priceInPesewas / 100,
-        image: p.images[0]?.url || null,
-      })),
-      pagination: {
-        page,
-        limit,
-        total,
-        pages: Math.ceil(total / limit),
-      }
+      products: products.map((p) => ({ ...p, image: p.images[0]?.url ?? null })),
+      pagination: { page, limit, total, pages: Math.ceil(total / limit) },
     };
   }
 
-  /**
-   * Get Seller Wallet & History
-   */
-  async getSellerWallet(userId: string) {
-    const profile = await this.getProfileByUserId(userId);
-    if (!profile) throw new ApiError(404, 'Seller profile not found');
-
-    // Ensure wallet exists
-    let wallet = await prisma.sellerWallet.findUnique({
-      where: { sellerId: profile.id },
+  /** One of the seller's own products, straight from the database, for editing. */
+  async getSellerProduct(sellerId: string, id: string) {
+    const product = await prisma.product.findFirst({
+      where: { id, sellerId },
       include: {
-        transactions: {
-          take: 20,
-          orderBy: { createdAt: 'desc' },
-        }
-      }
+        category: { include: { parent: { select: { id: true, name: true } } } },
+        images: { orderBy: { sortOrder: 'asc' } },
+        variants: { orderBy: { createdAt: 'asc' } },
+      },
     });
+    if (!product) throw new ApiError(404, 'Product not found.');
+    return { ...product, image: product.images[0]?.url ?? null };
+  }
 
-    if (!wallet) {
-      wallet = await prisma.sellerWallet.create({
-        data: { sellerId: profile.id },
-        include: { transactions: true }
-      });
-    }
+  /** The wallet's balances, and what moved in and out of it, newest first. Amounts in cedis. */
+  async getSellerWallet(sellerId: string, { page, limit }: { page: number; limit: number }) {
+    const wallet = await prisma.sellerWallet.upsert({ where: { sellerId }, create: { sellerId }, update: {} });
 
-    // Format transactions
-    const history = wallet.transactions.map(t => ({
-      id: t.id,
-      type: t.type,
-      amount: t.amount / 100, // Convert to main unit
-      description: t.description,
-      status: 'COMPLETED',
-      createdAt: t.createdAt,
-    }));
+    const where = { walletId: wallet.id };
+    const [entries, total] = await Promise.all([
+      prisma.transaction.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.transaction.count({ where }),
+    ]);
+
+    // Sales are recorded after the platform fee, and an online order also gets a
+    // line that only states that fee. It shares the sale's reference; a fee that
+    // really is charged (cash orders) doesn't.
+    const feeReferences = entries.flatMap((t) => (t.type === 'COMMISSION' && t.referenceId ? [t.referenceId] : []));
+    const sales = feeReferences.length
+      ? await prisma.transaction.findMany({
+          where: { walletId: wallet.id, type: 'SALE', referenceId: { in: feeReferences } },
+          select: { referenceId: true },
+        })
+      : [];
+    const alreadyTaken = new Set(sales.map((sale) => sale.referenceId));
 
     return {
       wallet: {
@@ -481,7 +415,16 @@ export class SellerService {
         totalEarned: wallet.totalEarned / 100,
         totalWithdrawn: wallet.totalWithdrawn / 100,
       },
-      history
+      history: entries.map((t) => ({
+        id: t.id,
+        type: t.type,
+        amount: t.amount / 100,
+        description: t.description,
+        /** false: for information, or moved from "on hold" to "available" */
+        changesTotal: t.type !== 'SALE_CLEARED' && !(t.type === 'COMMISSION' && alreadyTaken.has(t.referenceId)),
+        createdAt: t.createdAt,
+      })),
+      pagination: { page, limit, total, pages: Math.ceil(total / limit) },
     };
   }
 }

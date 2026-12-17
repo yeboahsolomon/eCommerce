@@ -1,28 +1,31 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { MessageCircleQuestion } from "lucide-react";
 import { toast } from "sonner";
 import AnswerBox from "@/components/seller/AnswerBox";
+import { unwrap, useRefreshSeller } from "@/components/seller/queries";
 import SellerList from "@/components/seller/SellerList";
+import { FilterTabs, PageHeader, panelClass } from "@/components/seller/ui";
+import { useUrlFilters } from "@/components/seller/useUrlFilters";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
-type Filter = "waiting" | "all";
+const FILTERS = ["waiting", "all"] as const;
 
 export default function SellerQuestionsPage() {
-  const queryClient = useQueryClient();
-  const [filter, setFilter] = useState<Filter>("waiting");
-  const [page, setPage] = useState(1);
+  const refresh = useRefreshSeller();
+  const filters = useUrlFilters();
+  const { page } = filters;
+  const filter = filters.oneOf("show", FILTERS);
 
-  const { data, isLoading, isError } = useQuery({
+  const query = useQuery({
     queryKey: ["seller-questions", filter, page],
-    queryFn: async () => {
-      const res = await api.getSellerQuestions({ page, unanswered: filter === "waiting" });
-      if (!res.success || !res.data) throw new Error(res.message);
-      return res.data;
-    },
+    queryFn: () => unwrap(api.getSellerQuestions({ page, unanswered: filter === "waiting" })),
+    placeholderData: keepPreviousData,
   });
+  const { data } = query;
 
   const answer = async (id: string, text: string) => {
     const res = await api.answerQuestion(id, text);
@@ -31,38 +34,46 @@ export default function SellerQuestionsPage() {
       return false;
     }
     toast.success("Answer published");
-    await queryClient.invalidateQueries({ queryKey: ["seller-questions"] });
+    await refresh();
     return true;
   };
 
   return (
-    <SellerList<Filter>
-      title="Questions"
-      subtitle="Answer shoppers before they buy. Answers show on the product page."
-      filters={[
-        { value: "waiting", label: data?.unanswered ? `Waiting (${data.unanswered})` : "Waiting" },
-        { value: "all", label: "All" },
-      ]}
-      filter={filter}
-      onFilter={(f) => { setFilter(f); setPage(1); }}
-      isLoading={isLoading}
-      isError={isError}
-      isEmpty={data?.questions.length === 0}
-      emptyText={filter === "waiting" ? "No questions are waiting for an answer." : "Nobody has asked a question yet."}
-      page={page}
-      totalPages={data?.pagination.pages ?? 1}
-      onPage={setPage}
-    >
-      {data?.questions.map((q) => (
-        <li key={q.id} className="bg-white p-5 rounded-xl border border-slate-100 space-y-3">
-          <div>
-            <Link href={`/product/${q.product.slug}`} className="text-sm text-blue-600 hover:underline">{q.product.name}</Link>
-            <p className="font-medium text-slate-900 break-words">{q.question}</p>
-            <p className="text-xs text-slate-400">{q.user.firstName}, {new Date(q.createdAt).toLocaleDateString("en-GB")}</p>
-          </div>
-          <AnswerBox value={q.answer} label="Your answer" onSave={(text) => answer(q.id, text)} />
-        </li>
-      ))}
-    </SellerList>
+    <div className="space-y-5">
+      <PageHeader title="Questions" description="Answer shoppers before they buy. Your answers show on the product page." />
+      <FilterTabs
+        label="Questions to show"
+        options={[
+          { value: "waiting", label: data?.unanswered ? `Waiting (${data.unanswered})` : "Waiting" },
+          { value: "all", label: "All" },
+        ]}
+        value={filter}
+        onChange={(show) => filters.set({ show: show === "waiting" ? undefined : show })}
+      />
+      <SellerList
+        what="the questions"
+        query={query}
+        items={data?.questions}
+        empty={{ icon: MessageCircleQuestion, title: filter === "waiting" ? "No questions are waiting" : "Nobody has asked a question yet" }}
+        page={page}
+        totalPages={data?.pagination.pages}
+        onPage={(next) => filters.set({ page: next })}
+      >
+        {(questions) => (
+          <ul className="space-y-3">
+            {questions.map((q) => (
+              <li key={q.id} className={cn(panelClass, "space-y-3 p-5")}>
+                <div>
+                  <Link href={`/product/${q.product.slug}`} target="_blank" className="text-sm text-blue-700 hover:underline">{q.product.name}</Link>
+                  <p className="break-words font-medium text-slate-900">{q.question}</p>
+                  <p className="text-xs text-slate-600">{q.user.firstName}, {new Date(q.createdAt).toLocaleDateString("en-GB")}</p>
+                </div>
+                <AnswerBox value={q.answer} label="Your answer" onSave={(text) => answer(q.id, text)} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </SellerList>
+    </div>
   );
 }

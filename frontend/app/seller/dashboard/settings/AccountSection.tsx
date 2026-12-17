@@ -10,7 +10,7 @@ import { PasswordInput } from "@/components/ui/PasswordInput";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
 import type { User } from "@/types";
-import { Card, buttonPrimary, buttonSecondary } from "./ui";
+import { Card, buttonPrimary, buttonSecondary } from "@/components/seller/ui";
 
 const MIN_PASSWORD = 6; // matches passwordSchema in the backend
 

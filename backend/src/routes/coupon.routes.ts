@@ -4,6 +4,7 @@ import { logAction } from '../middleware/adminLogger.js';
 import { queryPage, queryText } from '../utils/query-params.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { z } from 'zod';
+import { assertCouponMakesSense } from '../services/coupon.service.js';
 
 const router = Router();
 
@@ -39,21 +40,6 @@ const updateCouponSchema = z.object({
   isActive: z.boolean().optional(),
   paidByPlatform: z.boolean().optional(),
 });
-
-/** Checks that need more than one field; on an update, the saved values fill the gaps. */
-function assertCouponMakesSense(c: {
-  discountType: string;
-  discountValue: number;
-  startsAt?: Date | string | null;
-  expiresAt?: Date | string | null;
-}) {
-  if (c.discountType === 'percentage' && c.discountValue > 100) {
-    throw new ApiError(400, 'A percentage discount cannot be more than 100%.');
-  }
-  if (c.startsAt && c.expiresAt && new Date(c.expiresAt) <= new Date(c.startsAt)) {
-    throw new ApiError(400, 'The coupon must expire after it starts.');
-  }
-}
 
 // ==================== ROUTES ====================
 

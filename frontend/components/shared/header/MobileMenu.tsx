@@ -135,7 +135,7 @@ export default function MobileMenu({ isOpen, onClose, categories, sellerApplicat
                          <Star className="h-5 w-5 text-slate-600 mb-1" />
                          <span className="text-xs font-medium text-slate-600 leading-tight">Reviews</span>
                      </Link>
-                     {(user?.role === 'SELLER' || user?.role === 'ADMIN') ? (
+                     {user?.role === 'SELLER' ? (
                          <Link href="/seller/dashboard" onClick={onClose} className="flex flex-col items-center justify-center p-3 bg-purple-50 rounded-lg hover:bg-purple-100 transition-colors border border-purple-100 text-center">
                              <Store className="h-5 w-5 text-purple-600 mb-1" />
                              <span className="text-[10px] sm:text-xs font-bold text-purple-700 leading-tight">Dashboard</span>

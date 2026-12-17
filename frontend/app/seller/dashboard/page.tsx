@@ -1,114 +1,56 @@
 "use client";
 
-import { api } from "@/lib/api";
-import { useQuery } from "@tanstack/react-query";
-import { DollarSign,ShoppingBag,Package,Star,Loader2 } from "lucide-react";
 import Link from "next/link";
-import { StatsCard } from "./components/StatsCard";
-import dynamic from "next/dynamic";
-import { RecentOrders } from "./components/RecentOrders";
-const SalesChart = dynamic(() => import("./components/SalesChart").then(mod => ({ default: mod.SalesChart })), { ssr: false });
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { PackagePlus } from "lucide-react";
+import { DASHBOARD } from "@/components/seller/nav";
+import { unwrap } from "@/components/seller/queries";
+import SetupList from "@/components/seller/SetupList";
+import { LoadError, Loading, PageHeader, buttonPrimary } from "@/components/seller/ui";
+import { useUrlFilters } from "@/components/seller/useUrlFilters";
+import { useAuth } from "@/context/AuthContext";
+import { api } from "@/lib/api";
+import BestSellers from "./components/BestSellers";
+import RecentOrders from "./components/RecentOrders";
+import SalesPanel, { PERIODS } from "./components/SalesPanel";
+import TaskList from "./components/TaskList";
 
-const formatCurrency = (amountInPesewas: number) => {
-  return typeof amountInPesewas === 'number' 
-    ? `₵${(amountInPesewas / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-    : `₵0.00`;
-};
+export default function SellerOverviewPage() {
+  const { user } = useAuth();
+  const filters = useUrlFilters();
+  const period = filters.oneOf("days", PERIODS);
 
-export default function SellerDashboardPage() {
-  const { data, isLoading } = useQuery({
-    queryKey: ['seller-dashboard-stats'],
-    queryFn: async () => {
-      const res = await api.getSellerStats();
-      if (!res.success) throw new Error(res.message);
-      return res.data;
-    }
+  const { data, isError, isPlaceholderData, refetch } = useQuery({
+    queryKey: ["seller-overview", period],
+    queryFn: () => unwrap(api.getSellerOverview(Number(period))),
+    placeholderData: keepPreviousData,
   });
 
-  if (isLoading) {
-    return (
-      <div className="h-96 flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-      </div>
-    );
-  }
-
-  const stats = data?.stats || {
-    totalSales: 0,
-    salesGrowth: 0,
-    totalOrders: 0,
-    ordersGrowth: 0,
-    activeProducts: 0,
-    productsGrowth: 0,
-    rating: 0,
-    ratingCount: 0
-  };
-
-  const dbChartData = data?.salesChart || [
-     { name: 'Mon', sales: 0 },
-     { name: 'Tue', sales: 0 },
-     { name: 'Wed', sales: 0 },
-     { name: 'Thu', sales: 0 },
-     { name: 'Fri', sales: 0 },
-     { name: 'Sat', sales: 0 },
-     { name: 'Sun', sales: 0 },
-  ];
-  
-  const chartData = dbChartData;
-
-  const recentOrders = data?.recentOrders || [];
-
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-         <div>
-            <h1 className="text-2xl font-bold text-slate-900">Dashboard Overview</h1>
-            <p className="text-slate-500">Welcome back! Here&apos;s what&apos;s happening today.</p>
-         </div>
-         <div className="flex gap-3">
-             <Link href="/seller/dashboard/products/new" className="bg-blue-600 text-white px-4 py-2 rounded-lg font-medium hover:bg-blue-700 transition flex items-center gap-2 shadow-sm">
-                <Package className="w-4 h-4" /> Add Product
-             </Link>
-         </div>
-      </div>
-
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-         <StatsCard 
-            title="Total Sales" 
-            value={formatCurrency(stats.totalSales)} 
-            icon={DollarSign}
-            trend={stats.salesGrowth}
-            color="blue"
-         />
-         <StatsCard 
-            title="Total Orders" 
-            value={stats.totalOrders.toString()} 
-            icon={ShoppingBag}
-            trend={stats.ordersGrowth}
-            color="purple"
-         />
-         <StatsCard 
-            title="Active Products" 
-            value={stats.activeProducts.toString()} 
-            icon={Package}
-            trend={stats.productsGrowth}
-            color="orange"
-         />
-         <StatsCard 
-            title="Store Rating" 
-            value={stats.ratingCount > 0 ? stats.rating.toFixed(1) : "None yet"} 
-            icon={Star}
-            subtext={`(${stats.ratingCount} rating${stats.ratingCount === 1 ? "" : "s"})`}
-            color="yellow"
-         />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-         <SalesChart chartData={chartData} />
-         <RecentOrders orders={recentOrders} />
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title={user?.firstName ? `Hello, ${user.firstName}` : "Hello"}
+        actions={
+          <Link href={`${DASHBOARD}/products/new`} className={buttonPrimary}>
+            <PackagePlus className="h-4 w-4" /> Add a product
+          </Link>
+        }
+      />
+      <TaskList />
+      {isError && !data ? (
+        <LoadError what="your sales figures" onRetry={refetch} />
+      ) : !data ? (
+        <Loading />
+      ) : (
+        <>
+          <SetupList productCount={data.activeProducts} />
+          <SalesPanel data={data} period={period} onPeriod={(days) => filters.set({ days })} refreshing={isPlaceholderData} />
+          <div className="grid items-start gap-6 lg:grid-cols-2">
+            <RecentOrders />
+            <BestSellers items={data.bestSellers} days={data.days} />
+          </div>
+        </>
+      )}
     </div>
   );
 }

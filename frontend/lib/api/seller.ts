@@ -1,16 +1,20 @@
 import { request } from './client';
-import type { Product, Pagination, ProductQueryParams } from '../../types';
+import type { Product, Pagination } from '../../types';
 import type {
   MySellerApplication,
   PayoutAccount,
   PayoutRequestResult,
   PublicSellerProfile,
-  SellerDashboardStats,
+  SellerCoupon,
+  SellerCouponInput,
   SellerOrderCloseResult,
   SellerOrderSummary,
+  SellerOverview,
+  SellerPayout,
   SellerProfile,
   SellerProfileBase,
   SellerProfileUpdate,
+  SellerTasks,
   SellerWallet,
   WalletHistoryItem,
 } from '../../types/seller';
@@ -43,15 +47,24 @@ export const sellerApi = {
     return request<{ profile: SellerProfileBase }>('PUT', '/seller/payout-account', data);
   },
 
-  async getSellerStats() {
-    return request<SellerDashboardStats>('GET', '/seller/stats');
+  async getSellerOverview(days: number) {
+    return request<SellerOverview>('GET', '/seller/stats', undefined, { params: { days } });
   },
 
-  async getSellerProducts(params?: ProductQueryParams) {
+  async getSellerTasks() {
+    return request<SellerTasks>('GET', '/seller/tasks');
+  },
+
+  /** One of the seller's own products, as it is right now (for editing). */
+  async getSellerProduct(id: string) {
+    return request<{ product: Product }>('GET', `/seller/products/${id}`);
+  },
+
+  async getSellerProducts(params?: { page?: number; limit?: number; search?: string; status?: string }) {
     return request<{ products: Product[]; pagination: Pagination }>('GET', '/seller/products', undefined, { params });
   },
 
-  async getSellerOrders(params?: { page?: number; limit?: number; status?: string }) {
+  async getSellerOrders(params?: { page?: number; limit?: number; status?: string; search?: string }) {
     return request<{ orders: SellerOrderSummary[]; pagination: Pagination }>('GET', '/seller/orders', undefined, { params });
   },
 
@@ -74,13 +87,34 @@ export const sellerApi = {
   },
 
   // Wallet & Payouts
-  async getSellerWallet() {
-    return request<{ wallet: SellerWallet; history: WalletHistoryItem[] }>('GET', '/seller/wallet');
+  async getSellerWallet(params?: { page?: number; limit?: number }) {
+    return request<{ wallet: SellerWallet; history: WalletHistoryItem[]; pagination: Pagination }>('GET', '/seller/wallet', undefined, { params });
+  },
+
+  async getSellerPayouts(params?: { page?: number; limit?: number }) {
+    return request<{ payouts: SellerPayout[]; pagination: Pagination }>('GET', '/payouts', undefined, { params });
   },
 
   /** Pays out to the mobile money account saved in Settings. */
   async requestPayout(amountInCedis: number) {
     return request<PayoutRequestResult>('POST', '/payouts/request', { amount: Math.round(amountInCedis * 100) });
+  },
+
+  // Coupons
+  async getSellerCoupons(params?: { page?: number; limit?: number }) {
+    return request<{ coupons: SellerCoupon[]; pagination: Pagination }>('GET', '/seller/coupons', undefined, { params });
+  },
+
+  async createSellerCoupon(data: SellerCouponInput) {
+    return request<{ coupon: SellerCoupon }>('POST', '/seller/coupons', data);
+  },
+
+  async updateSellerCoupon(id: string, data: Partial<SellerCouponInput> & { isActive?: boolean }) {
+    return request<{ coupon: SellerCoupon }>('PUT', `/seller/coupons/${id}`, data);
+  },
+
+  async deleteSellerCoupon(id: string) {
+    return request<unknown>('DELETE', `/seller/coupons/${id}`);
   },
 
   // Public Shop

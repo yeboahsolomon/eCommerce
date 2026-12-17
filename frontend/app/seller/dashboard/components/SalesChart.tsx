@@ -1,54 +1,61 @@
 "use client";
 
-import { 
-  AreaChart, 
-  Area, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  ResponsiveContainer 
-} from "recharts";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { formatPesewas } from "@/lib/money";
+import type { SellerOverview } from "@/types/seller";
 
-interface SalesChartProps {
-  chartData: { name: string; sales: number }[];
-}
+type Day = SellerOverview["series"][number];
 
-const formatCurrency = (amountInPesewas: number) => {
-  return typeof amountInPesewas === 'number' 
-    ? `₵${(amountInPesewas / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-    : `₵0.00`;
-};
+// The dates are whole days in Ghana's time (UTC), wherever the browser is.
+const dayLabel = (date: string, options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" }) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { ...options, timeZone: "UTC" });
 
-export function SalesChart({ chartData }: SalesChartProps) {
+const axisMoney = (pesewas: number) =>
+  `₵${(pesewas / 100).toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 })}`;
+
+const tick = { fill: "#475569", fontSize: 12 };
+
+/** Sales per day. */
+export default function SalesChart({ series }: { series: Day[] }) {
+  if (series.every((day) => day.orders === 0)) {
+    return <p className="px-6 pb-14 pt-12 text-center text-sm text-slate-600">No sales in this period. They will be drawn here, day by day.</p>;
+  }
   return (
-    <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
-      <div className="flex items-center justify-between mb-6">
-          <h3 className="font-bold text-slate-900">Sales Overview</h3>
-          <span className="text-sm text-slate-500">This week</span>
-      </div>
-      
-      <div className="h-80">
+    <div className="px-2 pb-4 pt-6 sm:px-4">
+      <div className="h-64" aria-hidden="true">
         <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 1, height: 1 }}>
-            <AreaChart data={chartData}>
-              <defs>
-                  <linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#2563eb" stopOpacity={0.1}/>
-                    <stop offset="95%" stopColor="#2563eb" stopOpacity={0}/>
-                  </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-              <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 12}} dy={10} />
-              <YAxis axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 12}} tickFormatter={(val) => `GH₵${val}`} />
-              <Tooltip 
-                  contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                  itemStyle={{ color: '#1e293b', fontWeight: 600 }}
-                  formatter={(value) => [formatCurrency(Number(value)), 'Sales']}
-              />
-              <Area type="monotone" dataKey="sales" stroke="#2563eb" strokeWidth={3} fillOpacity={1} fill="url(#colorSales)" />
-            </AreaChart>
+          <AreaChart data={series} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+            <CartesianGrid vertical={false} stroke="#e2e8f0" />
+            <XAxis dataKey="date" tickFormatter={(date: string) => dayLabel(date)} axisLine={false} tickLine={false} tick={tick} tickMargin={10} minTickGap={32} />
+            <YAxis tickFormatter={axisMoney} axisLine={false} tickLine={false} tick={tick} width={60} />
+            <Tooltip
+              cursor={{ stroke: "#64748b" }}
+              content={({ active, payload }) => (active && payload?.[0] ? <DayTooltip day={payload[0].payload as Day} /> : null)}
+            />
+            <Area type="linear" dataKey="salesInPesewas" stroke="#2563eb" strokeWidth={2} fill="#2563eb" fillOpacity={0.1} activeDot={{ r: 4, stroke: "#fff", strokeWidth: 2 }} />
+          </AreaChart>
         </ResponsiveContainer>
       </div>
+      {/* The same numbers for people who can't see the chart */}
+      <table className="sr-only">
+        <caption>Sales per day</caption>
+        <thead><tr><th>Day</th><th>Sales</th><th>Orders</th></tr></thead>
+        <tbody>
+          {series.filter((day) => day.orders > 0).map((day) => (
+            <tr key={day.date}><td>{dayLabel(day.date)}</td><td>{formatPesewas(day.salesInPesewas)}</td><td>{day.orders}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function DayTooltip({ day }: { day: Day }) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm shadow-md">
+      <p className="text-slate-600">{dayLabel(day.date, { weekday: "long", day: "numeric", month: "long" })}</p>
+      <p className="font-semibold text-slate-900">{formatPesewas(day.salesInPesewas)}</p>
+      <p className="text-slate-600">{day.orders} {day.orders === 1 ? "order" : "orders"}</p>
     </div>
   );
 }

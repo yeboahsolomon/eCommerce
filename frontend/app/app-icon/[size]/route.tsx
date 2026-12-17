@@ -4,12 +4,16 @@ import { SITE } from "@/lib/site";
 // Every icon of the site, drawn to match the logos on the pages. The shop's
 // letter comes from the site name, so it follows a rename.
 // Tab icons have rounded corners; phones round the home screen ones themselves.
-const ICONS: Record<string, { size: number; admin?: boolean; rounded?: boolean }> = {
+const ADMIN = "linear-gradient(135deg, #4ade80, #059669)";
+const SELLER = "#172554";
+const ICONS: Record<string, { size: number; color?: string; store?: boolean; rounded?: boolean }> = {
   "192": { size: 192 },
   "512": { size: 512 },
   tab: { size: 96, rounded: true },
-  "admin-192": { size: 192, admin: true },
-  "admin-tab": { size: 96, admin: true, rounded: true },
+  "admin-192": { size: 192, color: ADMIN, store: true },
+  "admin-tab": { size: 96, color: ADMIN, store: true, rounded: true },
+  "seller-192": { size: 192, color: SELLER, store: true },
+  "seller-tab": { size: 96, color: SELLER, store: true, rounded: true },
 };
 
 export const dynamicParams = false;
@@ -27,20 +31,20 @@ function StoreGlyph({ size }: { size: number }) {
 }
 
 export async function GET(_req: Request, { params }: { params: Promise<{ size: string }> }) {
-  const { size, admin, rounded } = ICONS[(await params).size];
+  const { size, color = "#2563eb", store, rounded } = ICONS[(await params).size];
   return new ImageResponse(
     (
       <div
         style={{
           width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center",
-          background: admin ? "linear-gradient(135deg, #4ade80, #059669)" : "#2563eb",
+          background: color,
           borderRadius: rounded ? size * 0.22 : 0,
           color: "white", fontSize: size * (rounded ? 0.75 : 0.55),
           // The built-in font has no bold, so thicken the letter: it must read at 16 pixels
           WebkitTextStroke: `${size * 0.03}px white`,
         }}
       >
-        {admin ? <StoreGlyph size={size * (rounded ? 0.74 : 0.56)} /> : SITE.logoLetter}
+        {store ? <StoreGlyph size={size * (rounded ? 0.74 : 0.56)} /> : SITE.logoLetter}
       </div>
     ),
     { width: size, height: size },

@@ -41,7 +41,7 @@ export const mockPrisma = {
   sellerOrder: { ...createMockModel(), aggregate: vi.fn(), groupBy: vi.fn() },
   transaction: createMockModel(),
   category: createMockModel(),
-  product: createMockModel(),
+  product: { ...createMockModel(), fields: { lowStockThreshold: 'threshold', priceInPesewas: 'price' } },
   productImage: createMockModel(),
   review: createMockModel(),
   wishlist: createMockModel(),
@@ -61,7 +61,7 @@ export const mockPrisma = {
   passwordResetToken: createMockModel(),
   securityLog: createMockModel(),
   sellerApplication: createMockModel(),
-  productVariant: createMockModel(),
+  productVariant: { ...createMockModel(), fields: { lowStockThreshold: 'threshold' } },
   sellerReview: createMockModel(),
   payout: createMockModel(),
   dispute: createMockModel(),
@@ -79,6 +79,7 @@ export const mockPrisma = {
   adminNotificationRead: createMockModel(),
   superAdmin: createMockModel(),
   $transaction: vi.fn(),
+  $queryRaw: vi.fn(),
 };
 
 // ==================== MOCK PAYMENT SERVICES ====================
@@ -301,7 +302,11 @@ export function getAdminCookie(admin: { id: string; email: string } = testSuperA
 
 export function resetAllMocks() {
   // Reset $transaction explicitly (it's a fn on mockPrisma, not a model object)
-  mockPrisma.$transaction.mockReset();
+  // By default a transaction just runs, against the same mocks.
+  mockPrisma.$transaction.mockReset().mockImplementation(async (work: unknown) =>
+    typeof work === 'function' ? work(mockPrisma) : Promise.all(work as Promise<unknown>[]),
+  );
+  mockPrisma.$queryRaw.mockReset();
 
   Object.values(mockPrisma).forEach((model) => {
     if (typeof model === 'object' && model !== null) {

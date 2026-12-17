@@ -61,7 +61,7 @@ export function NotificationRow({ notification: n, onOpen }: { notification: App
   );
 }
 
-export function NotificationBell() {
+export function NotificationBell({ allHref = "/account/notifications" }: { allHref?: string }) {
   const { isAuthenticated } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -141,7 +141,7 @@ export function NotificationBell() {
             )}
           </div>
           <Link
-            href="/account/notifications"
+            href={allHref}
             onClick={() => setIsOpen(false)}
             className="block text-center py-2.5 text-sm font-medium text-blue-600 hover:bg-slate-50 border-t border-slate-100"
           >

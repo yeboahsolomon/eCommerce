@@ -13,8 +13,8 @@ import { api } from "@/lib/api";
 import { GHANA_REGIONS } from "@/lib/constants";
 import { SOCIAL_SITES, socialHandle, type SocialSite } from "@/lib/social";
 import type { SellerProfile } from "@/types/seller";
-import { Card, SaveBar, buttonSecondary, labelClass, selectClass, textareaClass } from "./ui";
-import { useSaveStore } from "./useStore";
+import { Card, SaveBar, buttonSecondary, labelClass, selectClass, textareaClass } from "@/components/seller/ui";
+import { useSaveStore } from "@/components/seller/useStore";
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const MAX_DESCRIPTION = 1000;

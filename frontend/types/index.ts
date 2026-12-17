@@ -53,6 +53,12 @@ export interface Product {
   reviewCount: number;
   inStock: boolean;
   stockQuantity?: number;
+  /** Only in the seller's own view */
+  lowStockThreshold?: number;
+  sku?: string | null;
+  weightInGrams?: number | null;
+  views?: number;
+  salesCount?: number;
   /** false = seller doesn't count stock (unlimited) */
   trackInventory?: boolean;
   allowBackorder?: boolean;
@@ -509,11 +515,26 @@ export interface ProductFacets {
   price: { minInPesewas: number; maxInPesewas: number };
 }
 
+/** An option as it is saved; `id` is given when it already exists. */
+export interface ProductVariantInput {
+  id?: string;
+  name: string;
+  /** null: same price as the product */
+  priceInPesewas: number | null;
+  stockQuantity: number;
+}
+
 export interface CreateProductInput {
   name: string;
   description?: string;
   priceInPesewas: number;
-  comparePriceInPesewas?: number;
+  /** null removes it */
+  comparePriceInPesewas?: number | null;
+  deliveryFeeInPesewas?: number | null;
+  /** Addresses of the pictures, cover first */
+  images?: string[];
+  /** The full list: options left out are removed */
+  variants?: ProductVariantInput[];
   costInPesewas?: number;
   categoryId: string;
   sellerId?: string;
@@ -521,13 +542,13 @@ export interface CreateProductInput {
   lowStockThreshold?: number;
   trackInventory?: boolean;
   allowBackorder?: boolean;
-  sku?: string;
+  sku?: string | null;
   barcode?: string;
   metaTitle?: string;
   metaDescription?: string;
   isActive?: boolean;
   isFeatured?: boolean;
-  weightInGrams?: number;
+  weightInGrams?: number | null;
 }
 
 export type UpdateProductInput = Partial<CreateProductInput>;

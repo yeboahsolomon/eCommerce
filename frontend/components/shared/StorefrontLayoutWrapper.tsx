@@ -8,14 +8,15 @@ import MobileNav from "./MobileNav";
 import BottomNav from "./BottomNav";
 import CompareBar from "./CompareBar";
 
+/** Parts of the site with their own menu and layout, instead of the shop's header and footer. */
+const OWN_SHELL = ['/admin', '/seller/dashboard'];
+
 export default function StorefrontLayoutWrapper({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isAdmin = pathname?.startsWith('/admin');
+  const hasOwnShell = OWN_SHELL.some((path) => pathname === path || pathname?.startsWith(`${path}/`));
   const mounted = useIsClient();
 
-  // Admin routes: render children directly without storefront chrome.
-  // Use suppressHydrationWarning and a simple wrapper to avoid mismatch.
-  if (isAdmin) {
+  if (hasOwnShell) {
     return <>{children}</>;
   }
 

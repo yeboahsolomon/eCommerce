@@ -30,6 +30,7 @@ import adminRouter from './routes/admin/index.js';
 import searchRoutes from './routes/search.routes.js';
 import sellerRoutes from './routes/seller.routes.js';
 import sellerAnalyticsRoutes from './routes/seller-analytics.routes.js';
+import sellerCouponRoutes from './routes/seller-coupons.routes.js';
 import userRoutes from './routes/user.routes.js';
 import webhookRoutes from './routes/webhook.routes.js';
 import payoutRoutes from './routes/payout.routes.js';
@@ -186,6 +187,7 @@ app.use('/api/admin', adminRouter);
 
 // Seller analytics routes (mounted BEFORE /api/seller to avoid /:slug catch-all)
 app.use('/api/seller/analytics', sellerAnalyticsRoutes);
+app.use('/api/seller/coupons', sellerCouponRoutes);
 
 // Seller routes
 app.use('/api/seller', sellerRoutes);

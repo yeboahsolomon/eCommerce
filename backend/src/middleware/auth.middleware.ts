@@ -119,6 +119,14 @@ export function requireSeller(
   next();
 }
 
+/** For the seller dashboard: a seller whose store exists, so `req.user.sellerProfile` is set. */
+export function requireSellerStore(req: Request, res: Response, next: NextFunction): void {
+  requireSeller(req, res, (error?: unknown) => {
+    if (error) return next(error);
+    next(req.user?.sellerProfile ? undefined : new ApiError(404, "Seller profile not found"));
+  });
+}
+
 /**
  * Middleware to require step-up authentication (recent password verification)
  */

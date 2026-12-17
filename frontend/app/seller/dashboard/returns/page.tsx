@@ -1,105 +1,108 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
+import { RotateCcw } from "lucide-react";
 import { toast } from "sonner";
+import { unwrap, useRefreshSeller } from "@/components/seller/queries";
 import SellerList from "@/components/seller/SellerList";
+import { Badge, ConfirmBox, FilterTabs, PageHeader, buttonPrimary, buttonSecondary, panelClass, textareaClass, type Tone } from "@/components/seller/ui";
+import { useUrlFilters } from "@/components/seller/useUrlFilters";
 import { api } from "@/lib/api";
 import type { ReturnStatus, SellerReturn } from "@/lib/api/shopper";
+import { formatPesewas } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
-type Filter = ReturnStatus | "ALL";
+const FILTERS = ["REQUESTED", "APPROVED", "REFUNDED", "REJECTED", "ALL"] as const;
 
-const LABELS: Record<ReturnStatus, { text: string; color: string }> = {
-  REQUESTED: { text: "Needs your answer", color: "bg-amber-100 text-amber-800" },
-  APPROVED: { text: "Waiting for the items", color: "bg-blue-100 text-blue-800" },
-  REJECTED: { text: "Declined", color: "bg-slate-100 text-slate-700" },
-  REFUNDED: { text: "Refunded", color: "bg-green-100 text-green-800" },
-  CANCELLED: { text: "Cancelled by customer", color: "bg-slate-100 text-slate-700" },
+const LABELS: Record<ReturnStatus, { text: string; tone: Tone }> = {
+  REQUESTED: { text: "Needs your answer", tone: "amber" },
+  APPROVED: { text: "Waiting for the items", tone: "blue" },
+  REJECTED: { text: "Declined", tone: "neutral" },
+  REFUNDED: { text: "Refunded", tone: "green" },
+  CANCELLED: { text: "Cancelled by customer", tone: "neutral" },
 };
 
-const money = (pesewas: number) => `₵${(pesewas / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
-
 export default function SellerReturnsPage() {
-  const [filter, setFilter] = useState<Filter>("REQUESTED");
-  const [page, setPage] = useState(1);
+  const filters = useUrlFilters();
+  const { page } = filters;
+  const filter = filters.oneOf("status", FILTERS);
 
-  const { data, isLoading, isError } = useQuery({
+  const query = useQuery({
     queryKey: ["seller-returns", filter, page],
-    queryFn: async () => {
-      const res = await api.getSellerReturns({ page, status: filter === "ALL" ? undefined : filter });
-      if (!res.success || !res.data) throw new Error(res.message);
-      return res.data;
-    },
+    queryFn: () => unwrap(api.getSellerReturns({ page, status: filter === "ALL" ? undefined : filter })),
+    placeholderData: keepPreviousData,
   });
 
   return (
-    <SellerList<Filter>
-      title="Returns"
-      subtitle="Approve or decline return requests, then refund once the items are back with you."
-      filters={[
-        { value: "REQUESTED", label: "New" },
-        { value: "APPROVED", label: "Approved" },
-        { value: "REFUNDED", label: "Refunded" },
-        { value: "REJECTED", label: "Declined" },
-        { value: "ALL", label: "All" },
-      ]}
-      filter={filter}
-      onFilter={(f) => { setFilter(f); setPage(1); }}
-      isLoading={isLoading}
-      isError={isError}
-      isEmpty={data?.returns.length === 0}
-      emptyText="There are no return requests here."
-      page={page}
-      totalPages={data?.pagination.pages ?? 1}
-      onPage={setPage}
-    >
-      {data?.returns.map((r) => <ReturnCard key={r.id} request={r} />)}
-    </SellerList>
+    <div className="space-y-5">
+      <PageHeader title="Returns" description="Approve or decline a request, then refund the customer once the items are back with you." />
+      <FilterTabs
+        label="Returns to show"
+        options={[
+          { value: "REQUESTED", label: "New" },
+          { value: "APPROVED", label: "Approved" },
+          { value: "REFUNDED", label: "Refunded" },
+          { value: "REJECTED", label: "Declined" },
+          { value: "ALL", label: "All" },
+        ]}
+        value={filter}
+        onChange={(status) => filters.set({ status: status === "REQUESTED" ? undefined : status })}
+      />
+      <SellerList
+        what="the return requests"
+        query={query}
+        items={query.data?.returns}
+        empty={{ icon: RotateCcw, title: filter === "REQUESTED" ? "No new return requests" : "No return requests here" }}
+        page={page}
+        totalPages={query.data?.pagination.pages}
+        onPage={(next) => filters.set({ page: next })}
+      >
+        {(returns) => <ul className="space-y-3">{returns.map((r) => <ReturnCard key={r.id} request={r} />)}</ul>}
+      </SellerList>
+    </div>
   );
 }
 
 function ReturnCard({ request: r }: { request: SellerReturn }) {
-  const queryClient = useQueryClient();
+  const refreshAll = useRefreshSeller();
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
   const [restock, setRestock] = useState(true);
+  const [confirming, setConfirming] = useState(false);
   const { order, items } = r;
-  const refundAmount = money(r.refundInPesewas ?? 0);
+  const refundAmount = formatPesewas(r.refundInPesewas ?? 0);
   const label = LABELS[r.status];
 
-  const answer = async (status: "APPROVED" | "REJECTED") => {
-    if (note.trim().length < 5) {
-      toast.error(status === "APPROVED" ? "Tell the customer how to send the items back" : "Tell the customer why");
-      return;
-    }
-    setBusy(true);
-    const res = await api.answerReturn(r.id, { status, note: note.trim() });
-    setBusy(false);
-    if (!res.success) toast.error(res.message || "Couldn't save your answer");
-    else toast.success(status === "APPROVED" ? "Return approved. The customer has been told." : "Return declined. The customer has been told.");
-    await queryClient.invalidateQueries({ queryKey: ["seller-returns"] });
+  const answer = useMutation({
+    mutationFn: (status: "APPROVED" | "REJECTED") => unwrap(api.answerReturn(r.id, { status, note: note.trim() })),
+    onSuccess: (_, status) => {
+      toast.success(`Return ${status === "APPROVED" ? "approved" : "declined"}. The customer has been told.`);
+      return refreshAll();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const submit = (status: "APPROVED" | "REJECTED") => {
+    if (note.trim().length >= 5) answer.mutate(status);
+    else toast.error(status === "APPROVED" ? "Tell the customer how to send the items back" : "Tell the customer why");
   };
 
-  const refund = async () => {
-    if (!confirm(`Refund ${refundAmount} to ${order.shippingFullName}? This can't be undone.`)) return;
-    setBusy(true);
-    const res = await api.refundReturn(r.id, restock);
-    setBusy(false);
-    if (!res.success) toast.error(res.message || "Couldn't send the refund");
-    else toast.success("Refund sent. The customer has been told.");
-    await queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith("seller") });
-  };
+  const refund = useMutation({
+    mutationFn: () => unwrap(api.refundReturn(r.id, restock)),
+    onSuccess: () => {
+      toast.success("Refund sent. The customer has been told.");
+      setConfirming(false);
+      return refreshAll();
+    },
+  });
 
   return (
-    <li className="bg-white p-5 rounded-xl border border-slate-100 space-y-4 text-sm">
+    <li className={cn(panelClass, "space-y-4 p-5 text-sm")}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="font-bold text-slate-900 text-base">Order #{order.orderNumber}</p>
-          <p className="text-slate-500">{order.shippingFullName}, {order.shippingPhone}</p>
+          <p className="text-base font-semibold text-slate-900">{order.orderNumber}</p>
+          <p className="text-slate-600">{order.shippingFullName}, {order.shippingPhone}</p>
         </div>
-        <span className={cn("px-3 py-1 rounded-full text-xs font-bold", label.color)}>{label.text}</span>
+        <Badge tone={label.tone}>{label.text}</Badge>
       </div>
       <ul className="text-slate-700">
         {items.map((i) => <li key={i.id}>{i.quantity} × {i.productName}{i.variantName && ` (${i.variantName})`}</li>)}
@@ -110,7 +113,7 @@ function ReturnCard({ request: r }: { request: SellerReturn }) {
       <div className="bg-slate-50 rounded-lg p-4">
         <p className="font-semibold text-slate-900">{r.reason}</p>
         <p className="text-slate-600 whitespace-pre-line break-words">{r.details}</p>
-        <p className="text-xs text-slate-400 mt-1">Asked on {new Date(r.createdAt).toLocaleDateString("en-GB")}</p>
+        <p className="mt-1 text-slate-600">Asked on {new Date(r.createdAt).toLocaleDateString("en-GB")}</p>
       </div>
       {r.sellerNote && <p className="text-slate-600 break-words"><span className="font-semibold">Your answer:</span> {r.sellerNote}</p>}
 
@@ -123,13 +126,13 @@ function ReturnCard({ request: r }: { request: SellerReturn }) {
             rows={2}
             aria-label="Message to the customer"
             placeholder="Message to the customer, e.g. where to send the items, or why you can't accept them"
-            className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 outline-none focus:ring-2 focus:ring-blue-600"
+            className={textareaClass}
           />
           <div className="flex gap-2">
-            <button type="button" disabled={busy} onClick={() => answer("APPROVED")} className="px-4 py-2 rounded-lg bg-blue-600 text-white font-bold hover:bg-blue-700 disabled:opacity-50">
+            <button type="button" disabled={answer.isPending} onClick={() => submit("APPROVED")} className={buttonPrimary}>
               Approve return
             </button>
-            <button type="button" disabled={busy} onClick={() => answer("REJECTED")} className="px-4 py-2 rounded-lg border border-red-200 text-red-600 font-bold hover:bg-red-50 disabled:opacity-50">
+            <button type="button" disabled={answer.isPending} onClick={() => submit("REJECTED")} className={cn(buttonSecondary, "border-red-300 text-red-700 hover:bg-red-50")}>
               Decline
             </button>
           </div>
@@ -138,14 +141,19 @@ function ReturnCard({ request: r }: { request: SellerReturn }) {
 
       {r.status === "APPROVED" && (
         <div className="flex flex-wrap items-center gap-4">
-          <button type="button" disabled={busy} onClick={refund} className="px-4 py-2 rounded-lg bg-green-600 text-white font-bold hover:bg-green-700 disabled:opacity-50 inline-flex items-center gap-2">
-            {busy && <Loader2 className="h-4 w-4 animate-spin" />} Items received, refund {refundAmount}
+          <button type="button" onClick={() => setConfirming(true)} className={buttonPrimary}>
+            Items received, refund {refundAmount}
           </button>
           <label className="flex items-center gap-2 text-slate-700">
             <input type="checkbox" checked={restock} onChange={(e) => setRestock(e.target.checked)} className="h-4 w-4 rounded border-slate-300" />
             Put the items back in stock
           </label>
         </div>
+      )}
+      {confirming && (
+        <ConfirmBox title={`Refund ${refundAmount}?`} confirmText={`Refund ${refundAmount}`} danger busy={refund.isPending} error={refund.error?.message} onConfirm={() => refund.mutate()} onClose={() => setConfirming(false)}>
+          {order.shippingFullName} gets the money back. This can&apos;t be undone.
+        </ConfirmBox>
       )}
     </li>
   );

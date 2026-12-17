@@ -130,7 +130,8 @@ export const createProductSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
   description: z.string().optional(),
   priceInPesewas: z.number().int().positive('Price must be positive'),
-  comparePriceInPesewas: z.number().int().positive().optional(),
+  // null removes the "was" price
+  comparePriceInPesewas: z.number().int().positive().nullish(),
   costInPesewas: z.number().int().positive().optional(),
   categoryId: z.string().cuid('Invalid category ID'),
   sellerId: z.string().cuid('Invalid seller ID').optional(),
@@ -138,13 +139,13 @@ export const createProductSchema = z.object({
   lowStockThreshold: z.number().int().nonnegative().optional().default(5),
   trackInventory: z.boolean().optional().default(true),
   allowBackorder: z.boolean().optional().default(false),
-  sku: z.string().optional(),
+  sku: z.string().trim().max(60).nullish().transform((v) => (v === '' ? null : v)),
   barcode: z.string().optional(),
   metaTitle: z.string().optional(),
   metaDescription: z.string().optional(),
   isActive: z.boolean().optional().default(true),
   isFeatured: z.boolean().optional().default(false),
-  weightInGrams: z.number().int().positive().optional(),
+  weightInGrams: z.number().int().positive().nullish(),
   // Seller-set delivery fee in pesewas; null/omitted = calculate automatically
   deliveryFeeInPesewas: z
     .number()
@@ -155,15 +156,18 @@ export const createProductSchema = z.object({
     .optional(),
   images: z.array(z.string()).optional(),
   variants: z.array(z.object({
-    name: z.string().min(1, 'Variant name is required'),
+    // Given for an option that already exists, so it is changed instead of replaced
+    id: z.string().cuid().optional(),
+    name: z.string().trim().min(1, 'Give every option a name').max(100),
     sku: z.string().optional(),
-    priceInPesewas: z.number().int().positive().optional(),
+    // null: same price as the product
+    priceInPesewas: z.number().int().positive().nullish(),
     comparePriceInPesewas: z.number().int().positive().optional(),
     stockQuantity: z.number().int().nonnegative().optional().default(0),
     lowStockThreshold: z.number().int().nonnegative().optional().default(5),
     weightInGrams: z.number().int().positive().optional(),
     options: z.record(z.string(), z.string()).optional(),
-  })).optional(),
+  })).max(100, 'A product can have up to 100 options').optional(),
 });
 
 export const updateProductSchema = forUpdate(createProductSchema);

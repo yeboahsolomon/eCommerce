@@ -12,6 +12,21 @@ export interface AppliedCoupon {
 
 const cedis = (pesewas: number) => `₵${(pesewas / 100).toFixed(2)}`;
 
+/** Checks that need more than one field; on an update, the saved values fill the gaps. */
+export function assertCouponMakesSense(c: {
+  discountType: string;
+  discountValue: number;
+  startsAt?: Date | string | null;
+  expiresAt?: Date | string | null;
+}) {
+  if (c.discountType === 'percentage' && c.discountValue > 100) {
+    throw new ApiError(400, 'A percentage discount cannot be more than 100%.');
+  }
+  if (c.startsAt && c.expiresAt && new Date(c.expiresAt) <= new Date(c.startsAt)) {
+    throw new ApiError(400, 'The coupon must expire after it starts.');
+  }
+}
+
 /** Split `amount` in proportion to each seller's goods, without losing a pesewa. */
 function splitBySeller(amount: number, subtotals: Map<string, number>): Map<string, number> {
   const total = [...subtotals.values()].reduce((sum, value) => sum + value, 0);

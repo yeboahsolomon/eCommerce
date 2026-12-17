@@ -9,10 +9,9 @@ import { toast } from "sonner";
 import { Input } from "@/components/ui/Input";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { api } from "@/lib/api";
+import { MOMO_NETWORKS, momoNetwork } from "@/lib/momo";
 import type { MobileMoneyProvider, SellerProfile } from "@/types/seller";
-import { Card, buttonPrimary, buttonSecondary, labelClass, selectClass } from "./ui";
-
-const NETWORKS: Record<MobileMoneyProvider, string> = { MTN: "MTN MoMo", TELECEL: "Telecel Cash", AIRTELTIGO: "AirtelTigo Money" };
+import { Card, buttonPrimary, buttonSecondary, labelClass, selectClass } from "@/components/seller/ui";
 
 export default function PayoutSection({ profile, hasPassword }: { profile: SellerProfile; hasPassword: boolean }) {
   const ready = !!profile.mobileMoneyNumber && !!profile.mobileMoneyProvider;
@@ -27,7 +26,7 @@ export default function PayoutSection({ profile, hasPassword }: { profile: Selle
               <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white border border-slate-200 text-slate-500"><Smartphone className="h-5 w-5" /></span>
               <div>
                 <p className="text-sm font-semibold text-slate-900">
-                  {NETWORKS[profile.mobileMoneyProvider as MobileMoneyProvider] ?? profile.mobileMoneyProvider} · {profile.mobileMoneyNumber}
+                  {momoNetwork(profile.mobileMoneyProvider)} · {profile.mobileMoneyNumber}
                 </p>
                 <p className="text-sm text-slate-500">{profile.mobileMoneyName || "Add the account holder's name"}</p>
               </div>
@@ -91,7 +90,7 @@ function AccountForm({ profile, hasPassword, onDone, onCancel }: { profile: Sell
           <label htmlFor="network" className={labelClass}>Network</label>
           <select id="network" value={network} onChange={(e) => setNetwork(e.target.value)} className={selectClass} required>
             <option value="" disabled>Choose a network</option>
-            {Object.entries(NETWORKS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {Object.entries(MOMO_NETWORKS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </div>
         <Input

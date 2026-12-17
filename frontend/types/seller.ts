@@ -1,6 +1,7 @@
 // Response shapes of the seller API (backend/src/routes/seller.routes.ts,
 // payout.routes.ts, reviews.routes.ts). Dates arrive as ISO strings.
 
+import type { Coupon } from './index';
 import type { ApplicationStatus } from './admin';
 
 export type MobileMoneyProvider = 'MTN' | 'TELECEL' | 'AIRTELTIGO';
@@ -109,7 +110,24 @@ export interface WalletHistoryItem {
   /** Cedis */
   amount: number;
   description: string | null;
-  status: string;
+  /** false: for information, or only moved from on hold to available */
+  changesTotal: boolean;
+  createdAt: string;
+}
+
+export type PayoutStatus = 'PENDING' | 'PROCESSING' | 'PAID' | 'FAILED' | 'CANCELLED';
+
+/** GET /payouts: a payout the seller asked for */
+export interface SellerPayout {
+  id: string;
+  /** Cedis */
+  amount: number;
+  status: PayoutStatus;
+  destinationNumber: string | null;
+  destinationNetwork: string | null;
+  destinationName: string | null;
+  processedAt: string | null;
+  notes: string | null;
   createdAt: string;
 }
 
@@ -145,22 +163,35 @@ export interface SellerOrderItem {
   returnedQuantity?: number;
   /** Unit price, pesewas */
   price: number;
+  /** The size, colour or other option the customer chose */
+  variantName?: string | null;
+  sku?: string | null;
   product?: { name: string; images: string[] };
 }
 
-/** One seller's part of a customer order (GET /seller/orders, /seller/stats). */
+/** One seller's part of a customer order (GET /seller/orders). */
 export interface SellerOrderSummary {
   /** SellerOrder id */
   id: string;
   orderNumber: string;
-  status: string;
+  status: 'PENDING' | 'PROCESSING' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED' | 'REFUNDED';
+  /** The customer hasn't paid: nothing to do yet */
+  awaitingPayment: boolean;
+  /** The seller collects totalAmount in cash */
+  payOnDelivery: boolean;
   createdAt: string;
+  shippedAt?: string | null;
+  deliveredAt?: string | null;
   /** Pesewas; lowered when items are returned */
   totalAmount: number;
   /** Pesewas, part of totalAmount */
   deliveryFee?: number;
   /** Coupon discount taken off, pesewas */
   discount?: number;
+  /** Pesewas */
+  platformFee: number;
+  /** What the seller keeps, pesewas */
+  earnings: number;
   shippingMethod?: string | null;
   trackingNumber?: string | null;
   trackingUrl?: string | null;
@@ -169,8 +200,10 @@ export interface SellerOrderSummary {
     fullName: string;
     phone: string;
     streetAddress: string;
+    area?: string | null;
     city: string;
     region: string;
+    gpsAddress?: string | null;
   };
 }
 
@@ -188,19 +221,48 @@ export interface SellerOrderCloseResult {
   restocked: boolean;
 }
 
-export interface SellerDashboardStats {
-  stats: {
-    /** Pesewas */
-    totalSales: number;
-    salesGrowth: number;
-    totalOrders: number;
-    ordersGrowth: number;
-    activeProducts: number;
-    productsGrowth: number;
-    rating: number;
-    ratingCount: number;
-  };
-  recentOrders: SellerOrderSummary[];
-  /** Sales per weekday, pesewas */
-  salesChart: { name: string; sales: number }[];
+/** GET /seller/stats?days= */
+export interface SellerOverview {
+  days: number;
+  /** `change`: whole percent against the period before; null when that had nothing */
+  sales: { totalInPesewas: number; change: number | null };
+  orders: { total: number; change: number | null };
+  averageOrderInPesewas: number;
+  rating: { average: number; count: number };
+  wallet: { availableInPesewas: number; pendingInPesewas: number };
+  activeProducts: number;
+  /** One entry per day, oldest first; `date` is YYYY-MM-DD */
+  series: { date: string; salesInPesewas: number; orders: number }[];
+  bestSellers: { productId: string; productName: string; productImage: string | null; unitsSold: number; /** Cedis */ revenue: number }[];
+}
+
+/** GET /seller/tasks: how many of each wait for the seller */
+export interface SellerTasks {
+  newOrders: number;
+  toShip: number;
+  returnRequests: number;
+  questions: number;
+  outOfStock: number;
+  lowStock: number;
+}
+
+// ==================== SELLER COUPONS ====================
+
+/** A coupon the store runs itself. */
+export type SellerCoupon = Pick<
+  Coupon,
+  | 'id' | 'code' | 'discountType' | 'discountValue' | 'minOrderInPesewas' | 'maxDiscountInPesewas'
+  | 'usageLimit' | 'usageCount' | 'startsAt' | 'expiresAt' | 'isActive' | 'createdAt'
+>;
+
+/** Body of POST and PUT /seller/coupons */
+export interface SellerCouponInput {
+  code?: string;
+  discountType: Coupon['discountType'];
+  /** Percent, or pesewas for a fixed amount */
+  discountValue: number;
+  minOrderInPesewas: number | null;
+  maxDiscountInPesewas: number | null;
+  usageLimit: number | null;
+  expiresAt: string | null;
 }

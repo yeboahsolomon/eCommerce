@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import { SellerOrderStatus } from '@prisma/client';
 import { z } from 'zod';
-import { authenticate, requireSeller } from '../middleware/auth.middleware.js';
+import { authenticate, requireSeller, requireSellerStore } from '../middleware/auth.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
 import {
   updateSellerProfileSchema,
@@ -10,7 +11,8 @@ import {
   SellerApplicationInput,
   PayoutAccountInput,
 } from '../utils/validators.js';
-import { SellerService } from '../services/seller.service.js';
+import { SELLER_PRODUCT_FILTERS, SellerService } from '../services/seller.service.js';
+import { OVERVIEW_DAYS, sellerDashboardService } from '../services/seller-dashboard.service.js';
 import { uploadSellerDocuments, handleUploadError, getSellerDocUrl } from '../middleware/multer.middleware.js';
 import { applicationLimiter, loginLimiter } from '../middleware/rate-limit.middleware.js';
 import { emailService } from '../services/email.service.js';
@@ -21,7 +23,8 @@ import prisma from '../config/database.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { closeSellerOrder, refundReturn } from '../services/seller-order.service.js';
 import { returnService } from '../services/return.service.js';
-import { queryOneOf, queryPage } from '../utils/query-params.js';
+import { asyncHandler } from '../utils/async-handler.js';
+import { queryOneOf, queryPage, queryText } from '../utils/query-params.js';
 import { VISIBLE_PRODUCT } from '../utils/product-visibility.js';
 
 const router = Router();
@@ -286,78 +289,54 @@ router.put('/payout-account', loginLimiter, authenticate, requireSeller, validat
 });
 
 /**
- * GET /api/seller/stats
- * Get seller dashboard stats
+ * GET /api/seller/stats?days=7|30|90
+ * Sales figures for the overview page (30 days unless asked otherwise)
  */
-router.get(
-  '/stats',
-  authenticate,
-  requireSeller,
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const stats = await sellerService.getDashboardStats(req.user!.id);
-      res.json({ success: true, data: stats });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
+router.get('/stats', authenticate, requireSellerStore, asyncHandler(async (req, res) => {
+  const days = Number(queryOneOf(req.query.days, OVERVIEW_DAYS) ?? 30);
+  res.json({ success: true, data: await sellerDashboardService.overview(req.user!.sellerProfile!.id, days) });
+}));
 
 /**
- * GET /api/seller/orders
- * Get seller orders
+ * GET /api/seller/tasks
+ * How many orders, returns, questions and products need the seller's attention
  */
-router.get(
-  '/orders',
-  authenticate,
-  requireSeller,
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const page = parseInt(req.query.page as string) || 1;
-      const limit = parseInt(req.query.limit as string) || 20;
-      const status = req.query.status as string;
-      
-      const result = await sellerService.getSellerOrders(req.user!.id, page, limit, status);
-      res.json({ success: true, data: result });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
+router.get('/tasks', authenticate, requireSellerStore, asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await sellerDashboardService.tasks(req.user!.sellerProfile!.id) });
+}));
 
 /**
- * GET /api/seller/products
- * Get seller's own products
+ * GET /api/seller/orders?status=&search=&page=&limit=
  */
-router.get(
-  '/products',
-  authenticate,
-  requireSeller,
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const page = parseInt(req.query.page as string) || 1;
-      const limit = parseInt(req.query.limit as string) || 20;
-      const search = req.query.search as string;
-      const status = req.query.status as string; // 'active', 'inactive', 'out_of_stock'
+router.get('/orders', authenticate, requireSellerStore, asyncHandler(async (req, res) => {
+  const data = await sellerService.getSellerOrders(req.user!.sellerProfile!.id, {
+    ...queryPage(req),
+    status: queryOneOf(req.query.status, Object.values(SellerOrderStatus)),
+    search: queryText(req.query.search),
+  });
+  res.json({ success: true, data });
+}));
 
-      if (!req.user!.sellerProfile) {
-         return res.status(400).json({ success: false, message: 'Seller profile not found' });
-      }
+/**
+ * GET /api/seller/products?status=active|inactive|out_of_stock|low_stock&search=&page=&limit=
+ */
+router.get('/products', authenticate, requireSellerStore, asyncHandler(async (req, res) => {
+  const data = await sellerService.getSellerProducts(req.user!.sellerProfile!.id, {
+    ...queryPage(req),
+    status: queryOneOf(req.query.status, SELLER_PRODUCT_FILTERS),
+    search: queryText(req.query.search),
+  });
+  res.json({ success: true, data });
+}));
 
-      // We need to implement getSellerProducts in SellerService or use Prisma directly here.
-      // Since SellerService is imported, let's see if it has this method. 
-      // I suspect it doesn't. I'll use sellerService.getSellerProducts if I add it, or just use Prisma here for speed if service is not easily modifiable.
-      // But best practice is service. 
-      // I'll call a new method on sellerService and then I'll have to update SellerService.
-      // Wait, let's check `backend/src/services/seller.service.ts` first.
-      
-      const result = await sellerService.getSellerProducts(req.user!.sellerProfile.id, { page, limit, search, status });
-      res.json({ success: true, data: result });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
+/**
+ * GET /api/seller/products/:id
+ * One of the seller's own products, for editing (never cached, not counted as a view)
+ */
+router.get('/products/:id', authenticate, requireSellerStore, asyncHandler(async (req, res) => {
+  const product = await sellerService.getSellerProduct(req.user!.sellerProfile!.id, req.params.id);
+  res.json({ success: true, data: { product } });
+}));
 
 /**
  * GET /api/seller/returns?status=
@@ -486,25 +465,13 @@ for (const kind of ['cancel', 'refund'] as const) {
   );
 }
 
-
-
 /**
- * GET /api/seller/wallet
- * Get seller wallet balance and history
+ * GET /api/seller/wallet?page=&limit=
+ * Balances and the list of money in and out
  */
-router.get(
-  '/wallet',
-  authenticate,
-  requireSeller,
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const data = await sellerService.getSellerWallet(req.user!.id);
-      res.json({ success: true, data });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
+router.get('/wallet', authenticate, requireSellerStore, asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await sellerService.getSellerWallet(req.user!.sellerProfile!.id, queryPage(req)) });
+}));
 
 /**
  * GET /api/seller/:slug
