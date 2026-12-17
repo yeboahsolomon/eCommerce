@@ -25,6 +25,8 @@ import { cartService } from './cart.service.js';
 import { applyCoupon } from './coupon.service.js';
 import { hashPassword } from '../utils/helpers.js';
 import { config } from '../config/env.js';
+import { isStoreClosed } from '../utils/product-visibility.js';
+import { emailSellersNewOrder } from './seller-alerts.service.js';
 
 /** Stable identifier of the platform's own store (its display name follows APP_NAME). */
 export const PLATFORM_SELLER_SLUG = 'ghanamarket-official';
@@ -70,7 +72,7 @@ class OrderService {
     }
     // Stock & availability checks
     for (const item of cart.items) {
-      if (!item.product.isActive || item.product.seller?.isActive === false) {
+      if (!item.product.isActive || isStoreClosed(item.product.seller)) {
         throw new ApiError(400, `"${item.product.name}" is no longer available.`);
       }
 
@@ -401,7 +403,7 @@ class OrderService {
               const newQuantity = fresh?.stockQuantity ?? prevStock - item.quantity;
 
               // Queue low stock email if threshold crossed
-              if (prevStock > lowStockThreshold && newQuantity <= lowStockThreshold && actualSellerEmail) {
+              if (prevStock > lowStockThreshold && newQuantity <= lowStockThreshold && actualSellerEmail && group.seller?.emailLowStock !== false) {
                 lowStockAlerts.push({
                    to: actualSellerEmail,
                    sellerName: actualSellerName || 'Seller',
@@ -504,6 +506,12 @@ class OrderService {
         console.error('Paystack init failed:', paymentError.message);
         // Order exists — user can retry payment from orders page
       }
+    }
+
+    // Sellers hear about a paid order once the money arrives (webhook.routes.ts);
+    // a cash-on-delivery order is theirs to prepare now.
+    if (orderData.paymentMethod === 'CASH_ON_DELIVERY') {
+      emailSellersNewOrder(order.id).catch((err) => console.error('Seller order emails failed:', err));
     }
 
     // ────────── 9. Send order confirmation email (non-blocking) ──────────

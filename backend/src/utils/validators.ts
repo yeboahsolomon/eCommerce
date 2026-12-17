@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { GHANA_REGIONS } from '../constants/ghana-regions.js';
 
 // ==================== SHARED SCHEMAS ====================
 
@@ -80,29 +81,48 @@ export const createAddressSchema = z.object({
 
 // ==================== SELLER SCHEMAS ====================
 
-export const createSellerProfileSchema = z.object({
-  businessName: z.string().min(2, 'Business name must be at least 2 characters'),
-  slug: z.string().min(2, 'Slug is required').regex(/^[a-z0-9-]+$/, 'Slug must be lowercase alphanumeric with dashes'),
-  businessPhone: z.string().regex(/^(\+233|0)(23|24|25|54|55|59|27|57|26|56|20|50)\d{7}$/, 'Invalid Ghana phone number'),
-  businessEmail: z.string().email('Invalid business email').optional(),
-  description: z.string().optional(),
-  logoUrl: z.string().url().optional(),
-  bannerUrl: z.string().url().optional(),
-  // Socials
-  website: z.string().url().optional(),
-  instagram: z.string().optional(),
-  facebook: z.string().optional(),
-  twitter: z.string().optional(),
-  // Verification (usually separate process, but maybe allowed here for testing)
-  taxId: z.string().optional(),
-  idCardType: z.string().optional(),
-  idCardNumber: z.string().optional(),
-  // Payment Details
-  mobileMoneyNumber: ghanaPhoneSchema.optional(),
-  mobileMoneyProvider: z.enum(['MTN', 'TELECEL', 'AIRTELTIGO'] as const).optional(),
-});
+/** Optional text: an empty box clears what was saved. */
+const clearable = <T extends z.ZodType<string>>(schema: T) =>
+  z.union([z.literal('').transform(() => null), schema]).nullable();
 
-export const updateSellerProfileSchema = createSellerProfileSchema.partial();
+/** A profile on a social site: "@shop", "shop" and a full link all save as "shop". */
+const socialHandle = clearable(
+  z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/^(https?:\/\/)?([\w-]+\.)*(instagram|facebook|twitter|x)\.com\//i, '').replace(/^@/, '').replace(/[/?#].*$/, ''))
+    .pipe(z.string().regex(/^[\w.-]{1,60}$/, 'Enter the username only, like my_shop')),
+);
+
+// What a seller may change about their own store. Identity papers, the shop
+// address and the payout account are not here: those have their own rules.
+export const updateSellerProfileSchema = z.object({
+  businessName: z.string().trim().min(3, 'Store name must be at least 3 characters').max(60, 'Store name can be at most 60 characters'),
+  description: clearable(z.string().trim().max(1000, 'Description can be at most 1000 characters')),
+  logoUrl: clearable(z.string().url()),
+  bannerUrl: clearable(z.string().url()),
+  businessPhone: ghanaPhoneSchema,
+  businessEmail: clearable(z.string().trim().email('Invalid business email')),
+  businessAddress: clearable(z.string().trim().max(200, 'Address can be at most 200 characters')),
+  ghanaRegion: z.enum(GHANA_REGIONS),
+  website: clearable(z.url({ protocol: /^https?$/, error: 'Enter a full web address, like https://myshop.com' }).max(200)),
+  instagram: socialHandle,
+  facebook: socialHandle,
+  twitter: socialHandle,
+  isPaused: z.boolean(),
+  pauseMessage: clearable(z.string().trim().max(200, 'Message can be at most 200 characters')),
+  emailNewOrders: z.boolean(),
+  emailLowStock: z.boolean(),
+}).partial();
+
+export const payoutAccountSchema = z.object({
+  mobileMoneyProvider: z.enum(['MTN', 'TELECEL', 'AIRTELTIGO'] as const),
+  mobileMoneyNumber: z.string().trim().regex(/^0[25]\d{8}$/, 'Enter a 10-digit mobile number starting with 0'),
+  mobileMoneyName: z.string().trim().min(2, 'Enter the name the account is registered to').max(100),
+  // Proof it's the owner: whichever of these the account signs in with
+  password: z.string().max(200).optional(),
+  googleCredential: z.string().max(5000).optional(),
+});
 
 // ==================== PRODUCT SCHEMAS ====================
 
@@ -223,7 +243,6 @@ const ghanaCardSchema = z.string().regex(
 
 // Import the canonical region list — single source of truth
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-import { GHANA_REGIONS as ghanaRegions } from '../constants/ghana-regions.js';
 
 export const sellerApplicationSchema = z.object({
   storeName: z.string()
@@ -253,14 +272,6 @@ export const adminRejectApplicationSchema = z.object({
 
 export const adminRequestInfoSchema = z.object({
   notes: z.string().min(10, 'Notes must be at least 10 characters').max(1000),
-});
-
-export const updateStoreSettingsSchema = z.object({
-  description: z.string().max(2000).optional(),
-  website: z.string().url().optional().or(z.literal('')),
-  instagram: z.string().optional(),
-  facebook: z.string().optional(),
-  twitter: z.string().optional(),
 });
 
 // ==================== CATEGORY SCHEMAS ====================
@@ -298,7 +309,7 @@ export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type StepUpInput = z.infer<typeof stepUpSchema>;
 export type CreateAddressInput = z.infer<typeof createAddressSchema>;
-export type CreateSellerProfileInput = z.infer<typeof createSellerProfileSchema>;
+export type PayoutAccountInput = z.infer<typeof payoutAccountSchema>;
 export type UpdateSellerProfileInput = z.infer<typeof updateSellerProfileSchema>;
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
@@ -310,4 +321,3 @@ export type PaymentCallbackInput = z.infer<typeof paymentCallbackSchema>;
 export type SellerApplicationInput = z.infer<typeof sellerApplicationSchema>;
 export type AdminRejectInput = z.infer<typeof adminRejectApplicationSchema>;
 export type AdminRequestInfoInput = z.infer<typeof adminRequestInfoSchema>;
-export type UpdateStoreSettingsInput = z.infer<typeof updateStoreSettingsSchema>;

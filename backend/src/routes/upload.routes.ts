@@ -32,13 +32,13 @@ router.post(
         const ext = req.file.originalname.split('.').pop() || 'webp';
         const uuid = uuidv4();
         const key =
-          req.body?.type === 'avatar'
+          ['avatar', 'banner'].includes(req.body?.type)
             ? `avatars/${req.user!.id}/${uuid}.${ext}`
             : req.body?.type === 'review'
             ? `reviews/${req.user!.id}/${uuid}.webp`
             : `products/${req.user?.sellerProfile?.id || req.user?.id || 'temp'}/${uuid}.${ext}`;
 
-        const url = await r2Service.uploadProcessedImage(req.file.buffer, key, req.file.mimetype);
+        const url = await r2Service.uploadProcessedImage(req.file.buffer, key, req.file.mimetype, req.body?.type === 'banner' ? 1600 : 800);
 
         res.status(201).json({
           success: true,

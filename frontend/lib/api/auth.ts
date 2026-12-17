@@ -7,7 +7,7 @@ export const authApi = {
   },
 
   async login(email: string, password: string, rememberMe?: boolean) {
-    return request<{ user: User, otpRequired?: boolean, preAuthToken?: string }>('POST', '/auth/login', { email, password, rememberMe });
+    return request<{ user: User }>('POST', '/auth/login', { email, password, rememberMe });
   },
 
   async googleLogin(credential: string) {
@@ -43,8 +43,19 @@ export const authApi = {
     return request<null>('POST', '/auth/reset-password', { token, newPassword });
   },
 
-  async verifyPhone(idToken: string, phone: string) {
-    return request<{ phoneVerified: boolean }>('POST', '/user/verify-phone', { idToken, phone });
+  /** Send a verification code to this number over WhatsApp. */
+  async sendPhoneCode(phone: string) {
+    return request<{ phone: string; sent: boolean; resendInSeconds: number }>('POST', '/user/phone/send-code', { phone });
+  },
+
+  /** The right code saves the number on the account as verified. */
+  async verifyPhone(phone: string, code: string) {
+    return request<{ phone: string; phoneVerified: boolean }>('POST', '/user/phone/verify', { phone, code });
+  },
+
+  /** Signs the person out on their other devices. */
+  async changePassword(currentPassword: string, newPassword: string) {
+    return request<null>('POST', '/auth/change-password', { currentPassword, newPassword });
   },
 
   /** A copy of everything we hold about the signed-in person. */
@@ -59,9 +70,5 @@ export const authApi = {
 
   async deleteAccount(proof: { password: string } | { googleCredential: string }) {
     return request<null>('POST', '/user/delete', proof);
-  },
-
-  async verifyAdminOtp(preAuthToken: string, firebaseIdToken: string) {
-    return request<{ user: User }>('POST', '/auth/verify-admin-otp', { preAuthToken, firebaseIdToken });
   },
 };

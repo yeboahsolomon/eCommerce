@@ -159,6 +159,19 @@ export const reportLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// Phone codes, asked for or tried - 20 per 15 minutes for each account (after `authenticate`)
+export const phoneCodeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 20,
+  keyGenerator: (req) => req.user!.id,
+  message: {
+    success: false,
+    message: 'Too many tries. Please wait a few minutes.',
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 // Personal data downloads - 5 per hour
 export const exportLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour

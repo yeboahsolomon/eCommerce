@@ -93,12 +93,6 @@ function LoginForm() {
     setFormError(null);
     try {
       const response = await login(data.email, data.password, data.rememberMe);
-      if (response.success && response.otpRequired) {
-        // Platform administrators use the separate admin portal
-        toast.info("Administrators sign in through the admin portal.");
-        router.push("/admin/login");
-        return;
-      }
       if (response.success) {
         toast.success("Welcome back!");
         router.replace(redirectTo);

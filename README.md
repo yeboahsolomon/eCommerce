@@ -15,7 +15,7 @@ The two apps are installed and run separately; there is no root `package.json` s
 
 - Product browsing, categories, full-text search, recommendations, flash sales
 - Guest and signed-in cart, checkout with per-seller delivery fees by region and weight
-- Email/password and Google sign-in; phone verification via Firebase
+- Email/password and Google sign-in; phone verification with a WhatsApp code
 - Paystack and MTN MoMo payments, refunds, Paystack webhooks
 - Seller onboarding (application → approval), seller dashboard, analytics, wallet and payouts
 - Superadmin panel: users, sellers, orders, products, coupons, disputes, announcements, audit logs

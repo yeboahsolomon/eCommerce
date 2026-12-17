@@ -5,7 +5,7 @@ import { redisService } from "./redis.service.js";
 import { FLASH_SALES_CACHE_PREFIX, HOMEPAGE_CACHE_KEY } from "./recommendation.service.js";
 import { generateSlug } from "../utils/helpers.js";
 import { CreateProductInput, UpdateProductInput } from "../utils/validators.js";
-import { VISIBLE_PRODUCT } from '../utils/product-visibility.js';
+import { VISIBLE_PRODUCT, isStoreClosed } from '../utils/product-visibility.js';
 
 const CACHE_TTL = 3600;
 
@@ -283,6 +283,7 @@ export class ProductService {
               ghanaRegion: true,
               businessAddress: true,
               isActive: true,
+              isPaused: true,
               isVerified: true,
             },
           },
@@ -306,7 +307,7 @@ export class ProductService {
 
     if (!product) throw new ApiError(404, "Product not found.");
 
-    if (!product.isActive || product.seller?.isActive === false) {
+    if (!product.isActive || isStoreClosed(product.seller)) {
       const isOwner =
         user?.role === "SELLER" && user?.sellerProfile?.id === product.sellerId;
       if (!isOwner) throw new ApiError(404, "Product not found.");

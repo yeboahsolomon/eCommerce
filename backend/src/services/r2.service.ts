@@ -73,11 +73,11 @@ export class R2Service {
    * @param key The storage key
    * @param mimeType The mime type
    */
-  async uploadProcessedImage(fileBuffer: Buffer, key: string, mimeType: string): Promise<string> {
+  async uploadProcessedImage(fileBuffer: Buffer, key: string, mimeType: string, maxSize = 800): Promise<string> {
     try {
-      // Resize to max 800x800, keep aspect ratio, convert to webp for optimization
+      // Resize to fit maxSize x maxSize, keep aspect ratio, convert to webp for optimization
       const processedBuffer = await sharp(fileBuffer)
-        .resize(800, 800, { fit: 'inside', withoutEnlargement: true })
+        .resize(maxSize, maxSize, { fit: 'inside', withoutEnlargement: true })
         .webp({ quality: 80 })
         .toBuffer();
 

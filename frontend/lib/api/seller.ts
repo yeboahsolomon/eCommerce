@@ -2,6 +2,7 @@ import { request } from './client';
 import type { Product, Pagination, ProductQueryParams } from '../../types';
 import type {
   MySellerApplication,
+  PayoutAccount,
   PayoutRequestResult,
   PublicSellerProfile,
   SellerDashboardStats,
@@ -29,12 +30,17 @@ export const sellerApi = {
 
   // Dashboard
   async getSellerProfile() {
-    return request<{ profile: SellerProfile }>('GET', '/seller/me');
+    return request<{ profile: SellerProfile; hasPassword: boolean }>('GET', '/seller/me');
   },
 
   /** PUT /seller/me: only the fields given are changed. */
   async updateSellerProfile(data: SellerProfileUpdate) {
     return request<{ profile: SellerProfileBase }>('PUT', '/seller/me', data);
+  },
+
+  /** Where payouts go. Needs the owner's password, or a fresh Google sign-in when they have none. */
+  async updatePayoutAccount(data: PayoutAccount & ({ password: string } | { googleCredential: string })) {
+    return request<{ profile: SellerProfileBase }>('PUT', '/seller/payout-account', data);
   },
 
   async getSellerStats() {
@@ -72,26 +78,9 @@ export const sellerApi = {
     return request<{ wallet: SellerWallet; history: WalletHistoryItem[] }>('GET', '/seller/wallet');
   },
 
-  /**
-   * Pays out to the Mobile Money account on the seller's profile. Refuses when
-   * no account is set, rather than sending the money to a placeholder number.
-   */
-  async requestPayout(
-    amountInCedis: number,
-    profile: Pick<SellerProfile, 'mobileMoneyProvider' | 'mobileMoneyNumber' | 'businessName'>
-  ) {
-    if (!profile.mobileMoneyNumber || !profile.mobileMoneyProvider) {
-      return {
-        success: false,
-        message: 'Add your Mobile Money number in Settings before requesting a payout.',
-      } as const;
-    }
-    return request<PayoutRequestResult>('POST', '/payouts/request', {
-      amount: Math.round(amountInCedis * 100),
-      mobileMoneyProvider: profile.mobileMoneyProvider,
-      mobileMoneyNumber: profile.mobileMoneyNumber,
-      mobileMoneyName: profile.businessName,
-    });
+  /** Pays out to the mobile money account saved in Settings. */
+  async requestPayout(amountInCedis: number) {
+    return request<PayoutRequestResult>('POST', '/payouts/request', { amount: Math.round(amountInCedis * 100) });
   },
 
   // Public Shop

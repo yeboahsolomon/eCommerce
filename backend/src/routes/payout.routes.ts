@@ -17,9 +17,6 @@ const router = Router();
 
 const requestPayoutSchema = z.object({
   amount: z.number().int().min(5000, 'Minimum payout is ₵50 (5000 pesewas)'),
-  mobileMoneyNumber: z.string().regex(/^0\d{9}$/, 'Invalid Ghana phone number'),
-  mobileMoneyProvider: z.enum(['MTN', 'TELECEL', 'AIRTELTIGO']),
-  mobileMoneyName: z.string().min(2, 'Account holder name required'),
 });
 
 // ==================== SELLER: REQUEST PAYOUT ====================
@@ -32,7 +29,7 @@ router.post(
   async (req: Request, res: Response) => {
     try {
       const userId = (req as any).user.id;
-      const { amount, mobileMoneyNumber, mobileMoneyProvider, mobileMoneyName } = req.body;
+      const { amount } = req.body;
 
       // Get seller profile and wallet
       const seller = await prisma.sellerProfile.findFirst({
@@ -42,6 +39,12 @@ router.post(
 
       if (!seller || !seller.wallet) {
         return res.status(404).json({ success: false, message: 'Seller profile or wallet not found' });
+      }
+
+      // Only ever to the account saved in Settings, which takes the owner's password to change.
+      const { mobileMoneyNumber, mobileMoneyProvider } = seller;
+      if (!mobileMoneyNumber || !mobileMoneyProvider) {
+        return res.status(400).json({ success: false, message: 'Add your mobile money account in Settings before requesting a payout.' });
       }
 
       // Check available balance
@@ -73,7 +76,7 @@ router.post(
           destinationType: 'MOMO',
           destinationNumber: mobileMoneyNumber,
           destinationNetwork: mobileMoneyProvider,
-          destinationName: mobileMoneyName,
+          destinationName: seller.mobileMoneyName || seller.businessName,
         },
       });
 

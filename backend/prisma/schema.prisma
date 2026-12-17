@@ -85,6 +85,7 @@ model User {
   stockAlerts             StockAlert[]
   reviewVotes             ReviewVote[]
   reviewReports           ReviewReport[]
+  phoneCodes              PhoneCode[]
 
   // Timestamps
   createdAt    DateTime       @default(now())
@@ -140,6 +141,24 @@ model PasswordResetToken {
 
   @@index([userId])
   @@index([token])
+}
+
+// A phone verification code sent over WhatsApp. Rows are removed after a day.
+model PhoneCode {
+  id     String @id @default(cuid())
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+
+  phone     String // 0XXXXXXXXX
+  codeHash  String
+  tries     Int      @default(0)
+  expiresAt DateTime
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, phone])
+  @@index([phone])
+  @@index([createdAt])
 }
 
 // =================================================================
@@ -250,7 +269,8 @@ model SellerProfile {
 
   // Payment Details
   mobileMoneyNumber   String?
-  mobileMoneyProvider String? // "MTN", "VODA", "AT"
+  mobileMoneyProvider String? // "MTN", "TELECEL", "AIRTELTIGO"
+  mobileMoneyName     String? // Name the account is registered to
 
   // Financials
   wallet  SellerWallet?
@@ -272,6 +292,14 @@ model SellerProfile {
   // System
   commissionRate Decimal @default(5.0) @db.Decimal(5, 2) // Platform fee %
   isActive       Boolean @default(true)
+
+  // Set by the seller: a paused store's products are off the site until it reopens
+  isPaused     Boolean @default(false)
+  pauseMessage String?
+
+  // Emails the seller wants
+  emailNewOrders Boolean @default(true)
+  emailLowStock  Boolean @default(true)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

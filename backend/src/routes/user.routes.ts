@@ -4,13 +4,14 @@ import { authenticate } from '../middleware/auth.middleware.js';
 import { requireStepUpAuth } from '../middleware/auth.middleware.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { ApiResponseHandler } from '../utils/response.js';
-import admin from '../config/firebase.js';
 import { z } from 'zod';
-import { exportLimiter, loginLimiter } from '../middleware/rate-limit.middleware.js';
+import { exportLimiter, loginLimiter, phoneCodeLimiter } from '../middleware/rate-limit.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
 import { accountService } from '../services/account.service.js';
+import { authService } from '../services/auth.service.js';
+import { phoneVerificationService } from '../services/phone-verification.service.js';
 import { clearAuthCookies } from '../utils/auth-cookies.js';
-import { verifyGoogleCredential } from './google-auth.routes.js';
+import { confirmedGoogleEmail } from './google-auth.routes.js';
 
 const router = Router();
 
@@ -71,26 +72,7 @@ router.put(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { firstName, lastName, phone } = req.body;
-
-      const user = await prisma.user.update({
-        where: { id: req.user!.id },
-        data: {
-          ...(firstName !== undefined && { firstName }),
-          ...(lastName !== undefined && { lastName }),
-          ...(phone !== undefined && { phone }),
-        },
-        select: {
-          id: true,
-          email: true,
-          firstName: true,
-          lastName: true,
-          phone: true,
-          role: true,
-          status: true,
-          emailVerified: true,
-          avatarUrl: true,
-        },
-      });
+      const user = await authService.updateMe(req.user!.id, { firstName, lastName, phone });
 
       return ApiResponseHandler.success(res, { user }, 'Profile updated successfully');
     } catch (error) {
@@ -100,48 +82,31 @@ router.put(
 );
 
 // ============================================================
-// POST /api/user/verify-phone
-// Verify phone using Firebase ID token
+// POST /api/user/phone/send-code   body: { phone }
+// POST /api/user/phone/verify      body: { phone, code }
+// Confirm a phone number with a code sent over WhatsApp
 // ============================================================
 
-router.post(
-  '/verify-phone',
-  authenticate,
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { idToken, phone } = req.body;
+const phoneSchema = z.string().trim().max(20);
 
-      if (!idToken || !phone) {
-        throw new ApiError(400, 'idToken and phone are required');
-      }
-
-      // Verify Firebase token
-      const { default: admin } = await import('../config/firebase.js');
-      const { getAuth } = await import('firebase-admin/auth'); const decodedToken = await getAuth().verifyIdToken(idToken);
-
-      // The decoded token contains the phone_number used for auth.
-      // Make sure it matches what they claimed.
-      if (!decodedToken.phone_number || !decodedToken.phone_number.includes(phone.replace(/\D/g, '').slice(-9))) {
-        // Just a loose check or strict check
-        // throw new ApiError(400, 'Phone number mismatch with Firebase token');
-      }
-
-      // Update the user
-      const user = await prisma.user.update({
-        where: { id: req.user!.id },
-        data: {
-          phoneVerified: true,
-          phone: phone // update their phone to the verified one just in case
-        },
-      });
-
-      return ApiResponseHandler.success(res, { phoneVerified: true }, 'Phone verified successfully');
-    } catch (error) {
-      console.error("Firebase Verification Error:", error);
-      next(new ApiError(401, 'Invalid or expired Firebase token'));
-    }
+router.post('/phone/send-code', authenticate, phoneCodeLimiter, validate(z.object({ phone: phoneSchema })), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    return ApiResponseHandler.success(res, await phoneVerificationService.sendCode(req.user!.id, req.body.phone));
+  } catch (error) {
+    next(error);
   }
-);
+});
+
+const verifyPhoneSchema = z.object({ phone: phoneSchema, code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code') });
+
+router.post('/phone/verify', authenticate, phoneCodeLimiter, validate(verifyPhoneSchema), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await phoneVerificationService.verifyCode(req.user!.id, req.body.phone, req.body.code);
+    return ApiResponseHandler.success(res, data, 'Phone number verified.');
+  } catch (error) {
+    next(error);
+  }
+});
 
 // ============================================================
 // GET /api/user/export
@@ -183,11 +148,8 @@ const deleteAccountSchema = z.object({
 router.post('/delete', loginLimiter, authenticate, validate(deleteAccountSchema), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { password, googleCredential } = req.body as z.infer<typeof deleteAccountSchema>;
-    const google = googleCredential ? await verifyGoogleCredential(googleCredential).catch((error) => {
-      if (error instanceof ApiError) throw error;
-      throw new ApiError(400, 'Google sign-in failed. Please try again.');
-    }) : undefined;
-    await accountService.deleteAccount(req.user!.id, { password, googleEmail: google?.email });
+    const googleEmail = googleCredential ? await confirmedGoogleEmail(googleCredential) : undefined;
+    await accountService.deleteAccount(req.user!.id, { password, googleEmail });
     clearAuthCookies(res);
     return ApiResponseHandler.success(res, null, 'Your account was deleted.');
   } catch (error) {

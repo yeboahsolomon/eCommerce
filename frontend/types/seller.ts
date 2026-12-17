@@ -19,7 +19,7 @@ export interface MySellerApplication {
   reviewedAt: string | null;
 }
 
-/** Seller profile fields shared by the private and public views. */
+/** The seller's own view of their store. */
 export interface SellerProfileBase {
   id: string;
   userId: string;
@@ -36,6 +36,7 @@ export interface SellerProfileBase {
   verifiedAt: string | null;
   mobileMoneyNumber: string | null;
   mobileMoneyProvider: MobileMoneyProvider | string | null;
+  mobileMoneyName: string | null;
   website: string | null;
   instagram: string | null;
   facebook: string | null;
@@ -43,21 +44,40 @@ export interface SellerProfileBase {
   /** Prisma Decimal: serialised as a string */
   commissionRate: number | string;
   isActive: boolean;
+  isPaused: boolean;
+  pauseMessage: string | null;
+  emailNewOrders: boolean;
+  emailLowStock: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
-/** Body of PUT /seller/me */
+/** Body of PUT /seller/me. An empty text clears the field. */
 export type SellerProfileUpdate = Partial<{
   businessName: string;
   businessPhone: string;
   businessEmail: string;
+  businessAddress: string;
+  ghanaRegion: string;
   description: string;
   logoUrl: string;
   bannerUrl: string;
+  website: string;
+  instagram: string;
+  facebook: string;
+  twitter: string;
+  isPaused: boolean;
+  pauseMessage: string;
+  emailNewOrders: boolean;
+  emailLowStock: boolean;
+}>;
+
+/** Body of PUT /seller/payout-account, with a proof of identity */
+export interface PayoutAccount {
   mobileMoneyProvider: MobileMoneyProvider;
   mobileMoneyNumber: string;
-}>;
+  mobileMoneyName: string;
+}
 
 /** GET /seller/me */
 export interface SellerProfile extends SellerProfileBase {
@@ -65,8 +85,13 @@ export interface SellerProfile extends SellerProfileBase {
   wallet: { currentBalance: number; pendingBalance: number; totalEarned: number; totalWithdrawn: number } | null;
 }
 
-/** GET /seller/:slug */
-export interface PublicSellerProfile extends SellerProfileBase {
+/** GET /seller/:slug: what shoppers may see */
+export interface PublicSellerProfile
+  extends Pick<
+    SellerProfileBase,
+    | 'id' | 'businessName' | 'slug' | 'description' | 'logoUrl' | 'bannerUrl' | 'ghanaRegion' | 'isVerified'
+    | 'website' | 'instagram' | 'facebook' | 'twitter' | 'isPaused' | 'pauseMessage' | 'createdAt'
+  > {
   _count: { products: number; reviews: number };
 }
 

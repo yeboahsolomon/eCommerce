@@ -103,7 +103,7 @@ export default function SettingsPage() {
   };
 
   const onSubmit = async (data: ProfileFormValues) => {
-    // If they typed a phone number, but it's not verified or changed
+    // A new or unverified number is confirmed with a WhatsApp code first
     if (data.phone && (!user?.phoneVerified || data.phone !== user?.phone)) {
       setPendingProfileData(data);
       setShowOtpModal(true);
@@ -122,7 +122,7 @@ export default function SettingsPage() {
         reset(data); // Reset dirty state
         router.refresh();
       } else {
-        toast.error("Failed to update profile");
+        toast.error(res.message || "Failed to update profile");
       }
     } catch {
       toast.error("An error occurred");
@@ -131,47 +131,21 @@ export default function SettingsPage() {
     }
   };
 
-  const handlePhoneVerified = async (idToken: string) => {
-    if (!pendingProfileData) return;
-    try {
-      setIsSaving(true);
-      const verifyRes = await api.verifyPhone(idToken, pendingProfileData.phone || '');
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      if (verifyRes && (verifyRes as any).success) {
-          // Update context to reflect immediate verification
-          await checkAuth();
-
-          // Introduce a short delay so the two toast notifications don't overlap awkwardly
-          await new Promise(resolve => setTimeout(resolve, 1500));
-
-          await executeProfileUpdate(pendingProfileData);
-      } else {
-          toast.error("Server verification failed.");
-      }
-    } catch {
-      toast.error("An error occurred confirming verification.");
-    } finally {
-      setIsSaving(false);
-      setPendingProfileData(null);
-    }
+  const handlePhoneVerified = async () => {
+    const data = pendingProfileData;
+    setShowOtpModal(false);
+    setPendingProfileData(null);
+    await checkAuth({ silent: true });
+    // The number itself was saved with the code.
+    if (data) await executeProfileUpdate(data);
   };
 
   const handleResendVerification = async () => {
     setIsResending(true);
     try {
-      // We need an API endpoint for resending verification
-      // Looking at auth.routes.ts, it is POST /api/auth/resend-verification
-      // api.ts doesn't have it yet? I need to check api.ts again or just add it.
-      // I'll assume I need to add it to api.ts or call axios directly.
-      // Since I can't restart api.ts edit right now, I'll use axiosInstance if possible or just assume api has it (I'll add it later).
-      // Wait, let's check auth.routes.ts again. It has router.post('/resend-verification', ...).
-      // Does api.ts have it? I read api.ts in step 183.
-      // No, `api.ts` definitions ended at `logout`.
-      // I need to add `resendVerification` to `api.ts`.
-      
-      // Use the new api method
-      await api.resendVerification(); 
-      toast.success("Verification email sent! Check your inbox.");
+      const res = await api.resendVerification();
+      if (res.success) toast.success("Verification email sent! Check your inbox.");
+      else toast.error(res.message || "Failed to send verification email");
     } catch {
       toast.error("Failed to send verification email");
     } finally {
@@ -340,13 +314,12 @@ export default function SettingsPage() {
 
       {showOtpModal && pendingProfileData?.phone && (
         <PhoneVerificationModal
-          isOpen={showOtpModal}
           onClose={() => {
             setShowOtpModal(false);
             setPendingProfileData(null);
           }}
           phoneNumber={pendingProfileData.phone}
-          onSuccess={handlePhoneVerified}
+          onVerified={handlePhoneVerified}
         />
       )}
     </div>

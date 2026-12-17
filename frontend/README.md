@@ -25,7 +25,6 @@ Create `.env.local`:
 |----------|---------|
 | `NEXT_PUBLIC_API_URL` | API base URL (default `http://localhost:3001/api`) |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Google sign-in (optional; button hidden if unset) |
-| `NEXT_PUBLIC_FIREBASE_*` | Firebase config for phone verification (`API_KEY`, `AUTH_DOMAIN`, `PROJECT_ID`, `STORAGE_BUCKET`, `MESSAGING_SENDER_ID`, `APP_ID`) |
 | `NEXT_PUBLIC_SITE_NAME` | Platform name shown across the site (default `GhanaMarket`). Other branding, contact and social settings are in `.env.example` and `lib/site.ts` |
 | `NEXT_PUBLIC_SOCIAL_*` | Footer social links (`FACEBOOK`, `TWITTER`, `INSTAGRAM`, `YOUTUBE`); unset ones are hidden |
 | `ADMIN_JWT_SECRET` | Used by `proxy.ts` (Next 16's middleware) to verify the admin cookie; must match the backend's `ADMIN_JWT_SECRET` |

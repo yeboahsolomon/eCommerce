@@ -73,6 +73,7 @@ export const mockPrisma = {
   stockAlert: createMockModel(),
   reviewVote: createMockModel(),
   reviewReport: createMockModel(),
+  phoneCode: createMockModel(),
   adminLog: createMockModel(),
   adminSession: createMockModel(),
   adminNotificationRead: createMockModel(),

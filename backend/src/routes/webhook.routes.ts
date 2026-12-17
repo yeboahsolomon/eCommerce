@@ -3,6 +3,7 @@ import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import prisma from '../config/database.js';
 import { emailService } from '../services/email.service.js';
+import { emailSellersNewOrder } from '../services/seller-alerts.service.js';
 import { failPaymentAndReleaseStock } from '../services/order-stock.service.js';
 import { SETTLED_PAYMENT_STATUSES } from '../services/payment.service.js';
 import { config } from '../config/env.js';
@@ -226,33 +227,7 @@ async function handleChargeSuccess(data: any): Promise<void> {
     )
     .catch((e) => console.error('Payment email failed:', e));
 
-  // New order notification to each seller
-  for (const sellerOrder of order.sellerOrders) {
-    const sellerEmail = sellerOrder.seller?.user?.email;
-    if (!sellerEmail) continue;
-
-    emailService
-      .sendNewOrderSellerEmail({
-        to: sellerEmail,
-        sellerName: sellerOrder.seller?.businessName || 'Seller',
-        orderNumber: order.orderNumber,
-        customerName,
-        customerRegion: order.shippingRegion || '',
-        orderTotal: `₵${(sellerOrder.totalInPesewas / 100).toFixed(2)}`,
-        payoutAmount: `₵${(sellerOrder.payoutAmountInPesewas / 100).toFixed(2)}`,
-        items: sellerOrder.items.map((item) => ({
-          name: item.productName,
-          quantity: item.quantity,
-          sku: item.productSku || undefined,
-        })),
-        deliveryName: order.shippingFullName,
-        deliveryAddress: order.shippingStreetAddress || '',
-        deliveryCity: order.shippingCity || '',
-        deliveryRegion: order.shippingRegion || '',
-        deliveryPhone: order.shippingPhone || '',
-      })
-      .catch((e) => console.error(`Seller email to ${sellerEmail} failed:`, e));
-  }
+  emailSellersNewOrder(order.id).catch((e) => console.error('Seller order emails failed:', e));
 
   console.log(`✅ Payment processed for order ${order.orderNumber}`);
 }

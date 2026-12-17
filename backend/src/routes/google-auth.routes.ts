@@ -121,6 +121,7 @@ router.post(
           phone: user.phone,
           role: user.role,
           emailVerified: user.emailVerified,
+          phoneVerified: user.phoneVerified,
           avatarUrl: user.avatarUrl,
         },
       }, 'Google login successful!');
@@ -133,5 +134,14 @@ router.post(
     }
   }
 );
+
+/** The verified address of a fresh Google sign-in, used to confirm it's the owner. */
+export async function confirmedGoogleEmail(credential: string): Promise<string | undefined> {
+  const google = await verifyGoogleCredential(credential).catch((error) => {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(400, 'Google sign-in failed. Please try again.');
+  });
+  return google?.email;
+}
 
 export default router;

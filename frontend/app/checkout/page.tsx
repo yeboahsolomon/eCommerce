@@ -84,7 +84,7 @@ export default function CheckoutPage() {
 
 function CheckoutContent() {
   const { cart, subtotal, clearCart, isLoading: isCartLoading } = useCart();
-  const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth();
+  const { user, isAuthenticated, isLoading: isAuthLoading, checkAuth } = useAuth();
   const items = useMemo(() => cart?.items || [], [cart?.items]);
   const totalPrice = subtotal;
   const router = useRouter();
@@ -298,26 +298,12 @@ function CheckoutContent() {
     }
   };
 
-  const handlePhoneVerified = async (idToken: string) => {
-    if (!pendingOrderData) return;
-    try {
-      setIsPlacingOrder(true);
-      const verifyRes = await api.verifyPhone(idToken, pendingOrderData.phone);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      if (verifyRes && (verifyRes as any).success) {
-        // Introduce a short delay so the toast notifications do not overlap
-        await new Promise(resolve => setTimeout(resolve, 1500));
-        // Proceed with order now that phone is verified
-        await executeOrder(pendingOrderData);
-      } else {
-        toast.error("Failed to verify phone on server.");
-      }
-    } catch {
-      toast.error("An error occurred confirming verification.");
-    } finally {
-      setIsPlacingOrder(false);
-      setPendingOrderData(null);
-    }
+  const handlePhoneVerified = async () => {
+    const data = pendingOrderData;
+    setShowOtpModal(false);
+    setPendingOrderData(null);
+    await checkAuth({ silent: true });
+    if (data) await executeOrder(data);
   };
 
   if (items.length === 0) return null; // Avoids flash of content before redirect
@@ -425,13 +411,12 @@ function CheckoutContent() {
 
       {showOtpModal && pendingOrderData?.phone && (
         <PhoneVerificationModal
-          isOpen={showOtpModal}
           onClose={() => {
             setShowOtpModal(false);
             setPendingOrderData(null);
           }}
           phoneNumber={pendingOrderData.phone}
-          onSuccess={handlePhoneVerified}
+          onVerified={handlePhoneVerified}
         />
       )}
     </div>

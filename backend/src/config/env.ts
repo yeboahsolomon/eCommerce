@@ -53,6 +53,14 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
 
+  // WhatsApp Cloud API (phone verification codes). Without the first two, codes are
+  // printed in the API's console in development, and unavailable in production.
+  WHATSAPP_ACCESS_TOKEN: z.string().optional(),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
+  WHATSAPP_TEMPLATE: z.string().default('verification_code'),
+  WHATSAPP_TEMPLATE_LANGUAGE: z.string().default('en'),
+  WHATSAPP_API_VERSION: z.string().regex(/^v\d+\.\d+$/).default('v23.0'),
+
   // Uploads
   UPLOADS_BASE_URL: z.string().default('http://localhost:3001'),
 
@@ -141,6 +149,14 @@ export const config = {
     apiUser: env.MOMO_API_USER,
     apiKey: env.MOMO_API_KEY,
     callbackUrl: env.MOMO_CALLBACK_URL,
+  },
+
+  whatsapp: {
+    accessToken: env.WHATSAPP_ACCESS_TOKEN,
+    phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID,
+    template: env.WHATSAPP_TEMPLATE,
+    templateLanguage: env.WHATSAPP_TEMPLATE_LANGUAGE,
+    apiVersion: env.WHATSAPP_API_VERSION,
   },
 
   redisUrl: env.REDIS_URL,

@@ -10,7 +10,6 @@ import { jwtVerify } from 'jose';
 // It does NOT read, write, or validate storefront tokens.
 // Storefront auth uses the backend's httpOnly JWT cookies
 // (accessToken + refresh), checked client-side via useAuthStore.
-// Firebase is used only for phone verification.
 // ─────────────────────────────────────────────────────────────
 
 // ─────────────────────────────────────────────────────────────

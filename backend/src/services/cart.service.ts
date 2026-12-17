@@ -1,5 +1,6 @@
 
 import prisma from '../config/database.js';
+import { isStoreClosed } from '../utils/product-visibility.js';
 import { redisService } from './redis.service.js';
 import crypto from 'crypto';
 import { ApiError } from '../middleware/error.middleware.js';
@@ -20,9 +21,9 @@ export interface CartItemInput {
 async function assertCanHold(productId: string, variantId: string | null | undefined, desiredQuantity: number) {
   const product = await prisma.product.findUnique({
     where: { id: productId },
-    include: { variants: true, seller: { select: { isActive: true } } },
+    include: { variants: true, seller: { select: { isActive: true, isPaused: true } } },
   });
-  if (!product || !product.isActive || product.seller?.isActive === false) throw new ApiError(404, 'Product not found');
+  if (!product || !product.isActive || isStoreClosed(product.seller)) throw new ApiError(404, 'Product not found');
 
   const variant = variantId ? product.variants?.find((v: any) => v.id === variantId) : null;
   if (variantId && !variant) throw new ApiError(404, 'Product option not found');
@@ -304,7 +305,7 @@ export class CartService {
                             seller: {
                                 select: {
                                     id: true, businessName: true, businessEmail: true,
-                                    ghanaRegion: true, businessAddress: true, commissionRate: true, isActive: true,
+                                    ghanaRegion: true, businessAddress: true, commissionRate: true, isActive: true, isPaused: true, emailLowStock: true,
                                 },
                             },
                         }

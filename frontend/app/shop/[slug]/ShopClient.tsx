@@ -14,6 +14,7 @@ ShoppingCart,Store,ChevronLeft,ChevronRight,BadgeCheck
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import Breadcrumbs from '@/components/shared/Breadcrumbs';
+import { SOCIAL_SITES, socialUrl, type SocialSite } from '@/lib/social';
 
 const SORT_OPTIONS = [
   { value: 'newest', label: 'Newest' },
@@ -95,11 +96,24 @@ export default function ShopClient() {
     );
   }
 
+  const links = [
+    // Only real web addresses: older stores could save anything here.
+    ...(profile.website && /^https?:\/\//i.test(profile.website) ? [{ label: 'Website', href: profile.website }] : []),
+    ...(Object.keys(SOCIAL_SITES) as SocialSite[]).flatMap((site) =>
+      profile[site] ? [{ label: SOCIAL_SITES[site].label, href: socialUrl(site, profile[site]!) }] : []),
+  ];
+
   return (
     <main className="min-h-screen bg-gray-50">
       {/* Seller Banner */}
-      <div className="bg-gradient-to-br from-slate-900 via-blue-950 to-slate-800 text-white">
-        <div className="max-w-store mx-auto px-4 py-8 lg:py-12">
+      <div className="relative bg-gradient-to-br from-slate-900 via-blue-950 to-slate-800 text-white">
+        {profile.bannerUrl && (
+          <>
+            <Image src={profile.bannerUrl} alt="" fill priority sizes="100vw" className="object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/75 to-slate-950/50" />
+          </>
+        )}
+        <div className="relative max-w-store mx-auto px-4 py-8 lg:py-12">
           <div className="mb-6 -mx-2">
             <Breadcrumbs items={[
               { label: 'Sellers', href: '/sellers' },
@@ -109,8 +123,10 @@ export default function ShopClient() {
 
           <div className="flex flex-col md:flex-row md:items-center gap-6">
             {/* Store Avatar */}
-            <div className="h-20 w-20 md:h-24 md:w-24 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-3xl md:text-4xl font-bold shadow-xl shadow-blue-500/20 shrink-0">
-              {profile.businessName?.charAt(0) || 'S'}
+            <div className="relative overflow-hidden h-20 w-20 md:h-24 md:w-24 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-3xl md:text-4xl font-bold shadow-xl shadow-blue-500/20 shrink-0">
+              {profile.logoUrl
+                ? <Image src={profile.logoUrl} alt={`${profile.businessName} logo`} fill sizes="96px" className="object-cover" />
+                : profile.businessName?.charAt(0) || 'S'}
             </div>
 
             {/* Store Info */}
@@ -146,10 +162,29 @@ export default function ShopClient() {
                   {pagination?.total || products.length} products
                 </span>
               </div>
+
+              {links.length > 0 && (
+                <div className="flex flex-wrap gap-x-5 gap-y-1 pt-1 text-sm">
+                  {links.map(({ label, href }) => (
+                    <a key={label} href={href} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-300 hover:text-white hover:underline">
+                      {label}
+                    </a>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
       </div>
+
+      {profile.isPaused && (
+        <div role="status" className="bg-amber-50 border-b border-amber-200">
+          <div className="max-w-store mx-auto px-4 py-4 text-sm text-amber-900">
+            <p className="font-semibold">This store is taking a break and isn&apos;t accepting orders right now.</p>
+            {profile.pauseMessage && <p className="mt-1">{profile.pauseMessage}</p>}
+          </div>
+        </div>
+      )}
 
       {/* Filters Bar */}
       <div className="bg-white border-b sticky top-0 z-10">
@@ -201,7 +236,7 @@ export default function ShopClient() {
             <Package className="h-12 w-12 text-gray-300 mx-auto" />
             <h3 className="text-lg font-semibold text-gray-900">No products found</h3>
             <p className="text-gray-500 text-sm">
-              {search ? `No results for "${search}". Try a different search term.` : 'This store has no products yet.'}
+              {search ? `No results for "${search}". Try a different search term.` : profile.isPaused ? 'Products come back when the store reopens.' : 'This store has no products yet.'}
             </p>
           </div>
         ) : (

@@ -6,10 +6,10 @@ import { RegisterInput, LoginInput, ChangePasswordInput } from '../utils/validat
 import { hashPassword, comparePassword, generateToken, generateRefreshToken, generateSecureToken } from '../utils/helpers.js';
 import { hashToken } from '../utils/token.helpers.js';
 import jwt from 'jsonwebtoken';
-import admin from '../config/firebase.js';
+import { localGhanaPhone } from '../utils/phone.js';
 
 /** True when the URL points at our own file storage (Cloudflare R2 or local /uploads). */
-function isOwnStorageUrl(url: string): boolean {
+export function isOwnStorageUrl(url: string): boolean {
   const allowedPrefixes = [config.r2.publicUrl, `${config.uploadsBaseUrl}/uploads/`]
     .filter(Boolean)
     .map((p) => p.replace(/\/+$/, '') + '/');
@@ -111,12 +111,7 @@ export class AuthService {
     await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
     
     if (user.role === 'SUPERADMIN') {
-      const preAuthToken = jwt.sign({ userId: user.id }, config.jwtSecret, { expiresIn: '5m' });
-      return {
-        otpRequired: true,
-        preAuthToken,
-        user: { id: user.id, email: user.email, phone: user.phone, role: user.role, firstName: user.firstName, lastName: user.lastName, emailVerified: user.emailVerified },
-      };
+      throw new ApiError(403, 'Administrators sign in through the admin portal.');
     }
 
     const accessToken = generateToken({ userId: user.id, email: user.email, roles: [user.role], emailVerified: user.emailVerified });
@@ -128,58 +123,7 @@ export class AuthService {
     });
 
     return {
-      otpRequired: false,
-      user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, phone: user.phone, role: user.role, emailVerified: user.emailVerified },
-      accessToken,
-      refreshToken,
-    };
-  }
-
-  async verifyAdminOtp(preAuthToken: string, firebaseIdToken: string) {
-    // 1. Verify the preAuthToken
-    let decodedPreAuth: any;
-    try {
-      decodedPreAuth = jwt.verify(preAuthToken, config.jwtSecret);
-    } catch (error) {
-      throw new ApiError(401, 'Session expired or invalid. Please login again.');
-    }
-
-    // 2. Fetch the user
-    const user = await prisma.user.findUnique({ where: { id: decodedPreAuth.userId } });
-    if (!user || user.role !== 'SUPERADMIN') throw new ApiError(403, 'Access denied.');
-
-    // 3. Verify Firebase ID Token
-    let decodedFirebaseToken: any;
-    try {
-      decodedFirebaseToken = await admin.auth().verifyIdToken(firebaseIdToken);
-    } catch (error) {
-      throw new ApiError(401, 'Invalid OTP or phone verification failed.');
-    }
-
-    // 4. Enforce exact phone match (normalized)
-    let normalizedUserPhone = user.phone ? user.phone.replace(/\s+/g, '') : '';
-    if (normalizedUserPhone.startsWith('0')) {
-      normalizedUserPhone = '+233' + normalizedUserPhone.substring(1);
-    }
-    if (!normalizedUserPhone.startsWith('+') && normalizedUserPhone.length > 0) {
-      normalizedUserPhone = '+' + normalizedUserPhone;
-    }
-
-    if (normalizedUserPhone !== decodedFirebaseToken.phone_number) {
-      throw new ApiError(401, 'The verified phone number does not match the registered superadmin phone number.');
-    }
-
-    // 5. Generate final tokens
-    const accessToken = generateToken({ userId: user.id, email: user.email, roles: [user.role], emailVerified: user.emailVerified });
-    const refreshToken = generateRefreshToken({ userId: user.id });
-    const refreshTokenHash = hashToken(refreshToken);
-
-    await prisma.refreshToken.create({
-      data: { userId: user.id, token: refreshTokenHash, expiresAt: new Date(Date.now() + config.refreshTokenExpiresIn) },
-    });
-
-    return {
-      user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, phone: user.phone, role: user.role, emailVerified: user.emailVerified },
+      user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, phone: user.phone, role: user.role, emailVerified: user.emailVerified, phoneVerified: user.phoneVerified, avatarUrl: user.avatarUrl },
       accessToken,
       refreshToken,
     };
@@ -363,10 +307,21 @@ export class AuthService {
     userId: string,
     data: { firstName?: string; lastName?: string; phone?: string; avatarUrl?: string | null },
   ) {
-    const { avatarUrl, ...rest } = data;
+    const { avatarUrl, phone, ...rest } = data;
     const update: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(rest)) {
       if (value !== undefined) update[key] = value;
+    }
+
+    if (phone !== undefined) {
+      const local = phone ? localGhanaPhone(phone) : null;
+      if (phone && !local) throw new ApiError(400, 'Enter a Ghana mobile number, like 0244123456.');
+      const current = await prisma.user.findUnique({ where: { id: userId }, select: { phone: true } });
+      // Only the number the code went to is verified.
+      if (local !== (current?.phone ? localGhanaPhone(current.phone) : null)) {
+        update.phone = local;
+        update.phoneVerified = false;
+      }
     }
 
     if (avatarUrl !== undefined) {

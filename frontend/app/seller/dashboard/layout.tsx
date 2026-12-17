@@ -3,6 +3,7 @@
 import { useEffect,useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useRouter,usePathname } from "next/navigation";
+import Image from "next/image";
 import Link from "next/link";
 import {
 LayoutDashboard,
@@ -21,11 +22,13 @@ import { cn } from "@/lib/utils";
 import { NotificationBell } from "@/components/dashboard/NotificationBell";
 
 import { loginHref } from "@/lib/auth-redirect";
+import { useStore } from "./settings/useStore";
 export default function SellerDashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, isAuthenticated, isLoading, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const store = useStore().data?.profile;
 
   useEffect(() => {
     if (!isLoading) {
@@ -87,12 +90,16 @@ export default function SellerDashboardLayout({ children }: { children: React.Re
         <div className="p-4">
           <div className="mb-6 px-2">
              <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-bold">
-                   {user?.firstName?.[0]}
+                <div className="relative w-10 h-10 shrink-0 overflow-hidden rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-bold">
+                   {store?.logoUrl
+                      ? <Image src={store.logoUrl} alt="" fill sizes="40px" className="object-cover" unoptimized />
+                      : (store?.businessName ?? user?.firstName)?.[0]}
                 </div>
                 <div className="flex-1 min-w-0">
-                   <p className="text-sm font-bold text-slate-900 truncate">My Store</p>
-                   <p className="text-xs text-slate-500 truncate">{user?.email}</p>
+                   <p className="text-sm font-bold text-slate-900 truncate">{store?.businessName ?? "My Store"}</p>
+                   {store?.isPaused
+                      ? <p className="text-xs font-medium text-amber-700">Paused</p>
+                      : <p className="text-xs text-slate-500 truncate">{user?.email}</p>}
                 </div>
              </div>
           </div>
@@ -133,7 +140,7 @@ export default function SellerDashboardLayout({ children }: { children: React.Re
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-h-screen overflow-hidden">
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
         {/* Universal Header */}
         <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-4 lg:px-8">
            <div className="flex items-center gap-3">
@@ -154,7 +161,7 @@ export default function SellerDashboardLayout({ children }: { children: React.Re
            </div>
         </header>
 
-        <main className="flex-1 overflow-x-hidden overflow-y-auto bg-slate-50 p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 overflow-x-clip bg-slate-50 p-4 sm:p-6 lg:p-8">
            {children}
         </main>
       </div>

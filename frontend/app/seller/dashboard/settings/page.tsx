@@ -1,243 +1,143 @@
 "use client";
 
-import { useState,useEffect } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import * as z from "zod";
-import { api } from "@/lib/api";
-import { toast } from "sonner";
-import { Loader2,Save,Upload,Store } from "lucide-react";
-import { useDropzone } from "react-dropzone";
-import Image from "next/image";
+import { Suspense } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { CheckCircle2, Circle, Loader2, PauseCircle, SlidersHorizontal, Store, User as UserIcon, Wallet } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
+import { cn } from "@/lib/utils";
+import type { User } from "@/types";
+import type { SellerProfile } from "@/types/seller";
+import AccountSection from "./AccountSection";
+import PayoutSection from "./PayoutSection";
+import PreferencesSection from "./PreferencesSection";
+import StoreSection from "./StoreSection";
+import { Card, buttonSecondary } from "./ui";
+import { useStore } from "./useStore";
 
-const settingsSchema = z.object({
-  businessName: z.string().min(3, "Store name is required"),
-  description: z.string().optional(),
-  businessPhone: z.string().min(10, "Phone number is required"),
-  businessEmail: z.string().email("Invalid email").optional().or(z.literal("")),
-  mobileMoneyProvider: z.enum(["MTN", "TELECEL", "AIRTELTIGO"]).optional().or(z.literal("")),
-  mobileMoneyNumber: z
-    .string()
-    .regex(/^0\d{9}$/, "Enter a 10-digit number starting with 0")
-    .optional()
-    .or(z.literal("")),
-  logoUrl: z.string().optional(),
-  bannerUrl: z.string().optional(),
-});
-
-type SettingsData = z.infer<typeof settingsSchema>;
+const TABS = [
+  { id: "store", label: "Store", icon: Store },
+  { id: "payouts", label: "Payouts", icon: Wallet },
+  { id: "preferences", label: "Preferences", icon: SlidersHorizontal },
+  { id: "account", label: "Account", icon: UserIcon },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
 
 export default function SellerSettingsPage() {
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [logoUploading, setLogoUploading] = useState(false);
-  const [bannerUploading, setBannerUploading] = useState(false);
+  // The open tab is in the address, which isn't known until the page is in the browser.
+  return (
+    <Suspense>
+      <Settings />
+    </Suspense>
+  );
+}
 
-  const { register, handleSubmit, setValue, watch, reset, formState: { errors } } = useForm<SettingsData>({
-    resolver: zodResolver(settingsSchema),
-  });
+function Settings() {
+  const { user } = useAuth();
+  const { data, error, isPending, refetch, isFetching } = useStore();
+  const router = useRouter();
+  const pathname = usePathname();
+  const wanted = useSearchParams().get("tab");
+  const tab: Tab = TABS.find((t) => t.id === wanted)?.id ?? "store";
+  const open = (id: Tab) => router.replace(id === "store" ? pathname : `${pathname}?tab=${id}`, { scroll: false });
 
-  const logoUrl = watch("logoUrl");
-  const bannerUrl = watch("bannerUrl");
-
-  useEffect(() => {
-    const fetchProfile = async () => {
-      try {
-        const res = await api.getSellerProfile();
-        if (res.success && res.data) {
-          const p = res.data.profile;
-          reset({
-            businessName: p.businessName,
-            businessPhone: p.businessPhone,
-            businessEmail: p.businessEmail ?? "",
-            description: p.description ?? "",
-            logoUrl: p.logoUrl ?? undefined,
-            bannerUrl: p.bannerUrl ?? undefined,
-            mobileMoneyProvider: (p.mobileMoneyProvider as SettingsData["mobileMoneyProvider"]) ?? "",
-            mobileMoneyNumber: p.mobileMoneyNumber ?? "",
-          });
-        } else {
-          toast.error(res.message || "Could not load your store settings");
-        }
-      } catch {
-        toast.error("Could not load your store settings");
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchProfile();
-  }, [reset]);
-
-  const onUploadLogo = async (files: File[]) => {
-    if (files.length === 0) return;
-    setLogoUploading(true);
-    try {
-      const res = await api.uploadImage(files[0], 'avatar');
-      if (res.success && res.data) {
-        setValue("logoUrl", res.data.url);
-        toast.success("Logo uploaded");
-      }
-    } catch {
-      toast.error("Upload failed");
-    } finally {
-      setLogoUploading(false);
-    }
-  };
-
-  const onUploadBanner = async (files: File[]) => {
-    if (files.length === 0) return;
-    setBannerUploading(true);
-    try {
-      const res = await api.uploadImage(files[0], 'avatar'); // Using avatar type for now
-      if (res.success && res.data) {
-        setValue("bannerUrl", res.data.url);
-        toast.success("Banner uploaded");
-      }
-    } catch {
-      toast.error("Upload failed");
-    } finally {
-      setBannerUploading(false);
-    }
-  };
-
-  const { getRootProps: getLogoProps, getInputProps: getLogoInput } = useDropzone({
-    onDrop: onUploadLogo,
-    accept: { 'image/*': [] },
-    maxFiles: 1
-  });
-
-  const { getRootProps: getBannerProps, getInputProps: getBannerInput } = useDropzone({
-    onDrop: onUploadBanner,
-    accept: { 'image/*': [] },
-    maxFiles: 1
-  });
-
-  const onSubmit = async (data: SettingsData) => {
-    setSubmitting(true);
-    try {
-      // Empty optional fields are left out so they don't fail the API's validation.
-      const res = await api.updateSellerProfile({
-        businessName: data.businessName,
-        businessPhone: data.businessPhone,
-        description: data.description ?? "",
-        ...(data.businessEmail ? { businessEmail: data.businessEmail } : {}),
-        ...(data.logoUrl ? { logoUrl: data.logoUrl } : {}),
-        ...(data.bannerUrl ? { bannerUrl: data.bannerUrl } : {}),
-        ...(data.mobileMoneyProvider ? { mobileMoneyProvider: data.mobileMoneyProvider } : {}),
-        ...(data.mobileMoneyNumber ? { mobileMoneyNumber: data.mobileMoneyNumber } : {}),
-      });
-      if (res.success) toast.success("Settings saved");
-      else toast.error(res.message || "Failed to save settings");
-    } catch {
-      toast.error("Failed to save settings");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  if (loading) {
+  if (isPending || !user) {
     return <div className="h-96 flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-blue-600" /></div>;
   }
+  if (!data) {
+    return (
+      <Card title="Your settings didn't load" description={error?.message} className="max-w-lg mx-auto">
+        <button type="button" onClick={() => refetch()} disabled={isFetching} className={buttonSecondary}>Try again</button>
+      </Card>
+    );
+  }
 
+  const { profile, hasPassword } = data;
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Store Settings</h1>
-        <p className="text-slate-500">Manage your store profile and appearance</p>
+    <div className="max-w-5xl mx-auto">
+      <h1 className="text-2xl font-bold text-slate-900">Settings</h1>
+      <p className="text-slate-500">Your store, payouts and account</p>
+
+      {profile.isPaused && (
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <span className="flex items-center gap-2"><PauseCircle className="h-5 w-5 shrink-0" /> Your store is paused, so shoppers can&apos;t see your products.</span>
+          {tab !== "preferences" && <button type="button" onClick={() => open("preferences")} className="font-semibold underline">Reopen store</button>}
+        </div>
+      )}
+
+      <div className="mt-6 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-8">
+        <div
+          role="tablist"
+          aria-label="Settings"
+          className="flex gap-1 overflow-x-auto border-b border-slate-200 mb-6 lg:mb-0 lg:flex-col lg:border-0 lg:sticky lg:top-24 lg:self-start"
+          onKeyDown={(e) => {
+            const step = ["ArrowRight", "ArrowDown"].includes(e.key) ? 1 : ["ArrowLeft", "ArrowUp"].includes(e.key) ? -1 : 0;
+            if (!step) return;
+            e.preventDefault();
+            const next = TABS[(TABS.findIndex((t) => t.id === tab) + step + TABS.length) % TABS.length].id;
+            open(next);
+            document.getElementById(`tab-${next}`)?.focus();
+          }}
+        >
+          {TABS.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              id={`tab-${id}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              aria-controls={`panel-${id}`}
+              tabIndex={tab === id ? 0 : -1}
+              onClick={() => open(id)}
+              className={cn(
+                "flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition lg:gap-3 lg:rounded-lg lg:border-0",
+                tab === id ? "border-blue-600 text-blue-600 lg:bg-blue-50" : "border-transparent text-slate-600 hover:text-slate-900 lg:hover:bg-slate-100",
+              )}
+            >
+              <Icon className="hidden h-4 w-4 sm:block" /> {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="min-w-0">
+          <SetupList profile={profile} user={user} onOpen={open} />
+          {/* All four stay on the page, so switching tabs never loses something half typed. */}
+          <Panel id="store" tab={tab}><StoreSection profile={profile} /></Panel>
+          <Panel id="payouts" tab={tab}><PayoutSection profile={profile} hasPassword={hasPassword} /></Panel>
+          <Panel id="preferences" tab={tab}><PreferencesSection profile={profile} /></Panel>
+          <Panel id="account" tab={tab}><AccountSection user={user} hasPassword={hasPassword} /></Panel>
+        </div>
       </div>
-
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-8">
-        
-        {/* Appearance */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm space-y-6">
-           <h3 className="font-bold text-slate-900 border-b border-slate-100 pb-4">Appearance</h3>
-           
-           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              <div>
-                 <label className="block text-sm font-medium text-slate-700 mb-2">Store Logo</label>
-                 <div {...getLogoProps()} className="border-2 border-dashed border-slate-300 rounded-xl p-4 flex flex-col items-center justify-center cursor-pointer hover:bg-slate-50 transition aspect-square w-40 relative overflow-hidden bg-slate-50">
-                    <input {...getLogoInput()} />
-                    {logoUrl ? (
-                       <Image sizes="160px" src={logoUrl} alt="Logo" fill className="object-cover" unoptimized />
-                    ) : (
-                       <div className="text-center">
-                          {logoUploading ? <Loader2 className="w-6 h-6 animate-spin text-blue-600 mb-2" /> : <Store className="w-8 h-8 text-slate-300 mb-2 mx-auto" />}
-                          <span className="text-xs text-slate-500">Upload Logo</span>
-                       </div>
-                    )}
-                 </div>
-              </div>
-
-              <div>
-                 <label className="block text-sm font-medium text-slate-700 mb-2">Store Banner</label>
-                 <div {...getBannerProps()} className="border-2 border-dashed border-slate-300 rounded-xl p-4 flex flex-col items-center justify-center cursor-pointer hover:bg-slate-50 transition h-40 w-full relative overflow-hidden bg-slate-50">
-                    <input {...getBannerInput()} />
-                    {bannerUrl ? (
-                       <Image sizes="(max-width: 768px) 100vw, 768px" src={bannerUrl} alt="Banner" fill className="object-cover" unoptimized />
-                    ) : (
-                       <div className="text-center">
-                          {bannerUploading ? <Loader2 className="w-6 h-6 animate-spin text-blue-600 mb-2" /> : <Upload className="w-8 h-8 text-slate-300 mb-2 mx-auto" />}
-                          <span className="text-xs text-slate-500">Upload Banner (Cover Image)</span>
-                       </div>
-                    )}
-                 </div>
-              </div>
-           </div>
-        </div>
-
-        {/* Basic Info */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm space-y-6">
-           <h3 className="font-bold text-slate-900 border-b border-slate-100 pb-4">Store Information</h3>
-           
-           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="md:col-span-2">
-                 <label className="block text-sm font-medium text-slate-700 mb-1">Store Name</label>
-                 <input {...register("businessName")} className="w-full px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500" />
-                 {errors.businessName && <p className="text-red-500 text-xs mt-1">{errors.businessName.message}</p>}
-              </div>
-
-              <div>
-                 <label className="block text-sm font-medium text-slate-700 mb-1">Business Phone</label>
-                 <input {...register("businessPhone")} className="w-full px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500" />
-                 {errors.businessPhone && <p className="text-red-500 text-xs mt-1">{errors.businessPhone.message}</p>}
-              </div>
-
-              <div>
-                 <label className="block text-sm font-medium text-slate-700 mb-1">Business Email</label>
-                 <input {...register("businessEmail")} className="w-full px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500" />
-                 {errors.businessEmail && <p className="text-red-500 text-xs mt-1">{errors.businessEmail.message}</p>}
-              </div>
-
-              <div>
-                 <label className="block text-sm font-medium text-slate-700 mb-1">Mobile Money Network</label>
-                 <select {...register("mobileMoneyProvider")} className="w-full px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500 bg-white">
-                    <option value="">Select network</option>
-                    <option value="MTN">MTN MoMo</option>
-                    <option value="TELECEL">Telecel Cash</option>
-                    <option value="AIRTELTIGO">AirtelTigo Money</option>
-                 </select>
-              </div>
-
-              <div>
-                 <label className="block text-sm font-medium text-slate-700 mb-1">Mobile Money Number (for payouts)</label>
-                 <input {...register("mobileMoneyNumber")} inputMode="numeric" placeholder="0241234567" className="w-full px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500" />
-                 {errors.mobileMoneyNumber && <p className="text-red-500 text-xs mt-1">{errors.mobileMoneyNumber.message}</p>}
-              </div>
-
-              <div className="md:col-span-2">
-                 <label className="block text-sm font-medium text-slate-700 mb-1">Description</label>
-                 <textarea {...register("description")} rows={4} className="w-full px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500 resize-none" />
-              </div>
-           </div>
-        </div>
-
-        <div className="flex justify-end">
-           <button type="submit" disabled={submitting} className="bg-blue-600 text-white px-8 py-3 rounded-xl font-bold hover:bg-blue-700 transition disabled:opacity-70 disabled:cursor-not-allowed flex items-center gap-2">
-              {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              Save Changes
-           </button>
-        </div>
-      </form>
     </div>
+  );
+}
+
+function Panel({ id, tab, children }: { id: Tab; tab: Tab; children: React.ReactNode }) {
+  return <div role="tabpanel" id={`panel-${id}`} aria-labelledby={`tab-${id}`} hidden={tab !== id}>{children}</div>;
+}
+
+/** What's left to set up; gone once everything is done. */
+function SetupList({ profile, user, onOpen }: { profile: SellerProfile; user: User; onOpen: (tab: Tab) => void }) {
+  const steps: { label: string; done: boolean; tab: Tab }[] = [
+    { label: "Add a logo", done: !!profile.logoUrl, tab: "store" },
+    { label: "Describe your store", done: !!profile.description, tab: "store" },
+    { label: "Add a payout account", done: !!profile.mobileMoneyNumber && !!profile.mobileMoneyProvider, tab: "payouts" },
+    { label: "Verify your phone", done: !!user.phoneVerified, tab: "account" },
+  ];
+  const done = steps.filter((s) => s.done).length;
+  if (done === steps.length) return null;
+  return (
+    <section aria-label="Finish setting up" className="mb-6 rounded-2xl border border-blue-200 bg-blue-50 p-4 sm:p-5">
+      <p className="text-sm font-semibold text-slate-900">Finish setting up your store: {done} of {steps.length} done</p>
+      <ul className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+        {steps.map((step) => (
+          <li key={step.label} className="flex items-center gap-2 text-sm">
+            {step.done ? <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" /> : <Circle className="h-4 w-4 shrink-0 text-slate-400" />}
+            {step.done
+              ? <span className="text-slate-500">{step.label}</span>
+              : <button type="button" onClick={() => onOpen(step.tab)} className="font-medium text-blue-700 hover:underline">{step.label}</button>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect,useState } from "react";
+import Link from "next/link";
 import { api } from "@/lib/api";
 import type { SellerProfile, SellerWallet, WalletHistoryItem } from "@/types/seller";
 
@@ -67,11 +68,7 @@ export default function SellerPayoutsPage() {
 
     setRequesting(true);
     try {
-      if (!sellerProfile) {
-        toast.error("Could not load your seller profile. Please refresh and try again.");
-        return;
-      }
-      const res = await api.requestPayout(Number(amount), sellerProfile);
+      const res = await api.requestPayout(Number(amount));
       if (res.success) {
         toast.success("Payout request submitted successfully");
         setAmount("");
@@ -196,9 +193,12 @@ export default function SellerPayoutsPage() {
                         {sellerProfile?.mobileMoneyProvider || "MOMO"}
                      </div>
                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-bold text-slate-900">{sellerProfile?.mobileMoneyProvider} MobileMoney</p>
-                        <p className="text-xs text-slate-500 truncate">{sellerProfile?.mobileMoneyNumber || "Not configured"}</p>
+                        <p className="text-sm font-bold text-slate-900">{sellerProfile?.mobileMoneyName || "Mobile money"}</p>
+                        <p className="text-xs text-slate-500 truncate">{sellerProfile?.mobileMoneyNumber || "No account yet"}</p>
                      </div>
+                     <Link href="/seller/dashboard/settings?tab=payouts" className="text-sm font-medium text-blue-600 hover:underline">
+                        {sellerProfile?.mobileMoneyNumber ? "Change" : "Add"}
+                     </Link>
                   </div>
 
                   <div className="pt-2">

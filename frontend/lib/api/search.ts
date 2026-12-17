@@ -58,7 +58,7 @@ export interface UploadedImage {
 }
 
 export const uploadsApi = {
-  async uploadImage(file: File, type: 'product' | 'avatar' | 'review' = 'product'): Promise<ApiResponse<UploadedImage>> {
+  async uploadImage(file: File, type: 'product' | 'avatar' | 'banner' | 'review' = 'product'): Promise<ApiResponse<UploadedImage>> {
     const formData = new FormData();
     formData.append('image', file);
     formData.append('type', type);

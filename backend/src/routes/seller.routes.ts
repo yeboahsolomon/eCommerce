@@ -3,19 +3,19 @@ import { z } from 'zod';
 import { authenticate, requireSeller } from '../middleware/auth.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
 import {
-  createSellerProfileSchema,
   updateSellerProfileSchema,
   sellerApplicationSchema,
-  updateStoreSettingsSchema,
-  CreateSellerProfileInput,
+  payoutAccountSchema,
   UpdateSellerProfileInput,
   SellerApplicationInput,
-  UpdateStoreSettingsInput,
+  PayoutAccountInput,
 } from '../utils/validators.js';
 import { SellerService } from '../services/seller.service.js';
 import { uploadSellerDocuments, handleUploadError, getSellerDocUrl } from '../middleware/multer.middleware.js';
-import { applicationLimiter } from '../middleware/rate-limit.middleware.js';
+import { applicationLimiter, loginLimiter } from '../middleware/rate-limit.middleware.js';
 import { emailService } from '../services/email.service.js';
+import { hasPassword } from '../services/account.service.js';
+import { confirmedGoogleEmail } from './google-auth.routes.js';
 import { config } from '../config/env.js';
 import prisma from '../config/database.js';
 import { ApiError } from '../middleware/error.middleware.js';
@@ -235,99 +235,55 @@ router.get(
   }
 );
 
-/**
- * PUT /api/seller/store-settings
- * Update store description and social links
- */
-router.put(
-  '/store-settings',
-  authenticate,
-  requireSeller,
-  validate(updateStoreSettingsSchema),
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const profile = await prisma.sellerProfile.findUnique({
-        where: { userId: req.user!.id },
-      });
-
-      if (!profile) {
-        throw new ApiError(404, 'Seller profile not found.');
-      }
-
-      const data: UpdateStoreSettingsInput = req.body;
-
-      const updated = await prisma.sellerProfile.update({
-        where: { userId: req.user!.id },
-        data: {
-          description: data.description,
-        },
-      });
-
-      res.json({
-        success: true,
-        message: 'Store settings updated.',
-        data: { profile: updated },
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-
 // ==================== EXISTING ENDPOINTS ====================
 
 
+// Everything from here to the public shop pages is the seller's own dashboard.
+
 /**
  * GET /api/seller/me
- * Get current user's seller profile
+ * The seller's own store, and whether payout changes need a password or a Google sign-in
  */
-router.get(
-  '/me',
-  authenticate,
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const profile = await sellerService.getProfileByUserId(req.user!.id);
-      
-      if (!profile) {
-        return res.status(404).json({
-          success: false,
-          message: 'Seller profile not found.',
-        });
-      }
-      
-      res.json({
-        success: true,
-        data: { profile },
-      });
-    } catch (error) {
-      next(error);
-    }
+router.get('/me', authenticate, requireSeller, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const [profile, user] = await Promise.all([
+      sellerService.getProfileByUserId(req.user!.id),
+      prisma.user.findUniqueOrThrow({ where: { id: req.user!.id }, select: { password: true } }),
+    ]);
+    if (!profile) throw new ApiError(404, 'Seller profile not found.');
+    res.json({ success: true, data: { profile, hasPassword: hasPassword(user) } });
+  } catch (error) {
+    next(error);
   }
-);
+});
 
 /**
  * PUT /api/seller/me
- * Update seller profile
+ * Update the store: only the fields sent are changed
  */
-router.put(
-  '/me',
-  authenticate,
-  validate(updateSellerProfileSchema),
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const data = req.body as UpdateSellerProfileInput;
-      const profile = await sellerService.updateProfile(req.user!.id, data);
-      
-      res.json({
-        success: true,
-        message: 'Profile updated.',
-        data: { profile },
-      });
-    } catch (error) {
-      next(error);
-    }
+router.put('/me', authenticate, requireSeller, validate(updateSellerProfileSchema), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const profile = await sellerService.updateProfile(req.user!.id, req.body as UpdateSellerProfileInput);
+    res.json({ success: true, message: 'Store updated.', data: { profile } });
+  } catch (error) {
+    next(error);
   }
-);
+});
+
+/**
+ * PUT /api/seller/payout-account
+ * body: { mobileMoneyProvider, mobileMoneyNumber, mobileMoneyName, password | googleCredential }
+ */
+router.put('/payout-account', loginLimiter, authenticate, requireSeller, validate(payoutAccountSchema), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { password, googleCredential, ...account } = req.body as PayoutAccountInput;
+    const googleEmail = googleCredential ? await confirmedGoogleEmail(googleCredential) : undefined;
+    const profile = await sellerService.updatePayoutAccount(req.user!.id, account, { password, googleEmail });
+    res.json({ success: true, message: 'Payout account updated.', data: { profile } });
+  } catch (error) {
+    next(error);
+  }
+});
 
 /**
  * GET /api/seller/stats
@@ -336,6 +292,7 @@ router.put(
 router.get(
   '/stats',
   authenticate,
+  requireSeller,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const stats = await sellerService.getDashboardStats(req.user!.id);
@@ -353,6 +310,7 @@ router.get(
 router.get(
   '/orders',
   authenticate,
+  requireSeller,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const page = parseInt(req.query.page as string) || 1;
@@ -374,6 +332,7 @@ router.get(
 router.get(
   '/products',
   authenticate,
+  requireSeller,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const page = parseInt(req.query.page as string) || 1;
@@ -410,7 +369,7 @@ const answerReturnSchema = z.object({
   note: z.string().trim().min(5, 'Tell the customer what happens next').max(1000),
 });
 
-router.get('/returns', authenticate, async (req: Request, res: Response, next: NextFunction) => {
+router.get('/returns', authenticate, requireSeller, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const sellerId = req.user!.sellerProfile?.id;
     if (!sellerId) throw new ApiError(404, 'Seller profile not found');
@@ -425,7 +384,7 @@ router.get('/returns', authenticate, async (req: Request, res: Response, next: N
  * PUT /api/seller/returns/:id   body: { status: APPROVED | REJECTED, note }
  * The refund itself is POST /api/seller/returns/:id/refund, once the items are back.
  */
-router.put('/returns/:id', authenticate, validate(answerReturnSchema), async (req: Request, res: Response, next: NextFunction) => {
+router.put('/returns/:id', authenticate, requireSeller, validate(answerReturnSchema), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const sellerId = req.user!.sellerProfile?.id;
     if (!sellerId) throw new ApiError(404, 'Seller profile not found');
@@ -440,7 +399,7 @@ router.put('/returns/:id', authenticate, validate(answerReturnSchema), async (re
  * POST /api/seller/returns/:id/refund   body: { restock? }
  * The items are back: refund the customer for exactly those items.
  */
-router.post('/returns/:id/refund', authenticate, validate(z.object({ restock: z.boolean().default(true) })), async (req: Request, res: Response, next: NextFunction) => {
+router.post('/returns/:id/refund', authenticate, requireSeller, validate(z.object({ restock: z.boolean().default(true) })), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const sellerId = req.user!.sellerProfile?.id;
     if (!sellerId) throw new ApiError(404, 'Seller profile not found');
@@ -466,6 +425,7 @@ const orderStatusSchema = z.object({
 router.patch(
   '/orders/:id/status',
   authenticate,
+  requireSeller,
   validate(orderStatusSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -491,6 +451,7 @@ for (const kind of ['cancel', 'refund'] as const) {
   router.post(
     `/orders/:id/${kind}`,
     authenticate,
+    requireSeller,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
@@ -534,6 +495,7 @@ for (const kind of ['cancel', 'refund'] as const) {
 router.get(
   '/wallet',
   authenticate,
+  requireSeller,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const data = await sellerService.getSellerWallet(req.user!.id);

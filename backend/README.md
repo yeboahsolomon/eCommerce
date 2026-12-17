@@ -26,7 +26,7 @@ npm run dev
 
 The API runs at `http://localhost:3001`. Interactive docs are at **`/api-docs`** (Swagger).
 
-See [`.env.example`](.env.example) for every variable. The minimum to boot is `DATABASE_URL`, `JWT_SECRET` and `ADMIN_JWT_SECRET`; payments, email, R2, Redis and Firebase need their own keys for those features to work. `APP_NAME` sets the platform name used in emails and payment notes, and `GOOGLE_CLIENT_ID` enables Sign in with Google.
+See [`.env.example`](.env.example) for every variable. The minimum to boot is `DATABASE_URL`, `JWT_SECRET` and `ADMIN_JWT_SECRET`; payments, email, R2, Redis and WhatsApp need their own keys for those features to work. `APP_NAME` sets the platform name used in emails and payment notes, and `GOOGLE_CLIENT_ID` enables Sign in with Google.
 
 > The local database schema is applied with `npm run db:push`. Use that for schema changes on an existing local database; `db:migrate` would try to reset it, because its migrations were never applied.
 
@@ -56,7 +56,7 @@ npm start
 ```
 src/
   index.ts          App setup: middleware, route mounting, server start
-  config/           env, Prisma client, Firebase, Swagger
+  config/           env, Prisma client, Swagger
   middleware/       auth, admin auth, input sanitizing, rate limits, uploads, errors
   routes/           One router per area (see below); admin/ holds the admin router
   services/         Business logic (orders, payments, delivery, sellers, email, ...)

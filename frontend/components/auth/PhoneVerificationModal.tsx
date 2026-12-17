@@ -1,250 +1,160 @@
 "use client";
 
-import { useState,useEffect,useRef } from "react";
-import { RecaptchaVerifier,signInWithPhoneNumber,ConfirmationResult } from "firebase/auth";
-import { auth } from "@/lib/firebase";
-import { Loader2,X,Phone,ShieldCheck } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Loader2, MessageCircle, X } from "lucide-react";
 import { toast } from "sonner";
+import { api } from "@/lib/api";
 
 interface PhoneVerificationModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onSuccess: (idToken: string) => void;
   phoneNumber: string;
+  onClose: () => void;
+  /** The number is now verified and saved on the account. */
+  onVerified: () => void;
 }
 
-export default function PhoneVerificationModal({ isOpen, onClose, onSuccess, phoneNumber }: PhoneVerificationModalProps) {
-  const [step, setStep] = useState<'SENDING' | 'VERIFYING'>('SENDING');
-  const [otp, setOtp] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
-  
-  const [cooldown, setCooldown] = useState(60);
-  const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
+/** Sends a code to the number over WhatsApp as soon as it opens, and checks it. */
+export default function PhoneVerificationModal({ phoneNumber, onClose, onVerified }: PhoneVerificationModalProps) {
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState("");
+  const [cooldown, setCooldown] = useState(0);
+  const started = useRef(false);
+  const input = useRef<HTMLInputElement>(null);
 
-  // Manage cooldown timer
-  useEffect(() => {
-    let interval: NodeJS.Timeout;
-    if (step === 'VERIFYING' && cooldown > 0) {
-      interval = setInterval(() => {
-        setCooldown((prev) => prev - 1);
-      }, 1000);
-    }
-    return () => clearInterval(interval);
-  }, [step, cooldown]);
-
-  // Clean up recaptcha properly and initialize
-  useEffect(() => {
-    if (isOpen) {
-      setStep('SENDING');
-      setOtp("");
-      setCooldown(60);
-      
-      // Cleanup any pre-existing verifier to prevent "removed client element" errors
-      if (window.recaptchaVerifier) {
-        try { window.recaptchaVerifier.clear(); } catch {}
-        window.recaptchaVerifier = undefined;
-      }
-
-      // Use a timeout to ensure the DOM element id="recaptcha-container" is painted
-      const timer = setTimeout(() => {
-        try {
-          window.recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
-            size: 'invisible',
-          });
-          sendOtp();
-        } catch (error) {
-          console.error("Recaptcha Init error", error);
-        }
-      }, 100);
-
-      return () => clearTimeout(timer);
-    } else {
-      if (window.recaptchaVerifier) {
-        try { window.recaptchaVerifier.clear(); } catch {}
-        window.recaptchaVerifier = undefined;
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]); // We trigger this when modal opens
-
-  const sendOtp = async () => {
-    if (!phoneNumber) {
-      toast.error("Valid phone number required.");
-      onClose();
+  const request = useCallback(async () => {
+    const res = await api.sendPhoneCode(phoneNumber);
+    setBusy(false);
+    if (!res.success || !res.data) {
+      setError(res.message || "We couldn't send the code. Please try again.");
       return;
     }
+    setSentTo(res.data.phone);
+    setCooldown(res.data.resendInSeconds);
+    setCode("");
+  }, [phoneNumber]);
 
-    setIsLoading(true);
-
-    try {
-      // Format phone number to E.164 if it isn't completely formatted. Assume Ghanaian if local format.
-      let formattedPhone = phoneNumber.trim();
-      if (!formattedPhone.startsWith("+")) {
-         // Naive formatting for +233
-         if (formattedPhone.startsWith("0")) formattedPhone = "+233" + formattedPhone.slice(1);
-         else formattedPhone = "+233" + formattedPhone;
-      }
-
-      const result = await signInWithPhoneNumber(auth, formattedPhone, window.recaptchaVerifier);
-      setConfirmationResult(result);
-      setStep('VERIFYING');
-      setCooldown(60); // Reset cooldown on resend
-      toast.success("Verification code sent to " + formattedPhone);
-    } catch (error) {
-      console.error(error);
-      toast.error((error instanceof Error && error.message) || "Failed to send code. Make sure your number format is correct.");
-      onClose(); // Exit if sending fails on mount
-    } finally {
-      setIsLoading(false);
-    }
+  const send = () => {
+    setBusy(true);
+    setError("");
+    void request();
   };
 
-  const verifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!otp || otp.length < 6) return;
-    
-    setIsLoading(true);
-    try {
-      if (!confirmationResult) throw new Error("No confirmation result.");
-      const result = await confirmationResult.confirm(otp);
-      
-      const idToken = await result.user.getIdToken();
-      toast.success("Phone verified successfully!");
-      onSuccess(idToken);
-      onClose();
-    } catch (error) {
-      console.error(error);
-      toast.error("Invalid verification code. Please try again.");
-    } finally {
-      setIsLoading(false);
+  useEffect(() => {
+    if (started.current) return; // React runs effects twice in development
+    started.current = true;
+    void request();
+  }, [request]);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown(cooldown - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  useEffect(() => {
+    if (sentTo && !busy) input.current?.focus();
+  }, [sentTo, busy]);
+
+  const verify = async (value: string) => {
+    setBusy(true);
+    setError("");
+    const res = await api.verifyPhone(phoneNumber, value);
+    setBusy(false);
+    if (!res.success) {
+      setError(res.message || "We couldn't check the code. Please try again.");
+      setCode("");
+      return;
     }
+    toast.success("Phone number verified");
+    onVerified();
   };
-
-  const handleOtpChange = (index: number, value: string) => {
-    if (!/^\d*$/.test(value)) return;
-
-    // Use only the last char if they typed quickly
-    const char = value.slice(-1);
-
-    const newOtp = otp.padEnd(6, ' ').split('');
-    newOtp[index] = char || ' ';
-    const finalOtp = newOtp.join('').trimEnd();
-    setOtp(finalOtp);
-
-    // Focus next if character was entered
-    if (char && index < 5) {
-      inputRefs.current[index + 1]?.focus();
-    }
-  };
-
-  const handleKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace') {
-      if (!otp[index] && index > 0) {
-        inputRefs.current[index - 1]?.focus();
-      }
-    }
-  };
-
-  const handlePaste = (e: React.ClipboardEvent) => {
-    e.preventDefault();
-    const pastedData = e.clipboardData.getData("text/plain").replace(/\D/g, '').slice(0, 6);
-    if (pastedData) {
-      setOtp(pastedData);
-      // focus the last filled input or the 6th
-      const nextIndex = Math.min(pastedData.length, 5);
-      inputRefs.current[nextIndex]?.focus();
-    }
-  };
-
-  if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-      {/* Invisible Recaptcha */}
-      <div id="recaptcha-container"></div>
-      
-      <div className="bg-white rounded-2xl w-full max-w-md shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-        <div className="relative p-6 border-b border-slate-100 flex items-center justify-between">
-          <h2 className="text-xl font-bold flex items-center gap-2">
-            <ShieldCheck className="h-6 w-6 text-blue-600" />
-            Verify Phone Number
-          </h2>
-          <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-full transition">
-            <X className="h-5 w-5 text-slate-500" />
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/50" onKeyDown={(e) => e.key === "Escape" && onClose()}>
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="verify-phone-title"
+        onSubmit={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (code.length === 6 && !busy) void verify(code);
+        }}
+        className="bg-white rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6 shadow-xl"
+      >
+        <div className="flex items-start justify-between gap-4">
+          <span className="h-11 w-11 rounded-full bg-green-100 text-green-700 flex items-center justify-center shrink-0">
+            <MessageCircle className="h-5 w-5" />
+          </span>
+          <button type="button" onClick={onClose} aria-label="Close" autoFocus className="p-2 -m-2 text-slate-400 hover:text-slate-600 rounded-full">
+            <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="p-6">
-          {step === 'SENDING' ? (
-            <div className="text-center py-6">
-              <Phone className="h-12 w-12 text-slate-200 mx-auto mb-4" />
-              <p className="text-lg font-medium text-slate-900 mb-2">Sending code to {phoneNumber}</p>
-              <p className="text-sm text-slate-500 mb-6">Please wait while we secure your session...</p>
-              {isLoading && <Loader2 className="h-8 w-8 animate-spin text-blue-600 mx-auto" />}
-            </div>
-          ) : (
-            <form onSubmit={verifyOtp} className="space-y-6">
-              <div className="text-center">
-                <p className="text-sm text-slate-600 mb-4">
-                  Enter the 6-digit code sent to <span className="font-semibold text-slate-900">{phoneNumber}</span>
-                </p>
-              </div>
+        <h2 id="verify-phone-title" className="mt-4 text-lg font-bold text-slate-900">
+          {sentTo ? "Check your WhatsApp" : "Verify your phone number"}
+        </h2>
 
-              <div className="flex justify-center gap-2 sm:gap-3" onPaste={handlePaste}>
-                {[0, 1, 2, 3, 4, 5].map((index) => (
-                  <input
-                    key={index}
-                    ref={(el) => { inputRefs.current[index] = el; }}
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={1}
-                    value={otp[index] || ""}
-                    onChange={(e) => handleOtpChange(index, e.target.value)}
-                    onKeyDown={(e) => handleKeyDown(index, e)}
-                    className="w-10 h-12 sm:w-12 sm:h-14 text-center text-xl sm:text-2xl font-bold border-2 border-slate-200 rounded-xl focus:border-blue-600 focus:ring-4 focus:ring-blue-600/10 focus:outline-none transition-all placeholder:text-slate-300"
-                    disabled={isLoading}
-                  />
-                ))}
-              </div>
+        {sentTo ? (
+          <>
+            <p className="mt-1 text-sm text-slate-600">
+              We sent a 6-digit code to <strong className="text-slate-900 whitespace-nowrap">{sentTo}</strong>. It works for 10 minutes.
+            </p>
+            <label htmlFor="phone-code" className="sr-only">6-digit code</label>
+            <input
+              id="phone-code"
+              ref={input}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              placeholder="000000"
+              value={code}
+              disabled={busy}
+              aria-invalid={!!error}
+              aria-describedby={error ? "phone-code-error" : undefined}
+              onChange={(e) => {
+                const value = e.target.value.replace(/\D/g, "").slice(0, 6);
+                setCode(value);
+                if (value.length === 6 && value !== code) void verify(value);
+              }}
+              className="mt-5 w-full h-14 rounded-xl border-2 border-slate-200 text-center text-2xl font-bold tracking-[0.5em] indent-[0.5em] text-slate-900 placeholder:text-slate-300 focus:outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-600/10 aria-[invalid=true]:border-red-400 disabled:opacity-60"
+            />
+          </>
+        ) : busy ? (
+          <p role="status" className="mt-1 text-sm text-slate-600">Sending a WhatsApp code to {phoneNumber}…</p>
+        ) : null}
 
-              <button
-                type="submit"
-                disabled={isLoading || otp.length < 6}
-                className="w-full bg-blue-600 text-white font-semibold py-3 sm:py-4 mt-4 rounded-xl hover:bg-blue-700 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                {isLoading && <Loader2 className="h-5 w-5 animate-spin" />}
-                Confirm Code
-              </button>
-              
-              <div className="text-sm text-center text-slate-500 mt-4">
-                Did not receive the code?{" "}
-                {cooldown > 0 ? (
-                  <span className="font-medium text-slate-400">
-                    Resend in {cooldown}s
-                  </span>
-                ) : (
-                  <button 
-                    type="button" 
-                    onClick={sendOtp} 
-                    disabled={isLoading}
-                    className="text-blue-600 hover:underline disabled:opacity-50 font-medium"
-                  >
-                    Resend Code
-                  </button>
-                )}
-              </div>
-            </form>
-          )}
-        </div>
-      </div>
+        {error && <p id="phone-code-error" role="alert" className="mt-3 text-sm font-medium text-red-600">{error}</p>}
+
+        <button
+          type={sentTo ? "submit" : "button"}
+          onClick={sentTo ? undefined : send}
+          disabled={busy || (!!sentTo && code.length < 6)}
+          className="mt-5 w-full bg-blue-600 text-white font-semibold py-3 rounded-xl hover:bg-blue-700 transition disabled:opacity-50 flex items-center justify-center gap-2"
+        >
+          {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+          {sentTo ? "Verify number" : busy ? "Sending" : "Try again"}
+        </button>
+
+        {sentTo && (
+          <div className="mt-4 text-sm text-slate-500 text-center space-y-1">
+            <p>
+              No code?{" "}
+              {cooldown > 0 ? (
+                <span>Send again in {cooldown}s</span>
+              ) : (
+                <button type="button" onClick={send} disabled={busy} className="font-medium text-blue-600 hover:underline disabled:opacity-50">
+                  Send again
+                </button>
+              )}
+            </p>
+            <p>
+              The number must be on WhatsApp.{" "}
+              <button type="button" onClick={onClose} className="font-medium text-blue-600 hover:underline">Use a different number</button>
+            </p>
+          </div>
+        )}
+      </form>
     </div>
   );
-}
-
-// Add global type for RecaptchaVerifier
-declare global {
-  interface Window {
-    recaptchaVerifier: RecaptchaVerifier | undefined;
-  }
 }

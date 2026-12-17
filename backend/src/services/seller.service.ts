@@ -1,65 +1,19 @@
 import type { Prisma } from '@prisma/client';
 import prisma from '../config/database.js';
-import { CreateSellerProfileInput, UpdateSellerProfileInput } from '../utils/validators.js';
+import { PayoutAccountInput, UpdateSellerProfileInput } from '../utils/validators.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { releaseSellerEarnings, syncOrderProgress } from './seller-order.service.js';
 import { RETURN_WINDOW_DAYS } from './return.service.js';
 import { reviewService } from './review.service.js';
 import { emailService } from './email.service.js';
+import { confirmOwner } from './account.service.js';
+import { isOwnStorageUrl } from './auth.service.js';
+import { clearAllProductCaches } from './product.service.js';
+import { config } from '../config/env.js';
+import { VISIBLE_PRODUCT } from '../utils/product-visibility.js';
 
 export class SellerService {
   
-  /**
-   * Create a new seller profile for a user
-   */
-  async createProfile(userId: string, data: CreateSellerProfileInput) {
-    // Check if user already has a profile
-    const existing = await prisma.sellerProfile.findUnique({
-      where: { userId },
-    });
-
-    if (existing) {
-      throw new ApiError(400, 'User already has a seller profile');
-    }
-
-    // Check if slug is taken
-    const slugTaken = await prisma.sellerProfile.findUnique({
-      where: { slug: data.slug },
-    });
-
-    if (slugTaken) {
-      throw new ApiError(400, 'Shop URL (slug) is already taken. Please choose another.');
-    }
-
-    // Create profile
-    // Also create a SellerWallet for them
-    return await prisma.$transaction(async (tx) => {
-      const profile = await tx.sellerProfile.create({
-        data: {
-          userId,
-          ...data,
-          wallet: {
-            create: {
-              currentBalance: 0,
-              pendingBalance: 0,
-            }
-          }
-        },
-        include: {
-          wallet: true,
-        }
-      });
-
-      // Update user role to SELLER if not already
-      await tx.user.update({
-        where: { id: userId },
-        data: { role: 'SELLER' },
-      });
-
-      return profile;
-    });
-  }
-
   /**
    * Get seller profile by User ID
    */
@@ -72,38 +26,69 @@ export class SellerService {
     });
   }
 
-  /**
-   * Get seller profile by Slug (Public View)
-   */
+  /** What shoppers may see of a store: no payout account, identity papers, fees or contact details. */
   async getProfileBySlug(slug: string) {
     return await prisma.sellerProfile.findUnique({
-      where: { slug },
-      include: {
-        _count: {
-          select: { products: true, reviews: true }
-        }
-      }
+      where: { slug, isActive: true },
+      select: {
+        id: true, businessName: true, slug: true, description: true, logoUrl: true, bannerUrl: true, ghanaRegion: true,
+        isVerified: true, website: true, instagram: true, facebook: true, twitter: true,
+        isPaused: true, pauseMessage: true, createdAt: true,
+        _count: { select: { products: { where: VISIBLE_PRODUCT }, reviews: true } },
+      },
     });
   }
 
-  /**
-   * Update seller profile
-   */
+  /** Update the seller's own store. */
   async updateProfile(userId: string, data: UpdateSellerProfileInput) {
     const profile = await this.getProfileByUserId(userId);
     if (!profile) throw new ApiError(404, 'Seller profile not found');
 
-    if (data.slug && data.slug !== profile.slug) {
-      const slugTaken = await prisma.sellerProfile.findUnique({
-        where: { slug: data.slug },
+    if (data.businessName && data.businessName.toLowerCase() !== profile.businessName.toLowerCase()) {
+      const taken = await prisma.sellerProfile.findFirst({
+        where: { id: { not: profile.id }, businessName: { equals: data.businessName, mode: 'insensitive' } },
+        select: { id: true },
       });
-      if (slugTaken) throw new ApiError(400, 'Slug taken');
+      if (taken) throw new ApiError(400, 'Another store already uses this name. Please choose a different one.');
+    }
+    for (const field of ['logoUrl', 'bannerUrl'] as const) {
+      const url = data[field];
+      if (url && url !== profile[field] && !isOwnStorageUrl(url)) {
+        throw new ApiError(400, 'Store pictures must be uploaded through the app.');
+      }
     }
 
-    return await prisma.sellerProfile.update({
-      where: { userId },
-      data,
+    const updated = await prisma.sellerProfile.update({ where: { userId }, data });
+    // Product pages are cached with their store's name, logo and state.
+    if (['businessName', 'logoUrl', 'ghanaRegion', 'businessAddress', 'isPaused'].some((key) => key in data)) {
+      await clearAllProductCaches();
+    }
+    return updated;
+  }
+
+  /**
+   * Change where payouts go. Someone else on a signed-in phone could otherwise
+   * redirect the money, so the owner confirms it and always gets an email.
+   */
+  async updatePayoutAccount(userId: string, account: Omit<PayoutAccountInput, 'password' | 'googleCredential'>, proof: { password?: string; googleEmail?: string }) {
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { email: true, firstName: true, password: true },
     });
+    await confirmOwner(user, proof);
+
+    const updated = await prisma.sellerProfile.update({ where: { userId }, data: account });
+    emailService
+      .sendShopperUpdateEmail({
+        to: user.email,
+        name: user.firstName,
+        heading: 'Your payout account was changed',
+        message: `Payouts for ${updated.businessName} now go to the mobile money number ending in ${account.mobileMoneyNumber.slice(-4)}. If this wasn't you, change your password and contact us right away.`,
+        buttonText: 'View payout settings',
+        url: `${config.frontendUrl}/seller/dashboard/settings?tab=payouts`,
+      })
+      .catch((error) => console.error('[seller] Payout account email not sent:', error));
+    return updated;
   }
 
   /**

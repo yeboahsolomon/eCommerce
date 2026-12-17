@@ -12,7 +12,22 @@ const RETURN_WINDOW_MS = RETURN_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 type Db = Pick<typeof prisma, 'user' | 'order' | 'returnRequest' | 'dispute' | 'sellerProfile' | 'sellerOrder' | 'payout'>;
 
 /** Accounts made through Google sign-in get a random string here, not a bcrypt hash. */
-const hasPassword = (user: { password: string }) => user.password.startsWith('$2');
+export const hasPassword = (user: { password: string }) => user.password.startsWith('$2');
+
+/**
+ * Make sure it's really the owner before something serious: their password, or
+ * a fresh Google sign-in for accounts without one. Answers 400, not 401: the
+ * session is fine, and a 401 would sign the person out.
+ */
+export async function confirmOwner(user: { email: string; password: string }, proof: { password?: string; googleEmail?: string }) {
+  if (hasPassword(user)) {
+    if (!proof.password || !(await comparePassword(proof.password, user.password))) {
+      throw new ApiError(400, 'That password is not correct.');
+    }
+  } else if (proof.googleEmail?.toLowerCase() !== user.email) {
+    throw new ApiError(400, `Confirm with the Google account ${user.email}.`);
+  }
+}
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -162,14 +177,7 @@ export const accountService = {
       },
     });
 
-    // 400, not 401: the session is fine, and a 401 would sign the person out.
-    if (hasPassword(user)) {
-      if (!proof.password || !(await comparePassword(proof.password, user.password))) {
-        throw new ApiError(400, 'That password is not correct.');
-      }
-    } else if (proof.googleEmail?.toLowerCase() !== user.email) {
-      throw new ApiError(400, `Confirm with the Google account ${user.email}.`);
-    }
+    await confirmOwner(user, proof);
 
     const store = user.sellerProfile;
     const own = { where: { userId } };
@@ -181,7 +189,7 @@ export const accountService = {
         for (const remove of [
           tx.refreshToken.deleteMany(own), tx.emailVerificationToken.deleteMany(own), tx.passwordResetToken.deleteMany(own),
           tx.address.deleteMany(own), tx.cart.deleteMany(own), tx.wishlist.deleteMany(own), tx.notification.deleteMany(own),
-          tx.stockAlert.deleteMany(own), tx.sellerApplication.deleteMany(own),
+          tx.stockAlert.deleteMany(own), tx.sellerApplication.deleteMany(own), tx.phoneCode.deleteMany(own),
           tx.reviewReport.deleteMany(own),
           // The words stay for other shoppers; photos could show the person or their home
           tx.review.updateMany({ ...own, data: { images: [] } }),
@@ -212,7 +220,7 @@ export const accountService = {
             data: {
               isActive: false, businessPhone: '', businessEmail: null, businessAddress: null, description: null,
               logoUrl: null, bannerUrl: null, taxId: null, idCardType: null, idCardNumber: null, idCardImage: null,
-              mobileMoneyNumber: null, website: null, instagram: null, facebook: null, twitter: null,
+              mobileMoneyNumber: null, mobileMoneyName: null, pauseMessage: null, website: null, instagram: null, facebook: null, twitter: null,
             },
           });
           await tx.payout.updateMany({ where: { sellerId: store.id }, data: { destinationNumber: null, destinationName: null } });
