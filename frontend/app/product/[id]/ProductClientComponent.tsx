@@ -263,7 +263,7 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
 
       <div className="max-w-store mx-auto px-4 grid grid-cols-1 lg:grid-cols-12 gap-8">
         
-        {/* LEFT COLUMN: Image & Main Details */}
+        {/* LEFT COLUMN: Images and buying */}
         <div className="lg:col-span-9 space-y-8">
           
           {/* Product Overview Card */}
@@ -402,56 +402,6 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
               </div>
             </div>
           </div>
-
-          {/* ===== PRODUCT DETAILS ===== */}
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-            <div className="border-b border-slate-200 px-6 py-4 bg-slate-50">
-              <h3 className="font-bold text-slate-900 text-lg">Product Details</h3>
-            </div>
-            <div className="p-6 lg:p-8 text-slate-600 leading-relaxed space-y-6">
-              {product.description ? (
-                <p className="text-base whitespace-pre-line">{product.description}</p>
-              ) : (
-                <p className="text-base">
-                  Experience the best quality with the {product.name}. Designed to meet your needs 
-                  with premium materials and excellent craftsmanship. Perfect for everyday use.
-                </p>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  if (isAuthenticated) setIsReporting(true);
-                  else router.push(`/auth/login?redirect=${encodeURIComponent(`/product/${id}`)}`);
-                }}
-                className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-red-600"
-              >
-                <Flag className="h-4 w-4" /> Report this product
-              </button>
-              {isReporting && (
-                <ReportDialog
-                  title="Report this product"
-                  reasons={["Counterfeit or fake", "Prohibited or unsafe item", "Misleading description or photos", "Wrong price", "Offensive content", "Other"]}
-                  onClose={() => setIsReporting(false)}
-                  onSubmit={async ({ reason, description }) => {
-                    const res = await api.reportProduct(product.id, { reason, description });
-                    if (res.success) toast.success("Thank you. We will check this product.");
-                    else toast.error(res.message || "Couldn't send your report");
-                    return res.success;
-                  }}
-                />
-              )}
-            </div>
-          </div>
-
-          <ProductReviews
-            productId={product.id}
-            productName={product.name}
-            onRatingChange={async () => {
-              const fresh = (await api.getProduct(product.id)).data?.product;
-              if (fresh) setProduct((p) => p && { ...p, averageRating: Number(fresh.averageRating) || 0, reviewCount: fresh.reviewCount });
-            }}
-          />
-          {product.seller && <ProductQuestions productId={product.id} />}
         </div>
 
         {/* RIGHT COLUMN: Sidebar */}
@@ -513,6 +463,59 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
                  View Profile
               </button>
            </div>
+        </div>
+
+        {/* FULL WIDTH: details, reviews and questions use the whole row */}
+        <div className="lg:col-span-12 space-y-8">
+          {/* ===== PRODUCT DETAILS ===== */}
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div className="border-b border-slate-200 px-6 py-4 bg-slate-50">
+              <h3 className="font-bold text-slate-900 text-lg">Product Details</h3>
+            </div>
+            <div className="p-6 lg:p-8 text-slate-600 leading-relaxed space-y-6">
+              {product.description ? (
+                <p className="text-base whitespace-pre-line">{product.description}</p>
+              ) : (
+                <p className="text-base">
+                  Experience the best quality with the {product.name}. Designed to meet your needs 
+                  with premium materials and excellent craftsmanship. Perfect for everyday use.
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (isAuthenticated) setIsReporting(true);
+                  else router.push(`/auth/login?redirect=${encodeURIComponent(`/product/${id}`)}`);
+                }}
+                className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-red-600"
+              >
+                <Flag className="h-4 w-4" /> Report this product
+              </button>
+              {isReporting && (
+                <ReportDialog
+                  title="Report this product"
+                  reasons={["Counterfeit or fake", "Prohibited or unsafe item", "Misleading description or photos", "Wrong price", "Offensive content", "Other"]}
+                  onClose={() => setIsReporting(false)}
+                  onSubmit={async ({ reason, description }) => {
+                    const res = await api.reportProduct(product.id, { reason, description });
+                    if (res.success) toast.success("Thank you. We will check this product.");
+                    else toast.error(res.message || "Couldn't send your report");
+                    return res.success;
+                  }}
+                />
+              )}
+            </div>
+          </div>
+
+          <ProductReviews
+            productId={product.id}
+            productName={product.name}
+            onRatingChange={async () => {
+              const fresh = (await api.getProduct(product.id)).data?.product;
+              if (fresh) setProduct((p) => p && { ...p, averageRating: Number(fresh.averageRating) || 0, reviewCount: fresh.reviewCount });
+            }}
+          />
+          {product.seller && <ProductQuestions productId={product.id} />}
         </div>
 
       </div>
