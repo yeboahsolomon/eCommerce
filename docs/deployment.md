@@ -7,7 +7,7 @@ This is for whoever deploys GhanaMarket to a server. It covers the first launch,
 - A PostgreSQL database, with automatic backups turned on.
 - A server or host for the API (Node.js 20+) and one for the web app (Node.js 20+, or a Next.js host).
 - Redis is optional with one API server. With more than one, use Redis so they share search caches and rate limits.
-- Accounts for Cloudflare R2 (pictures), Paystack, an SMTP mailbox, and optionally MTN MoMo, Google sign-in and WhatsApp (phone verification codes).
+- Accounts for Cloudflare R2 (pictures), Paystack, an SMTP mailbox, and optionally Google sign-in and WhatsApp (phone verification codes).
 
 ## Settings
 
@@ -24,6 +24,8 @@ Copy `backend/.env.example` to the API's environment and `frontend/.env.example`
 | `TRUST_PROXY` | API | How many proxies sit in front of the API (usually `1`); rate limits and audit logs use it to find visitors' real addresses |
 | `APP_NAME`, `APP_TAGLINE` | API | The starting name and tagline. The super admin can change both later in Settings |
 | `IMAGE_HOSTS` | web | Extra picture hosts, such as a custom domain in front of R2 |
+| `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY` | API | Live keys (`sk_live_...`, `pk_live_...`) from Paystack's dashboard. In Paystack's dashboard, also set the webhook URL to `https://<api address>/webhook/paystack`, and turn on mobile money and card for Ghana |
+| `PAYSTACK_WEBHOOK_IPS` | API | Optional. The addresses webhooks are accepted from in production; the default is Paystack's published list. Set `TRUST_PROXY` correctly, or every webhook appears to come from the proxy and is refused |
 
 `NEXT_PUBLIC_*` values are built into the web app. After changing one, build the web app again.
 
@@ -75,7 +77,7 @@ The same applies on your computer: stop `next start` before running `next build`
 
 - Remove the sample data: as super admin, open **Settings → Sample data**. It does not come back on later deploys. See [admin-guide.md](admin-guide.md#sample-data).
 - Set the platform's name, tagline and default commission under **Settings → Platform**.
-- Make a real test order with a small amount, pay it, then refund it from the admin panel.
+- Make a real test order with a small amount, pay it, then refund it from the admin panel. Do it once by mobile money and once by card.
 
 ## Checks after each deploy
 
@@ -92,5 +94,7 @@ The same applies on your computer: stop `next start` before running `next build`
 | Pages show the old name after a change in Settings | The page cache refreshes within 5 minutes. To see it at once, restart the web app |
 | Admin pages send you back to the login page | `ADMIN_JWT_SECRET` differs between the two apps |
 | Every visitor is rate-limited together | `TRUST_PROXY` is 0 behind a proxy, so everyone appears to come from the proxy's address |
+| Paystack's dashboard shows webhooks answered with 403 | The API sees the proxy's address instead of Paystack's: set `TRUST_PROXY`. If Paystack changed its addresses, update `PAYSTACK_WEBHOOK_IPS` |
+| Payments stay "waiting" although customers paid | The webhook URL in Paystack's dashboard is missing or wrong, or the API is not reachable from the internet. The expiry job still settles them within an hour, and the daily check finds any left |
 | Pictures don't load | Their host is not in `IMAGE_HOSTS` or `R2_PUBLIC_URL` |
 | An admin lost both phone and recovery codes | On the API server: `npm run admin:reset-2fa` |

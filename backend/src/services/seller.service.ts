@@ -9,7 +9,26 @@ import { confirmOwner } from './account.service.js';
 import { isOwnStorageUrl } from './auth.service.js';
 import { clearAllProductCaches } from './product.service.js';
 import { config } from '../config/env.js';
+import { paystackService } from './paystack.service.js';
+import { compareNames } from '../utils/name-match.js';
 import { lowStock, OUT_OF_STOCK, UNPAID_ORDER_STATUSES } from '../utils/seller-sales.js';
+
+
+/** Hours payouts wait after the payout account changes. */
+export const PAYOUT_ACCOUNT_HOLD_HOURS = 24;
+
+/** When payouts to the current account may be requested again; null if they already may. */
+export function payoutsAllowedFrom(changedAt: Date | null | undefined, now = new Date()): Date | null {
+  if (!changedAt) return null;
+  const from = new Date(changedAt.getTime() + PAYOUT_ACCOUNT_HOLD_HOURS * 3600_000);
+  return from > now ? from : null;
+}
+
+/** Whether Paystack confirmed the payout number is registered to the name given. */
+export function payoutAccountVerified(profile: { mobileMoneyName: string | null; mobileMoneyVerifiedName: string | null }): boolean {
+  return !!profile.mobileMoneyName && !!profile.mobileMoneyVerifiedName
+    && compareNames(profile.mobileMoneyName, profile.mobileMoneyVerifiedName) === 'match';
+}
 
 export const SELLER_PRODUCT_FILTERS = ['active', 'inactive', 'out_of_stock', 'low_stock'] as const;
 export type SellerProductFilter = (typeof SELLER_PRODUCT_FILTERS)[number];
@@ -66,13 +85,41 @@ export class SellerService {
     });
     await confirmOwner(user, proof);
 
-    const updated = await prisma.sellerProfile.update({ where: { userId }, data: account });
+    // Ask the network who the number belongs to (after the owner check, so it
+    // can't be used to look up strangers' names). The registered name is never
+    // shown in the error: only that the typed one doesn't match.
+    const registeredName = await paystackService.resolveMobileMoneyName(account.mobileMoneyNumber, account.mobileMoneyProvider);
+    if (registeredName && compareNames(account.mobileMoneyName, registeredName) === 'mismatch') {
+      throw new ApiError(
+        400,
+        "That name doesn't match the name this number is registered to. Enter the name exactly as the network has it, or use a number registered in your name.",
+      );
+    }
+
+    const current = await prisma.sellerProfile.findUnique({
+      where: { userId },
+      select: { mobileMoneyNumber: true, mobileMoneyProvider: true },
+    });
+    const changed =
+      current?.mobileMoneyNumber !== account.mobileMoneyNumber || current?.mobileMoneyProvider !== account.mobileMoneyProvider;
+    const updated = await prisma.sellerProfile.update({
+      where: { userId },
+      data: {
+        ...account,
+        mobileMoneyVerifiedName: registeredName,
+        // A new number waits a day before payouts, so a stolen login can't empty the wallet at once
+        ...(changed && { payoutAccountChangedAt: new Date() }),
+      },
+    });
+    const holdNote = changed
+      ? ` Payouts to it can be requested from ${payoutsAllowedFrom(updated.payoutAccountChangedAt)!.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Accra' })}.`
+      : '';
     emailService
       .sendShopperUpdateEmail({
         to: user.email,
         name: user.firstName,
         heading: 'Your payout account was changed',
-        message: `Payouts for ${updated.businessName} now go to the mobile money number ending in ${account.mobileMoneyNumber.slice(-4)}. If this wasn't you, change your password and contact us right away.`,
+        message: `Payouts for ${updated.businessName} now go to the mobile money number ending in ${account.mobileMoneyNumber.slice(-4)}.${holdNote} If this wasn't you, change your password and contact us right away.`,
         buttonText: 'View payout settings',
         url: `${config.frontendUrl}/seller/dashboard/settings?tab=payouts`,
       })

@@ -15,6 +15,7 @@ import {
   Star,
   Users,
   CreditCard,
+  ShieldAlert,
   Wallet,
   Ticket,
   AlertTriangle,
@@ -60,6 +61,7 @@ const sections: { title: string; links: NavLink[] }[] = [
     title: "Money",
     links: [
       { href: "/admin/transactions", label: "Transactions", icon: CreditCard },
+      { href: "/admin/payment-alerts", label: "Payment alerts", icon: ShieldAlert, badge: "paymentAlerts" },
       { href: "/admin/payouts", label: "Payouts", icon: Wallet, badge: "pendingPayouts" },
       { href: "/admin/coupons", label: "Coupons", icon: Ticket },
     ],

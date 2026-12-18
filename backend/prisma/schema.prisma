@@ -8,8 +8,8 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
   // Trigram indexes: fast "contains" searches and spelling mistakes (search.service.ts)
   extensions = [pg_trgm]
 }
@@ -271,9 +271,13 @@ model SellerProfile {
   idCardImage  String?
 
   // Payment Details
-  mobileMoneyNumber   String?
-  mobileMoneyProvider String? // "MTN", "TELECEL", "AIRTELTIGO"
-  mobileMoneyName     String? // Name the account is registered to
+  mobileMoneyNumber       String?
+  mobileMoneyProvider     String? // "MTN", "TELECEL", "AIRTELTIGO"
+  mobileMoneyName         String? // Name the account is registered to
+  // The registered name Paystack gave for the number, when it could look it up
+  mobileMoneyVerifiedName String?
+  // When the payout account last changed: payouts wait a day after a change
+  payoutAccountChangedAt  DateTime?
 
   // Financials
   wallet  SellerWallet?
@@ -378,10 +382,12 @@ model Payout {
   status PayoutStatus @default(PENDING)
 
   // Bank/MoMo Details snapshot
-  destinationType    String // "MOMO", "BANK"
-  destinationNumber  String? // MoMo number or Account number
-  destinationNetwork String? // MTN, Voda, or Bank Name
-  destinationName    String? // Account Holder Name
+  destinationType     String // "MOMO", "BANK"
+  destinationNumber   String? // MoMo number or Account number
+  destinationNetwork  String? // MTN, Voda, or Bank Name
+  destinationName     String? // Account Holder Name
+  // Paystack confirmed the number is registered to that name
+  destinationVerified Boolean @default(false)
 
   // Transaction Info
   transactionReference String? // External ID (Paystack transfer code)
@@ -514,10 +520,10 @@ model Product {
   variants    ProductVariant[]
 
   // Relations
-  cartItems     CartItem[]
-  orderItems    OrderItem[]
-  reviews       Review[]
-  wishlistItems WishlistItem[]
+  cartItems       CartItem[]
+  orderItems      OrderItem[]
+  reviews         Review[]
+  wishlistItems   WishlistItem[]
   flaggedProducts FlaggedProduct[]
   questions       ProductQuestion[]
   stockAlerts     StockAlert[]
@@ -592,7 +598,7 @@ model Review {
   title   String?
   comment String?
 
-  images  String[] @default([]) // Photos the customer added
+  images String[] @default([]) // Photos the customer added
 
   isVerifiedPurchase Boolean @default(false)
   isApproved         Boolean @default(false) // false: hidden by an admin
@@ -602,7 +608,7 @@ model Review {
   sellerRepliedAt DateTime?
 
   // "Was this helpful?" (count kept here so reviews can be sorted by it)
-  helpfulCount Int          @default(0)
+  helpfulCount Int            @default(0)
   votes        ReviewVote[]
   reports      ReviewReport[]
 
@@ -732,9 +738,9 @@ model Order {
 
   // Financial Snapshot (Customer Total)
   subtotalInPesewas    Int
-  shippingFeeInPesewas Int @default(0)
-  taxInPesewas         Int @default(0)
-  discountInPesewas    Int @default(0)
+  shippingFeeInPesewas Int     @default(0)
+  taxInPesewas         Int     @default(0)
+  discountInPesewas    Int     @default(0)
   totalInPesewas       Int
   couponCode           String? // Code behind discountInPesewas
 
@@ -761,7 +767,7 @@ model Order {
 
   // Meta
   notes String?
-  
+
   // Risk & Fraud
   internalRiskFlag Boolean @default(false)
   riskReason       String?
@@ -927,6 +933,37 @@ model Payment {
   @@index([gatewayReference])
 }
 
+enum PaymentAlertKind {
+  UNMATCHED_PAYMENT // Paystack took money that matches no order
+  DOUBLE_PAYMENT // An order was paid twice
+  AMOUNT_MISMATCH // The amount paid isn't the order's
+  LATE_REFUND_FAILED // Paid after the order closed, and the automatic refund failed
+  MISSING_AT_PAYSTACK // We marked a payment as paid; Paystack doesn't show it as paid
+}
+
+// Payment problems a person must look at. Raised by the payment code and the
+// daily check against Paystack; one per problem and Paystack reference.
+model PaymentAlert {
+  id              String           @id @default(cuid())
+  kind            PaymentAlertKind
+  reference       String           @db.VarChar(100) // Paystack transaction reference
+  paymentId       String?
+  orderId         String?
+  orderNumber     String?
+  amountInPesewas Int? // What Paystack says was paid
+  message         String           @db.VarChar(500)
+
+  resolvedAt   DateTime?
+  resolvedById String? // Admin ID
+  resolution   String?   @db.VarChar(500) // What was done
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([kind, reference])
+  @@index([resolvedAt, createdAt])
+}
+
 model Refund {
   id        String  @id @default(cuid())
   payment   Payment @relation(fields: [paymentId], references: [id])
@@ -984,15 +1021,15 @@ enum NotificationType {
 }
 
 model Notification {
-  id      String @id @default(cuid())
-  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userId  String
+  id     String @id @default(cuid())
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
 
   title   String
   message String
   type    NotificationType @default(SYSTEM)
   read    Boolean          @default(false)
-  linkUrl String?          // Optional deep link
+  linkUrl String? // Optional deep link
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1004,7 +1041,7 @@ model Notification {
 
 // Admin audit trail - logs all admin actions
 model AdminLog {
-  id               String  @id @default(cuid())
+  id               String   @id @default(cuid())
   adminId          String
   adminEmail       String
   action           String // "APPROVE_APPLICATION", "REJECT_APPLICATION", "SUSPEND_SELLER", etc.
@@ -1026,7 +1063,7 @@ model SecurityLog {
   id        String   @id @default(cuid())
   email     String
   ipAddress String
-  status    String   // "SUCCESS", "FAILED", "BLOCKED"
+  status    String // "SUCCESS", "FAILED", "BLOCKED"
   userAgent String?
   timestamp DateTime @default(now())
 
@@ -1142,40 +1179,44 @@ model SuperAdmin {
 // =================================================================
 
 model PlatformSettings {
-  id                    String   @id @default("global") // Single row pattern
+  id                   String  @id @default("global") // Single row pattern
   // The platform's name, set by the super admin. Empty: the APP_NAME setting is used.
-  platformName          String?  @db.VarChar(40)
+  platformName         String? @db.VarChar(40)
   // Short phrase shown with the name. Empty: the APP_TAGLINE setting is used.
-  platformTagline       String?  @db.VarChar(60)
-  commissionRate        Float    @default(5.0)
-  maintenanceMode       Boolean  @default(false)
-  autoApproveSellers    Boolean  @default(false)
-  maxProductsPerSeller  Int      @default(100)
-  payoutProcessingDays  Int      @default(3)
+  platformTagline      String? @db.VarChar(60)
+  commissionRate       Float   @default(5.0)
+  maintenanceMode      Boolean @default(false)
+  autoApproveSellers   Boolean @default(false)
+  maxProductsPerSeller Int     @default(100)
+  payoutProcessingDays Int     @default(3)
+
+  // Pay on delivery: whether buyers may choose it, and the largest order it may be used for
+  payOnDeliveryEnabled      Boolean @default(true)
+  payOnDeliveryMaxInPesewas Int? // Empty: no limit
 
   // Set once the sample data was loaded or removed. Deploys then leave it alone.
-  sampleDataLoadedAt    DateTime?
-  
-  updatedAt             DateTime @updatedAt
-  updatedBy             String?  // Admin ID
+  sampleDataLoadedAt DateTime?
+
+  updatedAt DateTime @updatedAt
+  updatedBy String? // Admin ID
 }
 
 model AdminSession {
-  id          String   @id @default(cuid())
-  adminId     String
-  adminEmail  String
-  ipAddress   String?
-  userAgent   String?
-  device      String?
-  browser     String?
-  os          String?
-  
-  status      String   @default("ACTIVE") // ACTIVE, EXPIRED, TERMINATED
-  
-  lastSeenAt  DateTime @default(now())
-  createdAt   DateTime @default(now())
-  expiresAt   DateTime
-  
+  id         String  @id @default(cuid())
+  adminId    String
+  adminEmail String
+  ipAddress  String?
+  userAgent  String?
+  device     String?
+  browser    String?
+  os         String?
+
+  status String @default("ACTIVE") // ACTIVE, EXPIRED, TERMINATED
+
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime
+
   @@index([adminId])
   @@index([status])
 }
@@ -1199,23 +1240,23 @@ enum DisputeStatus {
 }
 
 model Dispute {
-  id          String   @id @default(cuid())
-  orderId     String
-  order       Order    @relation(fields: [orderId], references: [id])
-  
-  userId      String
-  user        User     @relation(fields: [userId], references: [id])
-  
-  sellerId    String
-  seller      SellerProfile @relation(fields: [sellerId], references: [id])
-  
+  id      String @id @default(cuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id])
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  sellerId String
+  seller   SellerProfile @relation(fields: [sellerId], references: [id])
+
   reason      String
   description String?
   status      DisputeStatus @default(OPEN)
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
   @@index([orderId])
   @@index([userId])
   @@index([sellerId])
@@ -1230,20 +1271,20 @@ enum FlagStatus {
 }
 
 model FlaggedProduct {
-  id          String   @id @default(cuid())
-  productId   String
-  product     Product  @relation(fields: [productId], references: [id])
-  
-  userId      String?  // Who flagged it
-  user        User?    @relation(fields: [userId], references: [id])
-  
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+
+  userId String? // Who flagged it
+  user   User?   @relation(fields: [userId], references: [id])
+
   reason      String
   description String?
   status      FlagStatus @default(PENDING)
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
   @@index([productId])
   @@index([status])
 }
@@ -1255,20 +1296,20 @@ enum AnnouncementTarget {
 }
 
 model Announcement {
-  id          String   @id @default(cuid())
-  title       String
-  content     String
-  targetRole  AnnouncementTarget @default(ALL)
-  isActive    Boolean  @default(true)
-  
-  authorId    String   // Admin who created it
-  
-  publishAt   DateTime @default(now())
-  expiresAt   DateTime?
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  
+  id         String             @id @default(cuid())
+  title      String
+  content    String
+  targetRole AnnouncementTarget @default(ALL)
+  isActive   Boolean            @default(true)
+
+  authorId String // Admin who created it
+
+  publishAt DateTime  @default(now())
+  expiresAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
   @@index([isActive])
   @@index([targetRole])
 }
@@ -1358,14 +1399,14 @@ model StoreFollow {
 
 /// "Tell me when it's back in stock". Deleted once the notice is sent.
 model StockAlert {
-  id        String  @id @default(cuid())
-  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userId    String
-  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
-  productId String
+  id          String  @id @default(cuid())
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId      String
+  product     Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId   String
   // Option name, or "" for the product itself. By name, because options get
   // new ids each time a seller saves the product.
-  variantName String @default("")
+  variantName String  @default("")
 
   createdAt DateTime @default(now())
 

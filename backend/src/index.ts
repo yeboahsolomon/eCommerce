@@ -42,6 +42,8 @@ import questionRoutes from './routes/questions.routes.js';
 import stockAlertRoutes from './routes/stock-alerts.routes.js';
 import { startCartRecoveryJob } from './jobs/cart-recovery.job.js';
 import { startShopperAlertsJob } from './jobs/shopper-alerts.job.js';
+import { startPaymentExpiryJob } from './jobs/payment-expiry.job.js';
+import { startPaymentReconciliationJob } from './jobs/payment-reconciliation.job.js';
 
 const app = express();
 
@@ -83,7 +85,15 @@ app.use(cors({
 }));
 
 // Body parsing
-app.use(express.json({ limit: '10mb' }));
+app.use(
+  express.json({
+    limit: '10mb',
+    // Webhook signatures are checked over the exact bytes received
+    verify: (req, _res, buf) => {
+      if (req.url?.includes('/webhook')) (req as typeof req & { rawBody?: Buffer }).rawBody = Buffer.from(buf);
+    },
+  }),
+);
 app.use(express.urlencoded({ extended: true }));
 
 // Sanitize all string inputs (XSS prevention)
@@ -109,12 +119,8 @@ const { doubleCsrfProtection, generateCsrfToken } = doubleCsrf({
 
 app.use((req, res, next) => {
   // Server-to-server callbacks: no browser, no CSRF cookie. Each one is
-  // authenticated on its own (Paystack signature, or MoMo status re-query).
-  if (
-    req.path.startsWith('/webhook') ||
-    req.path === '/api/payments/paystack/webhook' ||
-    req.path === '/api/payments/momo/webhook'
-  ) {
+  // authenticated by its own signature (Paystack).
+  if (req.path.startsWith('/webhook') || req.path === '/api/payments/paystack/webhook') {
     return next();
   }
   doubleCsrfProtection(req, res, next);
@@ -146,7 +152,7 @@ app.get('/api/health', (req, res) => {
       'products',
       'cart',
       'orders',
-      'payments (Paystack + MTN MoMo)',
+      'payments (Paystack: mobile money and card)',
       'seller payouts',
       'wishlist',
       'reviews',
@@ -226,7 +232,7 @@ app.listen(config.port, () => {
 ║   • Products:  /api/products                              ║
 ║   • Cart:      /api/cart                                  ║
 ║   • Orders:    /api/orders                                ║
-║   • Payments:  /api/payments (Paystack + MoMo)             ║
+║   • Payments:  /api/payments (Paystack)                     ║
 ║   • Payouts:   /api/payouts                                ║
 ║   • Wishlist:  /api/wishlist                              ║
 ║   • Reviews:   /api/reviews                               ║
@@ -242,5 +248,7 @@ app.listen(config.port, () => {
 // Start Background Jobs
 startCartRecoveryJob();
 startShopperAlertsJob();
+startPaymentExpiryJob();
+startPaymentReconciliationJob();
 
 export default app;

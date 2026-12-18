@@ -63,11 +63,11 @@ const updateConfigSchema = z
     platformName: platformNameSchema.nullable().optional(),
     /** null: back to the tagline in the APP_TAGLINE setting */
     platformTagline: platformTaglineSchema.nullable().optional(),
+    payOnDeliveryEnabled: z.boolean().optional(),
+    /** Pesewas; null: no limit. ₵1 to ₵1,000,000 */
+    payOnDeliveryMaxInPesewas: z.number().int().min(100).max(100_000_000).nullable().optional(),
   })
-  .refine(
-    (v) => v.commissionRate !== undefined || v.platformName !== undefined || v.platformTagline !== undefined,
-    'Nothing to change',
-  );
+  .refine((v) => Object.values(v).some((value) => value !== undefined), 'Nothing to change');
 
 const withDefaults = <T extends object>(settings: T) => ({
   ...settings,

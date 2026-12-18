@@ -12,6 +12,7 @@ import sellerRouter from '../routes/seller.routes.js';
 import payoutRouter from '../routes/payout.routes.js';
 import { errorHandler } from '../middleware/error.middleware.js';
 import { emailService } from '../services/email.service.js';
+import { paystackService } from '../services/paystack.service.js';
 import { emailSellersNewOrder } from '../services/seller-alerts.service.js';
 import { isStoreClosed } from '../utils/product-visibility.js';
 import { hashPassword } from '../utils/helpers.js';
@@ -26,6 +27,7 @@ app.use(errorHandler);
 const PASSWORD = 'Secret123!';
 let hash: string;
 const alertEmail = vi.spyOn(emailService, 'sendShopperUpdateEmail');
+const nameCheck = vi.spyOn(paystackService, 'resolveMobileMoneyName');
 const store = {
   id: 's1', businessName: "Kwame's Palace", slug: 'kwames-palace', logoUrl: 'https://old.example/logo.png',
   mobileMoneyNumber: '0241234567', mobileMoneyProvider: 'MTN', mobileMoneyName: 'Kwame Asante',
@@ -41,6 +43,7 @@ beforeAll(async () => { hash = await hashPassword(PASSWORD); });
 beforeEach(() => {
   resetAllMocks();
   alertEmail.mockReset().mockResolvedValue(undefined);
+  nameCheck.mockReset().mockResolvedValue(null); // can't be checked, as without Paystack keys
   mockPrisma.user.findUnique.mockResolvedValue(testSeller);
   mockPrisma.user.findUniqueOrThrow.mockResolvedValue({ ...testSeller, password: hash });
   mockPrisma.sellerProfile.findUnique.mockResolvedValue(store);
@@ -81,19 +84,69 @@ describe('PUT /api/seller/payout-account', () => {
     expect(saved()).toBeUndefined();
   });
 
-  it('saves the account without the password, and tells the owner', async () => {
+  it('saves the account without the password, starts the wait for payouts, and tells the owner', async () => {
     expect((await put('payout-account', { ...account, password: PASSWORD })).status).toBe(200);
-    expect(saved()).toEqual(account);
-    expect(alertEmail).toHaveBeenCalledWith(expect.objectContaining({ to: testSeller.email }));
+    const { payoutAccountChangedAt, ...rest } = saved();
+    expect(rest).toEqual({ ...account, mobileMoneyVerifiedName: null });
+    expect(payoutAccountChangedAt).toBeInstanceOf(Date);
+    expect(alertEmail).toHaveBeenCalledWith(expect.objectContaining({ to: testSeller.email, message: expect.stringMatching(/can be requested from/) }));
+  });
+
+  it('keeps the payout date when only the name is corrected', async () => {
+    await put('payout-account', { mobileMoneyProvider: 'MTN', mobileMoneyNumber: '0241234567', mobileMoneyName: 'Kwame K. Asante', password: PASSWORD });
+    expect(saved()).not.toHaveProperty('payoutAccountChangedAt');
+  });
+
+  it('checks the name with the network, only after the password', async () => {
+    nameCheck.mockResolvedValue('AMA SERWAA ASANTE');
+    await put('payout-account', { ...account, password: 'nope' });
+    expect(nameCheck).not.toHaveBeenCalled();
+    expect((await put('payout-account', { ...account, password: PASSWORD })).status).toBe(200);
+    expect(nameCheck).toHaveBeenCalledWith('0201234567', 'TELECEL');
+    expect(saved()).toMatchObject({ mobileMoneyVerifiedName: 'AMA SERWAA ASANTE' });
+  });
+
+  it("refuses a number registered to someone else, without saying who", async () => {
+    nameCheck.mockResolvedValue('YAW BOATENG');
+    const res = await put('payout-account', { ...account, password: PASSWORD });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/doesn't match the name this number is registered to/);
+    expect(res.body.message).not.toMatch(/YAW|BOATENG/i);
+    expect(saved()).toBeUndefined();
   });
 });
 
-it('pays out only to the saved account, whatever the request says', async () => {
-  mockPrisma.sellerProfile.findFirst.mockResolvedValue(store);
-  mockPrisma.payout.findFirst.mockResolvedValue(null);
-  mockPrisma.payout.create.mockResolvedValue({ id: 'p1', status: 'PENDING' });
-  await request(app).post('/api/payouts/request').set('Cookie', getAuthCookie(testSeller)).send({ amount: 5000, ...account });
-  expect(mockPrisma.payout.create.mock.calls[0][0].data).toMatchObject({ destinationNumber: '0241234567', destinationName: 'Kwame Asante' });
+describe('POST /api/payouts/request', () => {
+  const ask = () => request(app).post('/api/payouts/request').set('Cookie', getAuthCookie(testSeller)).send({ amount: 5000, ...account });
+  beforeEach(() => {
+    mockPrisma.payout.findFirst.mockResolvedValue(null);
+    mockPrisma.payout.create.mockResolvedValue({ id: 'p1', status: 'PENDING' });
+  });
+
+  it('pays out only to the saved account, whatever the request says', async () => {
+    mockPrisma.sellerProfile.findFirst.mockResolvedValue(store);
+    await ask();
+    expect(mockPrisma.payout.create.mock.calls[0][0].data).toMatchObject({
+      destinationNumber: '0241234567', destinationName: 'Kwame Asante', destinationVerified: false,
+    });
+  });
+
+  it('marks the payout when the network confirmed the name', async () => {
+    mockPrisma.sellerProfile.findFirst.mockResolvedValue({ ...store, mobileMoneyVerifiedName: 'KWAME ASANTE' });
+    await ask();
+    expect(mockPrisma.payout.create.mock.calls[0][0].data).toMatchObject({ destinationVerified: true });
+  });
+
+  it('waits a day after the payout account changes', async () => {
+    mockPrisma.sellerProfile.findFirst.mockResolvedValue({ ...store, payoutAccountChangedAt: new Date(Date.now() - 3600_000) });
+    const res = await ask();
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/changed recently/);
+    expect(mockPrisma.payout.create).not.toHaveBeenCalled();
+
+    mockPrisma.sellerProfile.findFirst.mockResolvedValue({ ...store, payoutAccountChangedAt: new Date(Date.now() - 25 * 3600_000) });
+    expect((await ask()).status).toBe(200);
+  });
 });
 
 it('treats a paused store like a closed one', () => {

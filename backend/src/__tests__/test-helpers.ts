@@ -52,6 +52,7 @@ export const mockPrisma = {
   orderItem: { ...createMockModel(), groupBy: vi.fn() },
   payment: createMockModel(),
   refund: createMockModel(),
+  paymentAlert: createMockModel(),
   notification: createMockModel(),
   inventoryLog: createMockModel(),
   emailLog: createMockModel(),
@@ -87,15 +88,6 @@ export const mockPrisma = {
 
 // ==================== MOCK PAYMENT SERVICES ====================
 
-export const mockMomoService = {
-  formatPhoneNumber: vi.fn((phone: string) => '233' + phone.substring(1)),
-  isValidMTNNumber: vi.fn(() => true),
-  requestToPay: vi.fn(),
-  getPaymentStatus: vi.fn(),
-  cancelPayment: vi.fn(),
-  generateReferenceId: vi.fn(() => 'mock-momo-ref-123'),
-};
-
 export const mockPaystackService = {
   generateReference: vi.fn(() => 'GHM-TEST-REF123'),
   initializeTransaction: vi.fn(),
@@ -103,10 +95,12 @@ export const mockPaystackService = {
   verifyWebhookSignature: vi.fn(),
   getBanks: vi.fn(),
   createRefund: vi.fn(),
+  resolveMobileMoneyName: vi.fn(),
   createTransferRecipient: vi.fn(),
   initiateTransfer: vi.fn(),
   getMomoProviderCode: vi.fn(),
   momoNetworkFromPhone: vi.fn(),
+  momoNetworkFromName: vi.fn(),
   getPublicKey: vi.fn(() => 'pk_test_mock'),
 };
 
@@ -254,6 +248,7 @@ export const testPayment = {
     id: testOrder.id,
     orderNumber: testOrder.orderNumber,
     userId: testUser.id,
+    status: 'PAYMENT_PENDING' as const,
   },
 };
 
@@ -329,12 +324,6 @@ export function resetAllMocks() {
   mockPrisma.adminLog.create.mockResolvedValue({});
   mockPrisma.securityLog.create.mockResolvedValue({});
 
-  Object.values(mockMomoService).forEach((fn) => {
-    if (typeof fn === 'function' && 'mockReset' in fn) {
-      (fn as ReturnType<typeof vi.fn>).mockReset();
-    }
-  });
-
   Object.values(mockPaystackService).forEach((fn) => {
     if (typeof fn === 'function' && 'mockReset' in fn) {
       (fn as ReturnType<typeof vi.fn>).mockReset();
@@ -342,9 +331,6 @@ export function resetAllMocks() {
   });
 
   // Re-apply default implementations
-  mockMomoService.formatPhoneNumber.mockImplementation((phone: string) => '233' + phone.substring(1));
-  mockMomoService.isValidMTNNumber.mockReturnValue(true);
-  mockMomoService.generateReferenceId.mockReturnValue('mock-momo-ref-123');
   mockPaystackService.generateReference.mockReturnValue('GHM-TEST-REF123');
   mockPaystackService.getPublicKey.mockReturnValue('pk_test_mock');
 }

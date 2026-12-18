@@ -12,6 +12,7 @@ import { api } from "@/lib/api";
 import { shortDate } from "@/lib/date";
 import { momoNetwork } from "@/lib/momo";
 import { formatCedis } from "@/lib/money";
+import { payoutsAllowedFrom } from "@/lib/payment";
 import { cn } from "@/lib/utils";
 import type { PayoutStatus, SellerPayout, SellerWallet, WalletHistoryItem } from "@/types/seller";
 import PayoutRequestForm from "./PayoutRequestForm";
@@ -50,7 +51,7 @@ export default function SellerPayoutsPage() {
         <Balances wallet={wallet.data.wallet} />
         <Card title="Withdraw money" className="lg:row-span-2">
           {/* Starts empty again after each payout */}
-          <PayoutRequestForm key={payouts.data?.payouts[0]?.id} available={wallet.data.wallet.currentBalance} account={account} openPayout={open} settingsHref={`${DASHBOARD}/settings?tab=payouts`} />
+          <PayoutRequestForm key={payouts.data?.payouts[0]?.id} available={wallet.data.wallet.currentBalance} account={account} openPayout={open} allowedFrom={payoutsAllowedFrom(store?.payoutAccountChangedAt)} settingsHref={`${DASHBOARD}/settings?tab=payouts`} />
         </Card>
         <section aria-labelledby="payouts-title" className={panelClass}>
           <h2 id="payouts-title" className="px-5 pb-2 pt-5 font-semibold text-slate-900">Payouts you asked for</h2>

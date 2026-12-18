@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import Image from "next/image";
 
 import { useSite } from "@/context/SiteContext";
+import { isPayOnDelivery, paymentMethodLabel } from "@/lib/payment";
 
 export default function OrderSuccessPage({ params }: { params: Promise<{ id: string }> }) {
   const site = useSite();
@@ -211,12 +212,20 @@ export default function OrderSuccessPage({ params }: { params: Promise<{ id: str
                     </div>
                   )}
                   <div className="flex justify-between font-bold text-lg text-slate-900 pt-2 border-t border-slate-200">
-                    <span>Total Paid</span>
+                    <span>
+                      {isPayOnDelivery(order.payment?.method)
+                        ? "To pay on delivery"
+                        : order.payment?.status === "SUCCESS"
+                          ? "Total paid"
+                          : "Total"}
+                    </span>
                     <span>₵{order.totalInCedis?.toLocaleString()}</span>
                   </div>
                   {order.payment?.method && (
                     <p className="text-xs text-slate-400 pt-1">
-                      Paid via {order.payment.method === "MOMO" ? "Mobile Money" : order.payment.method === "CARD" ? "Debit/Credit Card" : order.payment.method}
+                      {isPayOnDelivery(order.payment.method)
+                        ? "Pay the rider in cash or by mobile money when your order arrives."
+                        : `Paid with ${paymentMethodLabel(order.payment.method)}`}
                     </p>
                   )}
                 </div>

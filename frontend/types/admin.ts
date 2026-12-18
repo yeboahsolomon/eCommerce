@@ -40,7 +40,33 @@ export interface AdminBadges {
   openDisputes: number;
   pendingPayouts: number;
   reportedReviews: number;
+  paymentAlerts: number;
 }
+
+export type PaymentAlertKind =
+  | 'UNMATCHED_PAYMENT'
+  | 'DOUBLE_PAYMENT'
+  | 'AMOUNT_MISMATCH'
+  | 'LATE_REFUND_FAILED'
+  | 'MISSING_AT_PAYSTACK';
+
+/** A payment problem waiting for a person (see /admin/payment-alerts). */
+export interface PaymentAlert {
+  id: string;
+  kind: PaymentAlertKind;
+  reference: string;
+  paymentId: string | null;
+  orderId: string | null;
+  orderNumber: string | null;
+  amountInPesewas: number | null;
+  message: string;
+  resolvedAt: string | null;
+  resolution: string | null;
+  createdAt: string;
+  canRefund: boolean;
+}
+
+export type PaymentAlertStatus = 'open' | 'resolved' | 'all';
 
 export type AdminReviewKind = 'products' | 'stores';
 
@@ -443,6 +469,8 @@ export interface AdminPayout {
   destinationNumber: string | null;
   destinationNetwork: string | null;
   destinationName: string | null;
+  /** Paystack confirmed the number is registered to destinationName */
+  destinationVerified?: boolean;
   transactionReference: string | null;
   processedAt: string | null;
   notes: string | null;
@@ -518,6 +546,10 @@ export interface PlatformSettings {
   /** The APP_TAGLINE setting on the server */
   defaultPlatformTagline: string;
   commissionRate: number;
+  /** Buyers may choose pay on delivery */
+  payOnDeliveryEnabled: boolean;
+  /** The largest order total pay on delivery is offered for; null: any */
+  payOnDeliveryMaxInPesewas: number | null;
   updatedAt: string;
   updatedBy: string | null;
 }

@@ -33,8 +33,13 @@ const envSchema = z.object({
   R2_PUBLIC_URL: z.string().url('R2_PUBLIC_URL must be a valid URL'),
 
   // Paystack
-  PAYSTACK_SECRET_KEY: z.string().min(1, 'PAYSTACK_SECRET_KEY is required'),
-  PAYSTACK_PUBLIC_KEY: z.string().min(1, 'PAYSTACK_PUBLIC_KEY is required'),
+  // Required in production. Left empty in development, payments are simulated
+  // (paystack.service.ts); a test key (sk_test_...) uses Paystack's test mode.
+  PAYSTACK_SECRET_KEY: z.string().default(''),
+  PAYSTACK_PUBLIC_KEY: z.string().default(''),
+  // Where Paystack sends webhooks from (paystack.com/docs/payments/webhooks). Comma-separated;
+  // "off" accepts any address (the signature is still checked). Enforced in production only.
+  PAYSTACK_WEBHOOK_IPS: z.string().default('52.31.139.75,52.49.173.169,52.214.14.220'),
 
   // Email
   SMTP_HOST: z.string().default('smtp.gmail.com'),
@@ -65,13 +70,6 @@ const envSchema = z.object({
   // Uploads
   UPLOADS_BASE_URL: z.string().default('http://localhost:3001'),
 
-  // MoMo (MTN Mobile Money)
-  MOMO_API_URL: z.string().default('https://sandbox.momodeveloper.mtn.com'),
-  MOMO_SUBSCRIPTION_KEY: z.string().optional(),
-  MOMO_API_USER: z.string().optional(),
-  MOMO_API_KEY: z.string().optional(),
-  // Public URL MTN calls when a payment settles, e.g. https://api.example.com/api/payments/momo/webhook
-  MOMO_CALLBACK_URL: z.string().url().optional(),
 
   // Redis
   REDIS_URL: z.string().default('redis://localhost:6379'),
@@ -82,6 +80,12 @@ const envSchema = z.object({
     ctx.addIssue({ code: 'custom', path: ['ADMIN_JWT_SECRET'], message: 'ADMIN_JWT_SECRET is required' });
   }
   if (env.NODE_ENV !== 'production') return;
+  if (!env.PAYSTACK_SECRET_KEY) {
+    ctx.addIssue({ code: 'custom', path: ['PAYSTACK_SECRET_KEY'], message: 'PAYSTACK_SECRET_KEY is required in production' });
+  }
+  if (!env.PAYSTACK_PUBLIC_KEY) {
+    ctx.addIssue({ code: 'custom', path: ['PAYSTACK_PUBLIC_KEY'], message: 'PAYSTACK_PUBLIC_KEY is required in production' });
+  }
   if ((env.ADMIN_JWT_SECRET ?? '').length < 32) {
     ctx.addIssue({ code: 'custom', path: ['ADMIN_JWT_SECRET'], message: 'ADMIN_JWT_SECRET must be at least 32 characters in production' });
   }
@@ -145,15 +149,13 @@ export const config = {
   paystack: {
     secretKey: env.PAYSTACK_SECRET_KEY,
     publicKey: env.PAYSTACK_PUBLIC_KEY,
+    /** null: any address may send webhooks */
+    webhookIps:
+      env.PAYSTACK_WEBHOOK_IPS.trim().toLowerCase() === 'off'
+        ? null
+        : env.PAYSTACK_WEBHOOK_IPS.split(',').map((ip) => ip.trim()).filter(Boolean),
   },
 
-  momo: {
-    apiUrl: env.MOMO_API_URL,
-    subscriptionKey: env.MOMO_SUBSCRIPTION_KEY,
-    apiUser: env.MOMO_API_USER,
-    apiKey: env.MOMO_API_KEY,
-    callbackUrl: env.MOMO_CALLBACK_URL,
-  },
 
   whatsapp: {
     accessToken: env.WHATSAPP_ACCESS_TOKEN,

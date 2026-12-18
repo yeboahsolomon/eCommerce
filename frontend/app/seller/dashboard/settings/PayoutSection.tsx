@@ -4,7 +4,8 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import GoogleButton from "@/components/auth/GoogleButton";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, Smartphone } from "lucide-react";
+import { BadgeCheck, Clock, Info, Loader2, Smartphone } from "lucide-react";
+import { formatWhen, payoutsAllowedFrom, PAYOUT_ACCOUNT_HOLD_HOURS } from "@/lib/payment";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/Input";
 import { PasswordInput } from "@/components/ui/PasswordInput";
@@ -16,6 +17,7 @@ import { Card, buttonPrimary, buttonSecondary, labelClass, selectClass } from "@
 export default function PayoutSection({ profile, hasPassword }: { profile: SellerProfile; hasPassword: boolean }) {
   const ready = !!profile.mobileMoneyNumber && !!profile.mobileMoneyProvider;
   const [editing, setEditing] = useState(false);
+  const allowedFrom = payoutsAllowedFrom(profile.payoutAccountChangedAt);
 
   return (
     <div className="space-y-6">
@@ -32,6 +34,15 @@ export default function PayoutSection({ profile, hasPassword }: { profile: Selle
               </div>
             </div>
             <button type="button" onClick={() => setEditing(true)} className={buttonSecondary}>Change</button>
+            <div className="basis-full space-y-1.5 border-t border-slate-200 pt-3 text-sm">
+              <NameCheck profile={profile} />
+              {allowedFrom && (
+                <p className="flex items-start gap-2 text-slate-700">
+                  <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+                  <span>New account: payouts can be requested from {formatWhen(allowedFrom)}.</span>
+                </p>
+              )}
+            </div>
           </div>
         ) : (
           <AccountForm profile={profile} hasPassword={hasPassword} onDone={() => setEditing(false)} onCancel={ready ? () => setEditing(false) : undefined} />
@@ -105,6 +116,9 @@ function AccountForm({ profile, hasPassword, onDone, onCancel }: { profile: Sell
         />
       </div>
       <Input label="Name on the account" placeholder="As registered with the network" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required />
+      <p className="-mt-2 text-sm text-slate-600">
+        We check the name with the network. To protect you if someone gets into your account, payouts start {PAYOUT_ACCOUNT_HOLD_HOURS} hours after a new number is saved.
+      </p>
 
       <div className="border-t border-slate-100 pt-5">
         {hasPassword ? (
@@ -148,5 +162,27 @@ function AccountForm({ profile, hasPassword, onDone, onCancel }: { profile: Sell
         {onCancel && <button type="button" onClick={onCancel} disabled={saving} className={buttonSecondary}>Cancel</button>}
       </div>
     </form>
+  );
+}
+
+/** What the network said about the name on the account. */
+function NameCheck({ profile }: { profile: SellerProfile }) {
+  if (profile.payoutAccountVerified) {
+    return (
+      <p className="flex items-start gap-2 text-emerald-700">
+        <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <span>Name confirmed with the network.</span>
+      </p>
+    );
+  }
+  return (
+    <p className="flex items-start gap-2 text-slate-600">
+      <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+      <span>
+        {profile.mobileMoneyVerifiedName
+          ? `The network has this number as ${profile.mobileMoneyVerifiedName}. Payouts are checked by hand until the names match.`
+          : "The name couldn't be checked with the network, so payouts are checked by hand."}
+      </span>
+    </p>
   );
 }

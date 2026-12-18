@@ -11,6 +11,8 @@ import type {
   AdminOrderDetail,
   AdminOrderSummary,
   AdminPayout,
+  PaymentAlert,
+  PaymentAlertStatus,
   AdminProduct,
   AdminRecentOrder,
   AdminReview,
@@ -268,6 +270,18 @@ export const adminApi = {
     return request<TransactionDetail>('GET', `/admin/transactions/${id}`);
   },
 
+  async getPaymentAlerts(params: { status: PaymentAlertStatus; page?: number; limit?: number }) {
+    return request<{ alerts: PaymentAlert[]; open: number; pagination: Pagination }>('GET', '/admin/payment-alerts', undefined, { params });
+  },
+
+  async resolvePaymentAlert(id: string, note: string) {
+    return request<PaymentAlert>('POST', `/admin/payment-alerts/${id}/resolve`, { note });
+  },
+
+  async refundPaymentAlert(id: string, note?: string) {
+    return request<PaymentAlert>('POST', `/admin/payment-alerts/${id}/refund`, note ? { note } : {});
+  },
+
   async getAdminTransactionsSummary() {
     return request<TransactionsSummary>('GET', '/admin/transactions/summary');
   },
@@ -285,7 +299,7 @@ export const adminApi = {
     return request<PlatformSettings>('GET', '/admin/settings/config');
   },
 
-  async updateAdminConfig(data: Partial<Pick<PlatformSettings, 'commissionRate' | 'platformName' | 'platformTagline'>>) {
+  async updateAdminConfig(data: Partial<Pick<PlatformSettings, 'commissionRate' | 'platformName' | 'platformTagline' | 'payOnDeliveryEnabled' | 'payOnDeliveryMaxInPesewas'>>) {
     return request<PlatformSettings>('PUT', '/admin/settings/config', data);
   },
 

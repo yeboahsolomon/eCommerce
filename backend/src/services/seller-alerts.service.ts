@@ -1,7 +1,7 @@
 import prisma from '../config/database.js';
 import { config } from '../config/env.js';
 import { emailService } from './email.service.js';
-import { PLATFORM_SELLER_SLUG } from './order.service.js';
+import { PLATFORM_SELLER_SLUG } from './branding.service.js';
 
 const cedis = (pesewas: number) => `₵${(pesewas / 100).toFixed(2)}`;
 

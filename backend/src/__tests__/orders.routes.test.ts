@@ -98,6 +98,34 @@ describe('Order Routes', () => {
   // ===== CREATE ORDER =====
 
   describe('POST /api/orders', () => {
+    describe('pay on delivery limits (admin Settings)', () => {
+      beforeEach(() => {
+        mockPrisma.$transaction.mockImplementation(async (callback: Function) => callback(mockPrisma));
+      });
+
+      it('refuses it when the admin turned it off', async () => {
+        mockPrisma.platformSettings.findUnique.mockResolvedValue({ payOnDeliveryEnabled: false, payOnDeliveryMaxInPesewas: null });
+        const res = await request(app).post('/api/orders').set('Cookie', getAuthCookie(testUser)).send(validOrderPayload);
+        expect(res.status).toBe(400);
+        expect(res.body.message).toMatch(/isn't available right now/);
+        expect(mockPrisma.order.create).not.toHaveBeenCalled();
+      });
+
+      it('refuses it above the largest order total allowed', async () => {
+        mockPrisma.platformSettings.findUnique.mockResolvedValue({ payOnDeliveryEnabled: true, payOnDeliveryMaxInPesewas: 100_000 });
+        const res = await request(app).post('/api/orders').set('Cookie', getAuthCookie(testUser)).send(validOrderPayload);
+        expect(res.status).toBe(400);
+        expect(res.body.message).toMatch(/orders up to ₵1,000\.00/);
+        expect(mockPrisma.order.create).not.toHaveBeenCalled();
+      });
+
+      it('leaves paying online alone', async () => {
+        mockPrisma.platformSettings.findUnique.mockResolvedValue({ payOnDeliveryEnabled: false, payOnDeliveryMaxInPesewas: null });
+        await request(app).post('/api/orders').set('Cookie', getAuthCookie(testUser)).send({ ...validOrderPayload, paymentMethod: 'MOMO_MTN' });
+        expect(mockPrisma.platformSettings.findUnique).not.toHaveBeenCalled();
+      });
+    });
+
     it('should create an order from cart with snapshot data', async () => {
       // Cart with items (default sellerCart from beforeEach)
 

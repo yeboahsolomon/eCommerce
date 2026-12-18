@@ -11,7 +11,7 @@ import {
   SellerApplicationInput,
   PayoutAccountInput,
 } from '../utils/validators.js';
-import { SELLER_PRODUCT_FILTERS, SellerService } from '../services/seller.service.js';
+import { SELLER_PRODUCT_FILTERS, SellerService, payoutAccountVerified } from '../services/seller.service.js';
 import { OVERVIEW_DAYS, sellerDashboardService } from '../services/seller-dashboard.service.js';
 import { uploadSellerDocuments, handleUploadError, getSellerDocUrl } from '../middleware/multer.middleware.js';
 import { applicationLimiter, loginLimiter } from '../middleware/rate-limit.middleware.js';
@@ -253,7 +253,10 @@ router.get('/me', authenticate, requireSeller, async (req: Request, res: Respons
       prisma.user.findUniqueOrThrow({ where: { id: req.user!.id }, select: { password: true } }),
     ]);
     if (!profile) throw new ApiError(404, 'Seller profile not found.');
-    res.json({ success: true, data: { profile, hasPassword: hasPassword(user) } });
+    res.json({
+      success: true,
+      data: { profile: { ...profile, payoutAccountVerified: payoutAccountVerified(profile) }, hasPassword: hasPassword(user) },
+    });
   } catch (error) {
     next(error);
   }

@@ -201,7 +201,7 @@ async function getActions(): Promise<AdminAction[]> {
 
   const [
     disputes, reports, riskyOrders, failedPayments, payouts, applications, oldApplications,
-    stalePending, staleProcessing, reportedReviews, [stock],
+    stalePending, staleProcessing, reportedReviews, paymentAlerts, [stock],
   ] = await Promise.all([
     prisma.dispute.count({ where: { status: { in: ['OPEN', 'UNDER_REVIEW'] } } }),
     prisma.flaggedProduct.count({ where: { status: 'PENDING' } }),
@@ -213,6 +213,7 @@ async function getActions(): Promise<AdminAction[]> {
     prisma.order.count({ where: { status: 'PENDING', createdAt: { lt: aDayAgo } } }),
     prisma.order.count({ where: { status: 'PROCESSING', updatedAt: { lt: threeDaysAgo } } }),
     prisma.review.count({ where: { reports: { some: { resolvedAt: null } } } }),
+    prisma.paymentAlert.count({ where: { resolvedAt: null } }),
     prisma.$queryRaw<{ out: number; low: number }[]>`
       SELECT COUNT(*) FILTER (WHERE "stockQuantity" <= 0)::int AS "out",
              COUNT(*) FILTER (WHERE "stockQuantity" > 0)::int AS "low"
@@ -222,6 +223,8 @@ async function getActions(): Promise<AdminAction[]> {
   ]);
 
   const actions: AdminAction[] = [
+    { id: 'payment-alerts', severity: 'critical', title: 'Payment alerts', count: paymentAlerts,
+      message: `${plural(paymentAlerts, 'payment problem')} to deal with`, link: '/admin/payment-alerts' },
     { id: 'disputes', severity: 'critical', title: 'Open disputes', count: disputes,
       message: `${plural(disputes, 'dispute')} to settle`, link: '/admin/disputes' },
     { id: 'reports', severity: 'critical', title: 'Reported products', count: reports,

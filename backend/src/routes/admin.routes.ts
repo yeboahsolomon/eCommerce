@@ -294,15 +294,16 @@ router.put('/products/:productId/status', validate(productStatusSchema), asyncHa
 
 // Cheap counts for the admin navigation, fetched on every admin page.
 router.get('/badges', asyncHandler(async (_req, res) => {
-  const [pendingApplications, disputes, reports, pendingPayouts, reportedReviews] = await Promise.all([
+  const [pendingApplications, disputes, reports, pendingPayouts, reportedReviews, paymentAlerts] = await Promise.all([
     prisma.sellerApplication.count({ where: { status: { in: ['PENDING', 'REVIEWING'] } } }),
     prisma.dispute.count({ where: { status: { in: ['OPEN', 'UNDER_REVIEW'] } } }),
     prisma.flaggedProduct.count({ where: { status: 'PENDING' } }),
     prisma.payout.count({ where: { status: 'PENDING' } }),
     prisma.review.count({ where: { reports: { some: { resolvedAt: null } } } }),
+    prisma.paymentAlert.count({ where: { resolvedAt: null } }),
   ]);
   // Reported products are handled on the disputes page, so they share its badge.
-  res.json({ success: true, data: { pendingApplications, openDisputes: disputes + reports, pendingPayouts, reportedReviews } });
+  res.json({ success: true, data: { pendingApplications, openDisputes: disputes + reports, pendingPayouts, reportedReviews, paymentAlerts } });
 }));
 
 // ==================== ACTIVITY LOGS ====================

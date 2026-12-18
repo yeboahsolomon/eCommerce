@@ -1,5 +1,6 @@
 "use client";
 
+import { openPaystackCheckout, paymentResultPath, preloadPaystack } from "@/lib/paystack-checkout";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
@@ -11,6 +12,8 @@ import PaymentMethodSelector from "@/components/checkout/PaymentMethodSelector";
 import CheckoutDeliveryForm from "@/components/checkout/CheckoutDeliveryForm";
 import CheckoutSummarySidebar from "@/components/checkout/CheckoutSummarySidebar";
 import { api } from "@/lib/api";
+import { formatCedis } from "@/lib/money";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect,useState,useMemo } from "react";
 import Link from "next/link";
 import { ChevronLeft,AlertCircle } from "lucide-react";
@@ -89,6 +92,10 @@ function CheckoutContent() {
   const items = useMemo(() => cart?.items || [], [cart?.items]);
   const totalPrice = subtotal;
   const router = useRouter();
+  // Paystack's checkout opens over this page; load its script ahead of time
+  useEffect(() => {
+    preloadPaystack().catch(() => {});
+  }, []);
   const [orderError, setOrderError] = useState<string | null>(null);
   const [deliveryFee, setDeliveryFee] = useState<number>(0);
   const [isCalculatingShipping, setIsCalculatingShipping] = useState(false);
@@ -220,6 +227,27 @@ function CheckoutContent() {
   const discount = (coupon?.discountInPesewas ?? 0) / 100;
   const grandTotal = totalPrice - discount + deliveryFee;
 
+  // Pay on delivery may be off, or only for smaller orders (admin Settings); the server enforces it too
+  const paymentOptions = useQuery({
+    queryKey: ["payment-options"],
+    queryFn: async () => {
+      const res = await api.getPaymentOptions();
+      return res.success ? (res.data ?? null) : null;
+    },
+    staleTime: 60_000,
+  });
+  const payOnDelivery = paymentOptions.data?.payOnDelivery;
+  const cashUnavailable = !payOnDelivery
+    ? undefined
+    : !payOnDelivery.enabled
+      ? "Not available right now"
+      : payOnDelivery.maxOrderInPesewas !== null && Math.round(grandTotal * 100) > payOnDelivery.maxOrderInPesewas
+        ? `Only for orders up to ${formatCedis(payOnDelivery.maxOrderInPesewas / 100)}`
+        : undefined;
+  useEffect(() => {
+    if (cashUnavailable && selectedPayment === "CASH") setValue("paymentMethod", "MOMO");
+  }, [cashUnavailable, selectedPayment, setValue]);
+
   // Group items locally for display if API hasn't responded yet
   const groupedItemsMap = useMemo(() => {
     return items.reduce((acc, item) => {
@@ -249,6 +277,7 @@ function CheckoutContent() {
 
   const executeOrder = async (data: CheckoutFormValues) => {
     setIsPlacingOrder(true);
+    let leaving = false;
     try {
       // Build order payload matching the backend
       const orderPayload = {
@@ -278,16 +307,27 @@ function CheckoutContent() {
         await clearCart();
         sessionStorage.removeItem(CHECKOUT_DRAFT_KEY);
 
-        // If Paystack returned a payment URL, redirect to Paystack
-        if (res.data.paymentUrl) {
-          toast.success("Redirecting to payment...");
-          window.location.href = res.data.paymentUrl;
+        // Paid online: Paystack's checkout opens over this page; then the result page
+        if (res.data.paymentUrl && res.data.reference) {
+          leaving = true; // keep the button busy until we move on
+          const how = await openPaystackCheckout({
+            reference: res.data.reference,
+            authorizationUrl: res.data.paymentUrl,
+            accessCode: res.data.accessCode,
+            checkout: res.data.checkout,
+          });
+          if (how === "closed") router.push(paymentResultPath(res.data.reference));
           return;
         }
 
-        // Cash on Delivery or payment init failed — go to order success
-        toast.success("Order placed successfully!");
-        router.push(`/order-success/${order.id}`);
+        if (data.paymentMethod === "CASH") {
+          toast.success("Order placed");
+          router.push(`/order-success/${order.id}`);
+        } else {
+          // The order is saved, but Paystack couldn't be reached: pay from the order's page
+          toast.error("Your order is saved, but the payment couldn't be started. Try paying again from your order.");
+          router.push(`/account/orders/${order.id}`);
+        }
       } else {
         setOrderError(res.message || "Failed to place order. Please try again.");
         toast.error(res.message || "Order failed");
@@ -296,7 +336,7 @@ function CheckoutContent() {
       setOrderError("Something went wrong. Please check your connection and try again.");
       toast.error("Something went wrong. Please try again.");
     } finally {
-      setIsPlacingOrder(false);
+      if (!leaving) setIsPlacingOrder(false);
     }
   };
 
@@ -383,6 +423,7 @@ function CheckoutContent() {
               <PaymentMethodSelector 
                 selected={selectedPayment} 
                 onSelect={(val) => setValue("paymentMethod", val)} 
+                unavailable={cashUnavailable ? { CASH: cashUnavailable } : undefined}
               />
             </div>
 
@@ -406,6 +447,7 @@ function CheckoutContent() {
             onApplyCoupon={(code) => { setCouponError(null); setCouponCode(code); }}
             onRemoveCoupon={() => { setCoupon(null); setCouponCode(null); }}
             isSubmitting={isSubmitting || isPlacingOrder}
+            payOnDelivery={selectedPayment === "CASH"}
           />
         </div>
 

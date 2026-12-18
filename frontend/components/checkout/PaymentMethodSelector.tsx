@@ -1,67 +1,124 @@
+import { useRef, type KeyboardEvent } from "react";
+import { Banknote, Check, CreditCard, Lock, Smartphone } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { CreditCard, Smartphone, Banknote, ShieldCheck } from "lucide-react";
+
+export type CheckoutPaymentMethod = "MOMO" | "CARD" | "CASH";
 
 interface Props {
   selected: string;
-  onSelect: (value: "MOMO" | "CARD" | "CASH") => void;
+  onSelect: (value: CheckoutPaymentMethod) => void;
+  /** Methods that can't be used for this order, with the reason shown */
+  unavailable?: Partial<Record<CheckoutPaymentMethod, string>>;
 }
 
-type PaymentMethod = "MOMO" | "CARD" | "CASH";
+const METHODS: {
+  id: CheckoutPaymentMethod;
+  label: string;
+  detail: string;
+  icon: typeof Smartphone;
+  tile: string;
+}[] = [
+  {
+    id: "MOMO",
+    label: "Mobile Money",
+    detail: "MTN MoMo, Telecel Cash, AirtelTigo Money",
+    icon: Smartphone,
+    tile: "bg-amber-50 text-amber-600",
+  },
+  {
+    id: "CARD",
+    label: "Card",
+    detail: "Visa, Mastercard, Verve",
+    icon: CreditCard,
+    tile: "bg-blue-50 text-blue-600",
+  },
+  {
+    id: "CASH",
+    label: "Pay on delivery",
+    detail: "Cash or MoMo to the rider",
+    icon: Banknote,
+    tile: "bg-emerald-50 text-emerald-600",
+  },
+];
 
-export default function PaymentMethodSelector({ selected, onSelect }: Props) {
-  const methods: { id: PaymentMethod; label: string; brands: string; icon: typeof Smartphone; color: string; bg: string; accent: string; ring: string }[] = [
-    { 
-      id: "MOMO", 
-      label: "Mobile Money", 
-      brands: "MTN, Telecel, AT",
-      icon: Smartphone, 
-      color: "text-yellow-600", bg: "bg-yellow-50",
-      accent: "border-yellow-500", ring: "ring-yellow-500"
-    },
-    { 
-      id: "CARD", 
-      label: "Card Payment", 
-      brands: "Visa, Mastercard via Paystack",
-      icon: CreditCard, 
-      color: "text-blue-600", bg: "bg-blue-50",
-      accent: "border-blue-500", ring: "ring-blue-500"
-    },
-    { 
-      id: "CASH", 
-      label: "Pay on Delivery", 
-      brands: "Cash or MoMo at door",
-      icon: Banknote, 
-      color: "text-green-600", bg: "bg-green-50",
-      accent: "border-green-500", ring: "ring-green-500"
-    },
-  ];
+/** What happens next with each method, shown under the choices. */
+const NEXT_STEP: Record<CheckoutPaymentMethod, string> = {
+  MOMO: "Paystack's secure checkout opens on this page: enter your number, then approve the payment on your phone.",
+  CARD: "Paystack's secure checkout opens on this page for your card details.",
+  CASH: "Pay the rider in cash or by mobile money when your order arrives. Have the exact amount ready if you can.",
+};
+
+export default function PaymentMethodSelector({ selected, onSelect, unavailable = {} }: Props) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const current = METHODS.findIndex((m) => m.id === selected);
+
+  // Arrow keys move between the choices that can be used, as in any radio group
+  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    let next = index;
+    do next = (next + step + METHODS.length) % METHODS.length;
+    while (unavailable[METHODS[next].id] && next !== index);
+    onSelect(METHODS[next].id);
+    refs.current[next]?.focus();
+  };
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-      {methods.map((method) => (
-        <button
-          key={method.id}
-          type="button"
-          onClick={() => onSelect(method.id)}
-          className={cn(
-            "relative flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all",
-            selected === method.id
-              ? `${method.accent} bg-white shadow-md ${method.ring} ring-1`
-              : "border-slate-100 bg-slate-50 hover:border-slate-200"
-          )}
-        >
-          {selected === method.id && (
-            <div className={`absolute top-2 right-2 ${method.color}`}>
-               <ShieldCheck className="h-5 w-5" />
-            </div>
-          )}
-          <div className={cn("p-2 rounded-full mb-1 border border-transparent shadow-[inset_0_2px_4px_rgba(0,0,0,0.05)]", method.bg)}>
-            <method.icon className={cn("h-6 w-6 mt-0.5", method.color)} />
-          </div>
-          <span className="text-sm font-extrabold text-slate-800">{method.label}</span>
-          <span className="text-[10px] text-slate-500 font-medium text-center mt-[1px] leading-tight px-1">{method.brands}</span>
-        </button>
-      ))}
+    <div>
+      <div role="radiogroup" aria-label="Payment method" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {METHODS.map((method, index) => {
+          const checked = selected === method.id;
+          const reason = unavailable[method.id];
+          return (
+            <button
+              key={method.id}
+              ref={(el) => {
+                refs.current[index] = el;
+              }}
+              type="button"
+              role="radio"
+              aria-checked={checked}
+              aria-disabled={reason ? true : undefined}
+              tabIndex={checked || (current === -1 && index === 0) ? 0 : -1}
+              onClick={() => !reason && onSelect(method.id)}
+              onKeyDown={(e) => onKeyDown(e, index)}
+              className={cn(
+                "relative flex items-center gap-3 rounded-xl border-2 p-3.5 text-left transition-colors sm:flex-col sm:items-start sm:p-4",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2",
+                checked ? "border-blue-600 bg-blue-50/40" : "border-slate-200 bg-white",
+                reason ? "cursor-not-allowed bg-slate-50 opacity-60" : !checked && "hover:border-slate-300",
+              )}
+            >
+              <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-lg", method.tile)}>
+                <method.icon className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-bold text-slate-900">{method.label}</span>
+                <span className={cn("block text-xs mt-0.5", reason ? "font-medium text-slate-700" : "text-slate-500")}>
+                  {reason ?? method.detail}
+                </span>
+              </span>
+              <span
+                className={cn(
+                  "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 sm:absolute sm:right-3 sm:top-3",
+                  checked ? "border-blue-600 bg-blue-600 text-white" : "border-slate-300",
+                )}
+                aria-hidden="true"
+              >
+                {checked && <Check className="h-3 w-3" strokeWidth={3} />}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {current !== -1 && (
+        <p className="mt-3 flex items-start gap-2 text-sm text-slate-600" aria-live="polite">
+          {selected !== "CASH" && <Lock className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />}
+          {NEXT_STEP[selected as CheckoutPaymentMethod]}
+        </p>
+      )}
     </div>
   );
 }

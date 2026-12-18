@@ -10,6 +10,7 @@ import { unwrap, useRefreshSeller } from "@/components/seller/queries";
 import { FormError, buttonPrimary } from "@/components/seller/ui";
 import { api } from "@/lib/api";
 import { formatCedis } from "@/lib/money";
+import { formatWhen } from "@/lib/payment";
 import { cn } from "@/lib/utils";
 import type { SellerPayout } from "@/types/seller";
 
@@ -23,11 +24,13 @@ interface Props {
   account: string | null;
   /** A payout still being handled: only one at a time */
   openPayout?: SellerPayout;
+  /** Set while a newly saved payout account waits before payouts */
+  allowedFrom?: Date | null;
   settingsHref: string;
 }
 
 /** Ask for a payout, or say what stands in the way. */
-export default function PayoutRequestForm({ available, account, openPayout, settingsHref }: Props) {
+export default function PayoutRequestForm({ available, account, openPayout, allowedFrom, settingsHref }: Props) {
   const refresh = useRefreshSeller();
   const [amount, setAmount] = useState("");
   const request = useMutation({
@@ -47,6 +50,13 @@ export default function PayoutRequestForm({ available, account, openPayout, sett
         <p>First tell us which mobile money account to pay.</p>
         <Link href={settingsHref} className={buttonPrimary}>Add a payout account</Link>
       </div>
+    );
+  }
+  if (allowedFrom) {
+    return (
+      <p className="text-sm text-slate-700">
+        Your payout account changed recently. To protect your money, payouts to {account} can be requested from <strong>{formatWhen(allowedFrom)}</strong>.
+      </p>
     );
   }
   if (available < MINIMUM) {

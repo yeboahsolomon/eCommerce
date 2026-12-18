@@ -1,22 +1,36 @@
 import { request } from './client';
 import type { Order, Address, Pagination, CreateOrderInput, CreateAddressInput, TrackingOrder, CheckoutQuote } from '../../types';
 
+/** How a Paystack payment went, for the page the customer comes back to. */
 export interface PaystackVerification {
-  status: string;
-  orderNumber?: string;
-  channel?: string;
-  cardLast4?: string;
-  message?: string;
+  /** PENDING: e.g. a mobile money prompt not approved yet. ABANDONED: Paystack's page was closed. */
+  status: 'SUCCESS' | 'PENDING' | 'FAILED' | 'ABANDONED';
+  orderId: string;
+  orderNumber: string;
+  method: string;
+  cardLast4: string | null;
+  cardBrand: string | null;
+  momoNetwork: string | null;
+  amount: number;
+  /** Why it failed, when it did */
+  message: string | null;
+  /** Whether the order can still be paid */
+  canRetry: boolean;
 }
 
-export interface PaymentMethodOption {
-  id: string;
-  name: string;
-  description: string;
-  icon: string;
-  paymentMethod: string;
-  provider: string;
-  subOptions?: { id: string; name: string }[];
+export type PaymentChannel = 'card' | 'mobile_money';
+
+export interface PaystackStart {
+  orderId: string;
+  orderNumber: string;
+  reference: string;
+  authorizationUrl: string;
+  /** For Paystack's checkout on our page */
+  accessCode: string;
+  /** popup: open it on our page; redirect: go to authorizationUrl (simulated payments) */
+  checkout: 'popup' | 'redirect';
+  amount: number;
+  channel: PaymentChannel;
 }
 
 export const ordersApi = {
@@ -26,7 +40,13 @@ export const ordersApi = {
   },
 
   async createOrder(data: CreateOrderInput) {
-    return request<{ order: Order; paymentUrl?: string; reference?: string | null }>('POST', '/orders', data);
+    return request<{
+      order: Order;
+      paymentUrl?: string | null;
+      reference?: string | null;
+      accessCode?: string | null;
+      checkout?: 'popup' | 'redirect' | null;
+    }>('POST', '/orders', data);
   },
 
   async getOrders(params?: { page?: number; limit?: number; status?: string }) {
@@ -52,24 +72,21 @@ export const ordersApi = {
 };
 
 export const paymentsApi = {
-  async initiateMoMoPayment(orderId: string, phoneNumber: string) {
-    return request<{ paymentId: string; reference: string; amount: number; provider: string }>('POST', '/payments/momo/initialize', { orderId, phoneNumber });
+  /** Pay for an unpaid order (again): answers with Paystack's page to send the customer to. */
+  async startPayment(orderId: string, channel?: PaymentChannel) {
+    return request<PaystackStart>('POST', '/payments/paystack/initialize', { orderId, ...(channel && { channel }) });
   },
 
-  async verifyMoMoPayment(reference: string) {
-    return request<{ status: string; orderNumber: string }>('GET', `/payments/momo/verify/${reference}`);
-  },
-
-  async initiatePaystackPayment(orderId: string, email: string, callbackUrl?: string) {
-    return request<{ paymentId: string; reference: string; authorizationUrl: string; accessCode: string; amount: number; provider: string }>('POST', '/payments/paystack/initialize', { orderId, email, callbackUrl });
+  /** What checkout offers: pay on delivery may be off, or limited to smaller orders */
+  async getPaymentOptions() {
+    return request<{ payOnDelivery: { enabled: boolean; maxOrderInPesewas: number | null }; paymentWindowMinutes: number }>(
+      'GET',
+      '/payments/methods',
+    );
   },
 
   async verifyPaystackPayment(reference: string) {
-    return request<PaystackVerification>('GET', `/payments/paystack/verify/${reference}`);
-  },
-
-  async getPaymentMethods() {
-    return request<{ methods: PaymentMethodOption[]; defaultMethod: string; currency: string }>('GET', '/payments/methods');
+    return request<PaystackVerification>('GET', `/payments/paystack/verify/${encodeURIComponent(reference)}`);
   },
 };
 

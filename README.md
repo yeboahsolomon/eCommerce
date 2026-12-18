@@ -17,7 +17,7 @@ The two apps are installed and run separately; there is no root `package.json` s
 - Product reviews with photos, questions and answers, product comparison, wishlist and back-in-stock alerts
 - Guest and signed-in cart, coupons, checkout with per-seller delivery fees by region and weight
 - Email/password and Google sign-in; phone verification with a WhatsApp code
-- Paystack and MTN MoMo payments, refunds, returns, Paystack webhooks
+- Payment by mobile money (MTN, Telecel, AirtelTigo) or card through Paystack, or pay on delivery; refunds and returns
 - Account data export and account deletion
 - Seller onboarding (application → approval), seller dashboard, analytics, coupons, wallet and payouts
 - Super admin panel with two-step verification: users, sellers, orders, products, coupons, disputes, reviews, announcements, audit logs, and settings for the platform's name, tagline and commission

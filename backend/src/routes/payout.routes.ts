@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { validate } from '../middleware/validate.middleware.js';
 import { logAction } from '../middleware/adminLogger.js';
 import { payoutService } from '../services/payout.service.js';
+import { payoutAccountVerified, payoutsAllowedFrom } from '../services/seller.service.js';
 import { asyncHandler } from '../utils/async-handler.js';
 import { queryOneOf, queryPage } from '../utils/query-params.js';
 
@@ -47,6 +48,17 @@ router.post(
         return res.status(400).json({ success: false, message: 'Add your mobile money account in Settings before requesting a payout.' });
       }
 
+      // A changed account waits a day, so a stolen login can't send the wallet elsewhere at once
+      const allowedFrom = payoutsAllowedFrom(seller.payoutAccountChangedAt);
+      if (allowedFrom) {
+        const when = allowedFrom.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Accra' });
+        return res.status(400).json({
+          success: false,
+          message: `Your payout account changed recently. For your safety, payouts to it can be requested from ${when}.`,
+          data: { allowedFrom: allowedFrom.toISOString() },
+        });
+      }
+
       // Check available balance
       if (seller.wallet.currentBalance < amount) {
         return res.status(400).json({
@@ -77,6 +89,7 @@ router.post(
           destinationNumber: mobileMoneyNumber,
           destinationNetwork: mobileMoneyProvider,
           destinationName: seller.mobileMoneyName || seller.businessName,
+          destinationVerified: payoutAccountVerified(seller),
         },
       });
 
@@ -137,6 +150,8 @@ router.get('/', authMiddleware, requireSeller, async (req: Request, res: Respons
           totalEarned: (seller.wallet?.totalEarned || 0) / 100,
           totalWithdrawn: (seller.wallet?.totalWithdrawn || 0) / 100,
         },
+        // When a changed payout account may be paid to (null: it may now)
+        payoutsAllowedFrom: payoutsAllowedFrom(seller.payoutAccountChangedAt)?.toISOString() ?? null,
         payouts: payouts.map((p) => ({
           id: p.id,
           amount: p.amount / 100,
@@ -145,6 +160,7 @@ router.get('/', authMiddleware, requireSeller, async (req: Request, res: Respons
           destinationNumber: p.destinationNumber,
           destinationNetwork: p.destinationNetwork,
           destinationName: p.destinationName,
+          destinationVerified: p.destinationVerified,
           processedAt: p.processedAt,
           notes: p.notes,
           createdAt: p.createdAt,
@@ -194,6 +210,7 @@ router.get('/admin/all', requireSuperAdmin, asyncHandler(async (req, res) => {
         destinationNumber: p.destinationNumber,
         destinationNetwork: p.destinationNetwork,
         destinationName: p.destinationName,
+        destinationVerified: p.destinationVerified,
         transactionReference: p.transactionReference,
         processedAt: p.processedAt,
         notes: p.notes,

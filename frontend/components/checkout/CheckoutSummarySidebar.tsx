@@ -19,6 +19,8 @@ interface OrderSummarySidebarProps {
   onApplyCoupon: (code: string) => void;
   onRemoveCoupon: () => void;
   isSubmitting: boolean;
+  /** Pay on delivery: the button places the order instead of paying */
+  payOnDelivery?: boolean;
 }
 
 export default function CheckoutSummarySidebar({
@@ -36,6 +38,7 @@ export default function CheckoutSummarySidebar({
   onApplyCoupon,
   onRemoveCoupon,
   isSubmitting,
+  payOnDelivery = false,
 }: OrderSummarySidebarProps) {
   const [code, setCode] = useState("");
   // Determine the longest estimated delivery window from all seller packages
@@ -175,17 +178,25 @@ export default function CheckoutSummarySidebar({
         disabled={isSubmitting}
         className="w-full bg-blue-600 text-white py-4 rounded-xl font-bold hover:bg-blue-700 transition shadow-lg shadow-blue-200 disabled:opacity-70 disabled:cursor-wait flex items-center justify-center gap-2"
       >
-        {isSubmitting ? "Placing Order..." : (
+        {isSubmitting ? (
           <>
-              <Lock className="h-4 w-4" />
-              Pay ₵{grandTotal.toLocaleString()}
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            {payOnDelivery ? "Placing your order…" : "Taking you to payment…"}
+          </>
+        ) : payOnDelivery ? (
+          <>Place order, pay ₵{grandTotal.toLocaleString()} on delivery</>
+        ) : (
+          <>
+            <Lock className="h-4 w-4" aria-hidden="true" />
+            Pay ₵{grandTotal.toLocaleString()}
           </>
         )}
       </button>
       
       <div className="mt-4 text-center">
          <p className="text-xs text-slate-400">
-           By placing this order, you agree to our Terms of Service.
+           {payOnDelivery ? "By placing this order" : "By paying"}, you agree to our Terms of Service.
+           {!payOnDelivery && " Payments are handled securely by Paystack."}
          </p>
       </div>
     </div>

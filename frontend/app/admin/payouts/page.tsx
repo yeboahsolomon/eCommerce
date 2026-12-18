@@ -9,7 +9,7 @@ import UrlFilters from "@/components/admin/UrlFilters";
 import { api } from "@/lib/api";
 import type { AdminPayout } from "@/types/admin";
 import {
-Wallet,Filter,
+Wallet,Filter,BadgeCheck,
 CheckCircle2,
 XCircle,
 Loader2
@@ -161,6 +161,13 @@ function AdminPayouts({ initialStatus }: { initialStatus: string }) {
                           <p className="text-[10px] text-slate-500 truncate max-w-[120px]" title={payout.destinationName ?? undefined}>
                             {payout.destinationName}
                           </p>
+                          {payout.destinationVerified ? (
+                            <p className="flex items-center gap-1 text-[10px] font-medium text-emerald-400">
+                              <BadgeCheck className="h-3 w-3" aria-hidden="true" /> Name confirmed by Paystack
+                            </p>
+                          ) : (
+                            <p className="text-[10px] font-medium text-amber-400">Name not confirmed</p>
+                          )}
                         </div>
                       </div>
                     </td>
@@ -219,7 +226,7 @@ function AdminPayouts({ initialStatus }: { initialStatus: string }) {
       <ConfirmationModal
         isOpen={!!toApprove}
         title="Approve payout"
-        message={toApprove ? `Send ₵${toApprove.amount.toLocaleString("en-US", { minimumFractionDigits: 2 })} to ${toApprove.businessName} (${toApprove.destinationNetwork} ${toApprove.destinationNumber})? The transfer starts straight away and cannot be undone.` : ""}
+        message={toApprove ? `Send ₵${toApprove.amount.toLocaleString("en-US", { minimumFractionDigits: 2 })} to ${toApprove.businessName} (${toApprove.destinationNetwork} ${toApprove.destinationNumber})?${toApprove.destinationVerified ? "" : " Paystack couldn't confirm the number is registered to that name: check it with the seller first."} The transfer starts straight away and cannot be undone.` : ""}
         confirmLabel="Approve & transfer"
         onConfirm={() => toApprove && handleApprove(toApprove)}
         onCancel={() => setToApprove(null)}

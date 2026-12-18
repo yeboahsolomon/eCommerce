@@ -8,7 +8,7 @@ REST API for the GhanaMarket multi-vendor marketplace.
 - **Database:** PostgreSQL with Prisma ORM
 - **Cache / jobs:** Redis (optional: an in-memory cache is used without it), node-cron (abandoned-cart recovery)
 - **Auth:** JWT in httpOnly cookies (access + refresh tokens), bcrypt, Google OAuth; separate superadmin auth
-- **Payments:** Paystack, MTN Mobile Money
+- **Payments:** Paystack (mobile money and card), plus pay on delivery. See [docs/architecture.md](../docs/architecture.md#payments)
 - **Storage:** Cloudflare R2 (S3 API), plus local `uploads/` for dev
 - **Email:** Nodemailer + Handlebars templates (`src/templates/`)
 - **Security:** Helmet, CORS, CSRF (double-submit cookie), rate limiting, input sanitization
@@ -85,7 +85,7 @@ Money is stored as integers in **pesewas** (₵10.99 = `1099`).
 | `/api/cart`, `/api/wishlist` | Cart (guest via `x-session-id` or signed-in) and wishlist |
 | `/api/checkout` | Totals preview with per-seller delivery fees |
 | `/api/orders` | Create and track orders |
-| `/api/payments` | Paystack / MoMo initialize, verify, refunds |
+| `/api/payments` | Pay again for an unpaid order, check a payment, payment methods, refunds |
 | `/api/payouts` | Seller payout requests |
 | `/api/reviews`, `/api/questions` | Product reviews; questions and answers |
 | `/api/stock-alerts` | Back-in-stock alerts |

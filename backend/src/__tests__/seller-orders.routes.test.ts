@@ -110,7 +110,7 @@ describe('Seller order cancel / refund', () => {
     mockPrisma.order.update.mockResolvedValue({});
     mockPrisma.notification.create.mockResolvedValue({});
     mockPaystackService.momoNetworkFromPhone.mockReturnValue('MTN');
-    mockPaystackService.getMomoProviderCode.mockReturnValue('MPS');
+    mockPaystackService.getMomoProviderCode.mockReturnValue('MTN');
     mockPaystackService.createTransferRecipient.mockResolvedValue({ recipientCode: 'RCP_1', details: {} });
     mockPaystackService.initiateTransfer.mockResolvedValue({ transferCode: 'TRF_1', reference: 'REFUND-1', status: 'pending' });
     mockPaystackService.generateReference.mockReturnValue('REFUND-1');
@@ -269,7 +269,7 @@ describe('Seller order cancel / refund', () => {
     expect(mockPaystackService.createTransferRecipient).toHaveBeenCalledWith({
       name: 'Ama Mensah',
       accountNumber: '0551112222',
-      bankCode: 'MPS',
+      bankCode: 'MTN',
       type: 'mobile_money',
     });
     expect(mockPaystackService.initiateTransfer).toHaveBeenCalledWith(

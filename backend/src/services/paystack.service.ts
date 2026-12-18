@@ -12,7 +12,7 @@ export interface PaystackInitializeRequest {
   callback_url?: string;
   metadata?: {
     orderId: string;
-    userId: string;
+    userId?: string;
     orderNumber?: string;
     custom_fields?: Array<{
       display_name: string;
@@ -33,39 +33,38 @@ export interface PaystackInitializeResponse {
   };
 }
 
+/**
+ * A transaction as Paystack describes it, in a verify answer and in charge.* webhooks.
+ * status: success, failed, abandoned (checkout closed), or ongoing, pending,
+ * processing, queued (e.g. a mobile money prompt not approved yet).
+ */
+export interface PaystackTransaction {
+  id?: number;
+  status: string;
+  reference: string;
+  /** In pesewas */
+  amount: number;
+  currency?: string;
+  gateway_response?: string | null;
+  paid_at?: string | null;
+  channel?: string | null;
+  metadata?: { orderId?: string; userId?: string; orderNumber?: string } | string | null;
+  customer?: { email?: string | null; phone?: string | null } | null;
+  authorization?: {
+    card_type?: string | null;
+    last4?: string | null;
+    /** For mobile money, the network, e.g. "MTN" */
+    bank?: string | null;
+    brand?: string | null;
+    channel?: string | null;
+    mobile_money_number?: string | null;
+  } | null;
+}
+
 export interface PaystackVerifyResponse {
   status: boolean;
   message: string;
-  data: {
-    id: number;
-    status: 'success' | 'failed' | 'abandoned' | 'pending';
-    reference: string;
-    amount: number;
-    gateway_response: string;
-    paid_at: string | null;
-    channel: string;
-    currency: string;
-    ip_address: string;
-    metadata: {
-      orderId: string;
-      userId: string;
-    };
-    customer: {
-      id: number;
-      email: string;
-      phone: string | null;
-    };
-    authorization: {
-      authorization_code: string;
-      card_type: string;
-      last4: string;
-      exp_month: string;
-      exp_year: string;
-      bank: string | null;
-      channel: string;
-      reusable: boolean;
-    };
-  };
+  data: PaystackTransaction;
 }
 
 export interface PaystackWebhookEvent {
@@ -95,6 +94,41 @@ class PaystackService {
   private publicKey: string;
   private baseUrl: string;
 
+  /**
+   * Without a secret key (development only), payments are simulated: each one
+   * started opens a small checkout page on the API (routes/payments.routes.ts)
+   * where you choose to pay, decline or cancel, as on Paystack's page.
+   */
+  private sandbox = new Map<
+    string,
+    { amount: number; channel: string; callback: string; status: 'abandoned' | 'success' | 'failed' }
+  >();
+
+  /** Payments are simulated: no secret key, and not in production. */
+  /** Real payments: a secret key is set */
+  get isLive(): boolean {
+    return !!this.secretKey;
+  }
+
+  get isSandbox(): boolean {
+    return !this.secretKey && config.nodeEnv !== 'production';
+  }
+
+  sandboxPayment(reference: string) {
+    return this.isSandbox ? this.sandbox.get(reference) : undefined;
+  }
+
+  /** The simulated checkout page's choice; returns where to send the customer back to. */
+  sandboxDecide(reference: string, choice: 'pay' | 'decline' | 'cancel'): string | null {
+    const payment = this.sandboxPayment(reference);
+    if (!payment) return null;
+    if (payment.status === 'abandoned' && choice !== 'cancel') payment.status = choice === 'pay' ? 'success' : 'failed';
+    const back = new URL(payment.callback);
+    back.searchParams.set('reference', reference);
+    back.searchParams.set('trxref', reference);
+    return back.toString();
+  }
+
   constructor() {
     this.secretKey = config.paystack.secretKey;
     this.publicKey = config.paystack.publicKey;
@@ -114,17 +148,24 @@ class PaystackService {
   ): Promise<PaystackInitializeResponse> {
     // In development mode WITHOUT keys, simulate the response
     if (!this.secretKey) {
+      if (config.nodeEnv === 'production') throw new Error('Payments are not set up: PAYSTACK_SECRET_KEY is missing');
       console.log('💳 [Paystack Sandbox] Initializing payment:', {
         reference: request.reference,
         amount: request.amount / 100, // Convert pesewas to cedis
-        email: request.email,
       });
+      this.sandbox.set(request.reference, {
+        amount: request.amount,
+        channel: request.channels?.[0] ?? 'card',
+        callback: request.callback_url || `${config.frontendUrl}/payment/callback`,
+        status: 'abandoned', // as Paystack reports a checkout nobody finished
+      });
+      const page = `${config.uploadsBaseUrl}/api/payments/sandbox/${encodeURIComponent(request.reference)}`;
 
       return {
         status: true,
         message: 'Authorization URL created',
         data: {
-          authorization_url: `http://localhost:3000/payment/callback?reference=${request.reference}&demo=true`,
+          authorization_url: page,
           access_code: `ACCESS_${Date.now()}`,
           reference: request.reference,
         },
@@ -135,6 +176,7 @@ class PaystackService {
     try {
       const response = await fetch(`${this.baseUrl}/transaction/initialize`, {
         method: 'POST',
+        signal: AbortSignal.timeout(15000),
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${this.secretKey}`,
@@ -160,46 +202,29 @@ class PaystackService {
 
   // Verify a transaction
   async verifyTransaction(reference: string): Promise<PaystackVerifyResponse> {
-    // In development mode WITHOUT keys, simulate verification
+    // Without a key (development only): whatever was chosen on the simulated checkout page
     if (!this.secretKey) {
+      if (config.nodeEnv === 'production') throw new Error('Payments are not set up: PAYSTACK_SECRET_KEY is missing');
+      const started = this.sandbox.get(reference);
       console.log('💳 [Paystack Sandbox] Verifying payment:', reference);
-
-      // Simulate success/failure (90% success rate)
-      const isSuccess = Math.random() > 0.1;
-
       return {
         status: true,
         message: 'Verification successful',
-        data: {
-          id: Date.now(),
-          status: isSuccess ? 'success' : 'failed',
-          reference,
-          amount: 10000, // Sample amount
-          gateway_response: isSuccess ? 'Successful' : 'Declined',
-          paid_at: isSuccess ? new Date().toISOString() : null,
-          channel: 'mobile_money',
-          currency: 'GHS',
-          ip_address: '127.0.0.1',
-          metadata: {
-            orderId: 'demo-order',
-            userId: 'demo-user',
-          },
-          customer: {
-            id: 1,
-            email: 'demo@example.com',
-            phone: null,
-          },
-          authorization: {
-            authorization_code: `AUTH_${Date.now()}`,
-            card_type: 'visa',
-            last4: '1234',
-            exp_month: '12',
-            exp_year: '25',
-            bank: null,
-            channel: 'mobile_money',
-            reusable: false,
-          },
-        },
+        data: started && started.status !== 'abandoned'
+          ? {
+              status: started.status,
+              reference,
+              amount: started.amount,
+              currency: 'GHS',
+              gateway_response: started.status === 'success' ? 'Successful' : 'Declined by the customer (simulated)',
+              paid_at: started.status === 'success' ? new Date().toISOString() : null,
+              channel: started.channel,
+              authorization:
+                started.channel === 'card'
+                  ? { card_type: 'visa', last4: '4081', channel: 'card' }
+                  : { bank: 'MTN', channel: 'mobile_money', mobile_money_number: '0244000000' },
+            }
+          : { status: 'abandoned', reference, amount: 0, currency: 'GHS', gateway_response: 'The transaction was not completed' },
       };
     }
 
@@ -209,6 +234,7 @@ class PaystackService {
         `${this.baseUrl}/transaction/verify/${encodeURIComponent(reference)}`,
         {
           method: 'GET',
+          signal: AbortSignal.timeout(15000),
           headers: {
             Authorization: `Bearer ${this.secretKey}`,
           },
@@ -223,19 +249,21 @@ class PaystackService {
     }
   }
 
-  // Verify webhook signature
-  verifyWebhookSignature(payload: string, signature: string): boolean {
+  /**
+   * Whether a webhook really comes from Paystack: an HMAC-SHA512 of the exact
+   * bytes received, keyed with the secret key. Pass the raw body, not
+   * JSON.stringify of the parsed one: that can differ from what was signed.
+   */
+  verifyWebhookSignature(payload: string | Buffer, signature: string | undefined): boolean {
     if (!this.secretKey) {
-      console.warn('Paystack secret key not configured');
-      return true; // Allow in development
+      // Development without keys only: production never accepts an unsigned webhook
+      if (config.nodeEnv === 'production') return false;
+      console.warn('⚠️ PAYSTACK_SECRET_KEY not set: accepting the webhook unchecked (development only)');
+      return true;
     }
-
-    const hash = crypto
-      .createHmac('sha512', this.secretKey)
-      .update(payload)
-      .digest('hex');
-
-    return hash === signature;
+    if (typeof signature !== 'string' || !/^[0-9a-f]{128}$/i.test(signature)) return false;
+    const expected = crypto.createHmac('sha512', this.secretKey).update(payload).digest();
+    return crypto.timingSafeEqual(expected, Buffer.from(signature, 'hex'));
   }
 
   // Get list of supported banks (for bank transfer)
@@ -293,6 +321,7 @@ class PaystackService {
           transaction: reference,
           ...(amount && { amount }),
         }),
+        signal: AbortSignal.timeout(15000),
       });
 
       const data = await response.json() as PaystackRefundResponse;
@@ -307,6 +336,15 @@ class PaystackService {
    * The mobile money network of a Ghana phone number (0XX…, 233XX…, +233XX…),
    * by prefix, as accepted by getMomoProviderCode; null if it isn't one.
    */
+  /** The network Paystack names for a mobile money payment ("MTN", "VOD", "ATL", ...). */
+  momoNetworkFromName(name: string | null | undefined): 'MTN' | 'TELECEL' | 'AIRTELTIGO' | null {
+    const value = (name || '').toUpperCase();
+    if (value.includes('MTN')) return 'MTN';
+    if (value.includes('VOD') || value.includes('TELECEL') || value === 'VDF') return 'TELECEL';
+    if (value.includes('AIRTEL') || value.includes('TIGO') || value === 'ATL') return 'AIRTELTIGO';
+    return null;
+  }
+
   momoNetworkFromPhone(phone: string | null | undefined): 'MTN' | 'TELECEL' | 'AIRTELTIGO' | null {
     const digits = (phone || '').replace(/\D/g, '');
     const local = digits.startsWith('233') ? `0${digits.slice(3)}` : digits;
@@ -326,21 +364,64 @@ class PaystackService {
   // ==================== MOBILE MONEY PROVIDER CODES ====================
 
   /**
-   * Map our provider names to Paystack's bank codes for Ghana MoMo
-   * Reference: https://paystack.com/docs/transfers/creating-transfer-recipients
+   * One page of transactions Paystack holds (GET /transaction), newest first.
+   * Throws when Paystack can't be asked, so a check never mistakes "unreachable"
+   * for "nothing there".
+   */
+  async listTransactions(query: { from: Date; to: Date; status?: 'success' | 'failed' | 'abandoned'; page: number; perPage?: number }) {
+    if (!this.secretKey) throw new Error('Paystack transactions need a secret key');
+    const params = new URLSearchParams({
+      from: query.from.toISOString(),
+      to: query.to.toISOString(),
+      page: String(query.page),
+      perPage: String(query.perPage ?? 100),
+      ...(query.status && { status: query.status }),
+    });
+    const response = await fetch(`${this.baseUrl}/transaction?${params}`, {
+      headers: { Authorization: `Bearer ${this.secretKey}` },
+      signal: AbortSignal.timeout(20000),
+    });
+    const data = (await response.json()) as {
+      status?: boolean;
+      message?: string;
+      data?: PaystackTransaction[];
+      meta?: { pageCount?: number };
+    };
+    if (!data.status || !Array.isArray(data.data)) throw new Error(`Paystack transaction list failed: ${data.message ?? response.status}`);
+    return { transactions: data.data, pageCount: data.meta?.pageCount ?? 1 };
+  }
+
+  /**
+   * The name a mobile money number is registered to, from Paystack's account
+   * check (GET /bank/resolve). null when it can't be checked: no key (simulated
+   * payments), Paystack unreachable, or the network not supported. The check
+   * is best effort, so callers treat null as "not confirmed", never as wrong.
+   */
+  async resolveMobileMoneyName(number: string, provider: string): Promise<string | null> {
+    if (!this.secretKey) return null;
+    try {
+      const params = new URLSearchParams({ account_number: number, bank_code: this.getMomoProviderCode(provider) });
+      const response = await fetch(`${this.baseUrl}/bank/resolve?${params}`, {
+        headers: { Authorization: `Bearer ${this.secretKey}` },
+        signal: AbortSignal.timeout(10000),
+      });
+      const data = (await response.json()) as { status?: boolean; data?: { account_name?: string | null } };
+      const name = data.status ? data.data?.account_name?.trim() : '';
+      return name || null;
+    } catch (error) {
+      console.error('Paystack account check failed:', error instanceof Error ? error.message : error);
+      return null;
+    }
+  }
+
+  /**
+   * Paystack's code for a Ghana mobile money network, used as bank_code for
+   * transfer recipients and account checks: MTN, VOD (Telecel, formerly
+   * Vodafone) and ATL (AirtelTigo). Listed by GET /bank?currency=GHS&type=mobile_money.
    */
   getMomoProviderCode(provider: string): string {
-    const codes: Record<string, string> = {
-      'MTN': 'MPS',           // MTN Mobile Money
-      'mtn': 'MPS',
-      'TELECEL': 'VDF',       // Telecel (ex-Vodafone Cash)
-      'telecel': 'VDF',
-      'vodafone': 'VDF',
-      'VODAFONE': 'VDF',
-      'AIRTELTIGO': 'ATL',    // AirtelTigo Money
-      'airteltigo': 'ATL',
-    };
-    return codes[provider] || 'MPS'; // Default to MTN
+    const network = this.momoNetworkFromName(provider) ?? 'MTN';
+    return { MTN: 'MTN', TELECEL: 'VOD', AIRTELTIGO: 'ATL' }[network];
   }
 
   /**

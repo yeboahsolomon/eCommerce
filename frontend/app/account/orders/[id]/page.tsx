@@ -15,6 +15,8 @@ import { useCart } from "@/context/CartContext";
 import { useRouter } from "next/navigation";
 import type { ReturnStatus } from "@/lib/api/shopper";
 import { orderStatusLabel } from "@/lib/order-status-colors";
+import { isPayOnDelivery, paymentMethodLabel, paymentStatusLabel, PAYMENT_WINDOW_MINUTES } from "@/lib/payment";
+import { openPaystackCheckout, paymentResultPath, preloadPaystack } from "@/lib/paystack-checkout";
 
 interface OrderItem {
   id: string;
@@ -65,7 +67,13 @@ interface OrderDetail {
   shippingCity: string;
   shippingRegion: string;
   shippingStreetAddress: string;
-  payment: { method: string; status: string } | null;
+  payment: {
+    method: string;
+    status: string;
+    failureReason?: string | null;
+    cardLast4?: string | null;
+    cardBrand?: string | null;
+  } | null;
   sellerOrders: SellerPart[];
   disputes: { id: string; sellerId: string; reason: string; status: string; createdAt: string }[];
   items: OrderItem[];
@@ -142,6 +150,10 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   const [loadedAt, setLoadedAt] = useState(0);
   const { addItem } = useCart();
   const router = useRouter();
+  // Paystack's checkout opens over this page; load its script ahead of time
+  useEffect(() => {
+    preloadPaystack().catch(() => {});
+  }, []);
 
   const fetchOrder = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -182,6 +194,21 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
     } finally {
       setIsCancelling(false);
     }
+  };
+
+  const [isStartingPayment, setIsStartingPayment] = useState(false);
+  const handlePayNow = async () => {
+    if (!order) return;
+    setIsStartingPayment(true);
+    const res = await api.startPayment(order.id).catch(() => null);
+    if (res?.success && res.data?.authorizationUrl) {
+      const how = await openPaystackCheckout(res.data);
+      if (how === "closed") router.push(paymentResultPath(res.data.reference));
+      return; // stays busy until we move on
+    }
+    setIsStartingPayment(false);
+    toast.error(res?.message || "The payment couldn't be started. Try again in a moment.");
+    fetchOrder();
   };
 
   const handleBuyAgain = async () => {
@@ -250,6 +277,8 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
     !["PENDING", "PAYMENT_PENDING", "FAILED"].includes(order.status) && (order.status !== "CANCELLED" || wasPaid);
   const openWith = new Set(order.disputes.filter((d) => d.status === "OPEN" || d.status === "UNDER_REVIEW").map((d) => d.sellerId));
   const reportable = canReport ? order.sellerOrders.filter((s) => s.seller && s.sellerId && !openWith.has(s.sellerId)) : [];
+  const awaitingPayment =
+    (order.status === "PENDING" || order.status === "PAYMENT_PENDING") && !!order.payment && !isPayOnDelivery(order.payment.method);
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
@@ -294,6 +323,32 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
             ) : null}
         </div>
       </div>
+
+      {awaitingPayment && (
+        <div className="print:hidden mb-6 flex flex-col gap-4 rounded-xl border border-amber-200 bg-amber-50 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <Clock className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
+            <div>
+              <p className="font-semibold text-slate-900">
+                {order.payment?.status === "FAILED" ? "Your payment was declined" : "Waiting for your payment"}
+              </p>
+              <p className="mt-0.5 text-sm text-slate-600">
+                {order.payment?.status === "FAILED" && order.payment.failureReason ? `${order.payment.failureReason}. ` : ""}
+                Pay within {PAYMENT_WINDOW_MINUTES} minutes of placing the order, or it is cancelled and the items go back on sale.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handlePayNow}
+            disabled={isStartingPayment}
+            className="flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-bold text-white transition hover:bg-blue-700 disabled:opacity-70"
+          >
+            {isStartingPayment ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CreditCard className="h-4 w-4" aria-hidden="true" />}
+            {isStartingPayment ? "Taking you to payment…" : `Pay ₵${(order.totalInPesewas / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}`}
+          </button>
+        </div>
+      )}
 
        {/* Timeline */}
        {!ENDED[order.status] && (
@@ -472,12 +527,18 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
               <CreditCard className="h-5 w-5 text-slate-400" />
               Payment
             </h2>
-            <p className="text-slate-700">{order.payment?.method.replace(/_/g, " ") ?? "Not paid yet"}</p>
+            <p className="text-slate-700">
+              {paymentMethodLabel(order.payment?.method)}
+              {order.payment?.cardLast4 && <span className="text-slate-500"> •••• {order.payment.cardLast4}</span>}
+            </p>
             {order.payment && <div className="flex items-center gap-2 mt-1">
                 <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                    order.payment.status === 'SUCCESS' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
+                    order.payment.status === 'SUCCESS' ? 'bg-green-100 text-green-700'
+                    : order.payment.status === 'FAILED' ? 'bg-red-100 text-red-700'
+                    : order.payment.status.includes('REFUNDED') || order.payment.status === 'CANCELLED' ? 'bg-slate-100 text-slate-600'
+                    : 'bg-amber-100 text-amber-700'
                 }`}>
-                    {order.payment.status === 'SUCCESS' ? 'PAID' : order.payment.status.replace(/_/g, " ")}
+                    {paymentStatusLabel(order.payment)}
                 </span>
             </div>}
           </div>

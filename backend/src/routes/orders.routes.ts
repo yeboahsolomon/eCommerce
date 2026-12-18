@@ -43,6 +43,8 @@ router.post(
           order: result.order,
           paymentUrl: result.paymentUrl,
           reference: result.reference,
+          accessCode: result.accessCode,
+          checkout: result.checkout,
         },
       });
     } catch (error) {

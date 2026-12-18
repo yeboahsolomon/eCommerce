@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { adminAuthApi } from '@/lib/api/adminAuth';
 import type { ApiResponse } from '@/lib/api/client';
-import type { AdminReviewKind } from '@/types/admin';
+import type { AdminReviewKind, PaymentAlertStatus } from '@/types/admin';
 
 // ─────────────────────────────────────────────────────────────
 // Admin data fetching, in one place.
@@ -101,6 +101,8 @@ export const adminQueries = {
     }),
   transaction: (id: string) =>
     queryOptions({ queryKey: ['admin', 'transactions', 'detail', id], queryFn: () => unwrap(api.getAdminTransaction(id)) }),
+  paymentAlerts: (params: { status: PaymentAlertStatus; page: number; limit: number }) =>
+    queryOptions({ queryKey: ['admin', 'payment-alerts', params], queryFn: () => unwrap(api.getPaymentAlerts(params)), ...list }),
   transactionsSummary: () =>
     queryOptions({ queryKey: ['admin', 'transactions', 'summary'], queryFn: () => unwrap(api.getAdminTransactionsSummary()) }),
   disputes: () => queryOptions({ queryKey: ['admin', 'disputes'], queryFn: () => unwrap(api.getAdminDisputes()) }),
@@ -141,6 +143,7 @@ export const adminPagePrefetch: Record<string, () => { queryKey: readonly unknow
   '/admin/products': () => [adminQueries.products({ page: 1, limit: 20, status: 'all' })],
   '/admin/users': () => [adminQueries.users({ page: 1, limit: 20 })],
   '/admin/payouts': () => [adminQueries.payouts({ page: 1, limit: 20 })],
+  '/admin/payment-alerts': () => [adminQueries.paymentAlerts({ status: 'open', page: 1, limit: 20 })],
   '/admin/transactions': () => [
     adminQueries.transactions({ page: 1, limit: 20, status: 'All', method: 'All', search: '' }),
     adminQueries.transactionsSummary(),

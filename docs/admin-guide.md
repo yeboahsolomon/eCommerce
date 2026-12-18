@@ -16,7 +16,7 @@ The menu on the left groups the work:
 |-------|-------|
 | Overview | Dashboard, Analytics |
 | Marketplace | Applications (new sellers to approve), Sellers, Products, Categories, Orders, Users |
-| Money | Transactions, Payouts (seller withdrawals), Coupons |
+| Money | Transactions, Payment alerts, Payouts (seller withdrawals), Coupons |
 | Trust & comms | Disputes, Reviews, Announcements |
 | System | Audit logs (who changed what), Settings |
 
@@ -24,7 +24,7 @@ Press **Ctrl K** (or click the search box at the top) to find an order, user, se
 
 ## Settings
 
-Settings has four sections. On a computer, the menu beside them jumps between sections; on a phone, use the row of buttons under the top bar.
+Settings has four sections, one under the other: Account, Security, Platform and Sample data.
 
 ### Account
 
@@ -48,6 +48,7 @@ Settings has four sections. On a computer, the menu beside them jumps between se
   - **Use the name …** and **Use the tagline …** go back to the defaults set on the server.
   - Pages opened after you save show the new name and tagline. Someone who already has the shop open sees them after reloading.
 - **Default commission**: the percentage the platform keeps from each sale by a seller you approve from now on. The example shows the split on a ₵100 sale. Sellers already approved keep their own rate; change it on that seller's page.
+- **Pay on delivery**: turn it off, or set the largest order total it may be used for (empty: no limit). Bigger orders must be paid online. Checkout shows buyers why it isn't available. Orders already placed are not affected.
 
 ### Sample data
 
@@ -58,6 +59,24 @@ This section appears only while the demo catalogue the store opened with is stil
 3. Optionally tick **Also delete sample categories that end up empty**. Sellers need at least one category to list products, so add your own first under Categories.
 
 Removal can't be undone. Sample products that are in customers' orders, and the stores that sold them, are hidden instead of deleted, so order history stays complete. Real sellers, customers and their products are not touched. Later deploys do not bring the sample data back.
+
+## Payment alerts
+
+**Payment alerts** (under Money) lists payment problems that need a person. The number beside it in the menu, and the bell, count the open ones.
+
+| Alert | What happened | Usual fix |
+|-------|---------------|-----------|
+| Payment matches no order | Paystack took money that no order here matches | **Refund**, unless it belongs to another app on the same Paystack account |
+| Order paid twice | A second payment for an order already paid | **Refund** the second payment |
+| Wrong amount paid | The amount isn't the order total, so the order wasn't confirmed | **Refund**; the buyer can then pay from their order page |
+| Late payment not refunded | Paid after the order was cancelled, and the automatic refund failed | **Refund** |
+| Paid here, not at Paystack | Found by the daily check: the order is marked paid, but Paystack doesn't show the payment as successful | Check the payment in Paystack's dashboard before the seller ships or is paid out, then **Mark resolved** with what you found |
+
+**Refund** gives the money back through Paystack to the card or wallet that paid. **Mark resolved** needs a note saying what was done. Both are kept in the audit log, and resolved alerts stay under **Resolved**.
+
+## Payouts
+
+Each payout shows **Name confirmed by Paystack** when the network confirmed the mobile money number is registered to the name the seller gave. When it says **Name not confirmed**, check the account with the seller before approving. Sellers can't request a payout until 24 hours after changing their payout account.
 
 ## Good habits
 

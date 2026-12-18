@@ -19,6 +19,7 @@ import { ApiError } from '../middleware/error.middleware.js';
 import { deliveryService } from './delivery.service.js';
 import { normalizeRegion } from '../constants/ghana-regions.js';
 import { paystackService } from './paystack.service.js';
+import { paymentService, momoMethodFor } from './payment.service.js';
 import { emailService } from './email.service.js';
 import { CreateOrderInput } from '../utils/validators.js';
 import { cartService } from './cart.service.js';
@@ -28,6 +29,7 @@ import { config } from '../config/env.js';
 import { isStoreClosed } from '../utils/product-visibility.js';
 import { emailSellersNewOrder } from './seller-alerts.service.js';
 import { PLATFORM_SELLER_SLUG, platformName, officialStoreName } from './branding.service.js';
+import { getPayOnDeliveryRules, payOnDeliveryRefusal } from './pay-on-delivery.service.js';
 
 export { PLATFORM_SELLER_SLUG } from './branding.service.js';
 
@@ -37,6 +39,10 @@ export interface CreateOrderResult {
   order: any;
   paymentUrl: string | null;
   reference: string | null;
+  /** Paystack's access code, to open its checkout on our page */
+  accessCode: string | null;
+  /** popup: open Paystack's checkout on our page; redirect: go to paymentUrl */
+  checkout: 'popup' | 'redirect' | null;
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━ Helpers ━━━━━━━━━━━━━━━━━━━━━━
@@ -158,6 +164,11 @@ class OrderService {
     const totalInPesewas =
       subtotalInPesewas - discountInPesewas + totalShippingFeeInPesewas + taxInPesewas;
 
+    if (orderData.paymentMethod === 'CASH_ON_DELIVERY') {
+      const refusal = payOnDeliveryRefusal(await getPayOnDeliveryRules(), totalInPesewas);
+      if (refusal) throw new ApiError(400, refusal, true, 'PAY_ON_DELIVERY_UNAVAILABLE');
+    }
+
     // ────────── 6. Generate order number & resolve user ──────────
 
     const orderNumber = generateOrderNumber();
@@ -233,6 +244,15 @@ class OrderService {
       threshold: number;
     }> = [];
 
+    // Mobile money: the network is confirmed when Paystack reports the payment;
+    // until then, go by the phone number.
+    const momoNetwork = orderData.paymentMethod.startsWith('MOMO_')
+      ? paystackService.momoNetworkFromPhone(orderData.momoPhoneNumber || orderData.customerPhone)
+      : null;
+    const paymentMethod = orderData.paymentMethod.startsWith('MOMO_')
+      ? momoMethodFor(momoNetwork)
+      : orderData.paymentMethod;
+
     const order = await prisma.$transaction(
       async (tx) => {
         // 7a. Create parent Order + Payment
@@ -273,12 +293,10 @@ class OrderService {
             payment: {
               create: {
                 amountInPesewas: totalInPesewas,
-                method: orderData.paymentMethod,
+                method: paymentMethod,
                 status: 'PENDING',
                 momoPhoneNumber: orderData.momoPhoneNumber || null,
-                momoNetwork: orderData.paymentMethod.startsWith('MOMO_')
-                  ? orderData.paymentMethod.replace('MOMO_', '')
-                  : null,
+                momoNetwork: momoNetwork,
               },
             },
           },
@@ -463,48 +481,25 @@ class OrderService {
       console.error('Failed to send low stock alert emails:', err);
     });
 
-    // ────────── 8. Paystack payment init (non-COD) ──────────
+    // ────────── 8. Paystack payment (mobile money or card) ──────────
 
     let paymentUrl: string | null = null;
     let reference: string | null = null;
+    let accessCode: string | null = null;
+    let checkout: 'popup' | 'redirect' | null = null;
 
     if (orderData.paymentMethod !== 'CASH_ON_DELIVERY') {
       try {
-        reference = paystackService.generateReference();
-
-        const channels: ('card' | 'mobile_money')[] = [];
-        if (orderData.paymentMethod === 'CARD') {
-          channels.push('card');
-        } else if (orderData.paymentMethod.startsWith('MOMO_')) {
-          channels.push('mobile_money');
-        } else {
-          channels.push('card', 'mobile_money');
-        }
-
-        const paystackResult = await paystackService.initializeTransaction({
-          email: orderData.customerEmail,
-          amount: totalInPesewas,
-          reference,
-          currency: 'GHS',
-          callback_url: `${config.frontendUrl}/payment/callback`,
-          metadata: { orderId: order.id, userId: finalUserId!, orderNumber },
-          channels,
+        const started = await paymentService.startPaystackPayment(order.id, {
+          channel: orderData.paymentMethod === 'CARD' ? 'card' : 'mobile_money',
         });
-
-        // Persist gateway reference
-        await prisma.payment.updateMany({
-          where: { orderId: order.id },
-          data: {
-            gatewayProvider: 'paystack',
-            gatewayReference: reference,
-          },
-        });
-
-        paymentUrl = paystackResult.data.authorization_url;
-        reference = paystackResult.data.reference;
+        paymentUrl = started.authorizationUrl;
+        reference = started.reference;
+        accessCode = started.accessCode;
+        checkout = started.checkout;
       } catch (paymentError: any) {
+        // The order is kept: the customer can pay from the order's page until it expires
         console.error('Paystack init failed:', paymentError.message);
-        // Order exists — user can retry payment from orders page
       }
     }
 
@@ -524,6 +519,8 @@ class OrderService {
       order: { ...order, totalInCedis: order.totalInPesewas / 100 },
       paymentUrl,
       reference,
+      accessCode,
+      checkout,
     };
   }
 

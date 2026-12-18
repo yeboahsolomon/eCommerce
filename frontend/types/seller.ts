@@ -38,6 +38,12 @@ export interface SellerProfileBase {
   mobileMoneyNumber: string | null;
   mobileMoneyProvider: MobileMoneyProvider | string | null;
   mobileMoneyName: string | null;
+  /** The name the network has for the number, when Paystack could check it */
+  mobileMoneyVerifiedName?: string | null;
+  /** Paystack confirmed the number is registered to mobileMoneyName */
+  payoutAccountVerified?: boolean;
+  /** When the payout account last changed: payouts wait a day after */
+  payoutAccountChangedAt?: string | null;
   website: string | null;
   instagram: string | null;
   facebook: string | null;

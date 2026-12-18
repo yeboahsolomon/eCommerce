@@ -25,7 +25,7 @@ export function SettingsSection({
   children: ReactNode;
 }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-36 lg:scroll-mt-24">
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-24">
       <div className="mb-4">
         <h2 id={`${id}-title`} className="text-lg font-semibold text-white">
           {title}
@@ -69,7 +69,7 @@ export function SettingsCard({
   return (
     <div
       id={id}
-      className={`flex flex-col rounded-2xl border border-slate-700/60 bg-slate-800/90 shadow-lg shadow-black/10 scroll-mt-36 lg:scroll-mt-24 ${className}`}
+      className={`flex flex-col rounded-2xl border border-slate-700/60 bg-slate-800/90 shadow-lg shadow-black/10 scroll-mt-24 ${className}`}
     >
       <div className="flex items-start justify-between gap-3 px-5 pt-5 sm:gap-4 sm:px-6 sm:pt-6">
         <div className="flex min-w-0 flex-1 items-start gap-3.5">

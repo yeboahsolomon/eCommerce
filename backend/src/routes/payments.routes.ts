@@ -1,222 +1,134 @@
 import { Router, Request, Response, NextFunction } from "express";
+import { z } from "zod";
 import { authMiddleware } from "../middleware/auth.middleware.js";
 import { paymentLimiter } from "../middleware/rate-limit.middleware.js";
-import { paystackService } from "../services/paystack.service.js";
-import { z } from "zod";
 import { validate } from "../middleware/validate.middleware.js";
-import { paymentService } from "../services/payment.service.js";
-
-const router = Router();
-
-// ==================== VALIDATION SCHEMAS ====================
-
-const momoPaymentSchema = z.object({
-  orderId: z.string().cuid("Invalid order ID"),
-  phoneNumber: z
-    .string()
-    .regex(/^0(24|54|55|59)\d{7}$/, "Invalid MTN Ghana phone number"),
-});
-
-const paystackPaymentSchema = z.object({
-  orderId: z.string().cuid("Invalid order ID"),
-  email: z.string().email("Valid email required"),
-  callbackUrl: z.string().url().optional(),
-  paymentMethod: z.enum(["card", "mobile_money"]).optional().default("card"),
-  mobileMoneyProvider: z
-    .enum(["mtn", "telecel", "vodafone", "airteltigo"])
-    .optional(),
-  mobileMoneyNumber: z
-    .string()
-    .regex(/^0\d{9}$/, "Invalid Ghana phone number")
-    .optional(),
-});
-
-// ==================== MTN MOMO (Direct) ====================
-
-router.post(
-  "/momo/initialize",
-  authMiddleware,
-  paymentLimiter,
-  validate(momoPaymentSchema),
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { orderId, phoneNumber } = req.body;
-      const userId = (req as any).user.id;
-
-      const data = await paymentService.initializeMomoPayment(
-        orderId,
-        phoneNumber,
-        userId,
-      );
-      res.json({
-        success: true,
-        message: "Approve the payment on your phone",
-        data,
-      });
-    } catch (error: any) {
-      if (
-        error.message === "Order not found or already paid" ||
-        error.message === "Payment already in progress"
-      ) {
-        res
-          .status(
-            error.message === "Order not found or already paid" ? 404 : 400,
-          )
-          .json({ success: false, message: error.message });
-        return;
-      }
-      next(error);
-    }
-  },
-);
-
-router.get(
-  "/momo/verify/:reference",
-  authMiddleware,
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { reference } = req.params;
-      const userId = (req as any).user.id;
-
-      const data = await paymentService.verifyMomoPayment(reference, userId);
-      res.json({ success: data.status !== "FAILED", data });
-    } catch (error: any) {
-      if (error.message === "Payment not found") {
-        res.status(404).json({ success: false, message: error.message });
-        return;
-      }
-      next(error);
-    }
-  },
-);
+import { paystackService } from "../services/paystack.service.js";
+import { paymentService, PAYMENT_WINDOW_MINUTES } from "../services/payment.service.js";
+import { paystackWebhook } from "./webhook.routes.js";
+import { getPayOnDeliveryRules } from "../services/pay-on-delivery.service.js";
+import { asyncHandler } from "../utils/async-handler.js";
 
 /**
- * MTN MoMo callback. MTN does not sign callbacks, so the body is only a hint:
- * we take the reference from it and re-query MTN for the real status before
- * changing anything. Always answers 200 so MTN does not retry forever.
+ * Payments go through Paystack (mobile money and card); pay on delivery needs
+ * no payment here. An order paid online is started by POST /api/orders; these
+ * routes are for paying again, checking a payment and reading payments.
  */
-router.post("/momo/webhook", async (req: Request, res: Response) => {
-  try {
-    const body = req.body || {};
-    const reference: unknown =
-      body.referenceId ||
-      body.externalId ||
-      req.headers["x-reference-id"];
+const router = Router();
 
-    if (typeof reference !== "string" || reference.length > 100) {
-      return res.status(200).json({ received: true });
-    }
+const userId = (req: Request) => (req as Request & { user: { id: string } }).user.id;
 
-    const result = await paymentService.handleMomoCallback(reference);
-    console.log(`📬 MoMo callback for ${reference}: ${result?.status ?? "unknown payment"}`);
-  } catch (error) {
-    console.error("MoMo callback processing error:", error);
-  }
-  res.status(200).json({ received: true });
+const startSchema = z.object({
+  orderId: z.string().cuid("Invalid order ID"),
+  channel: z.enum(["card", "mobile_money"]).optional(),
 });
 
-// ==================== PAYSTACK (Card + Mobile Money) ====================
+/** The ways to pay, for the checkout page. */
+export const PAYMENT_METHODS = [
+  {
+    id: "mobile_money",
+    name: "Mobile Money",
+    description: "MTN MoMo, Telecel Cash or AirtelTigo Money. Approve the payment on your phone.",
+    provider: "paystack",
+    networks: ["MTN", "TELECEL", "AIRTELTIGO"],
+  },
+  {
+    id: "card",
+    name: "Card",
+    description: "Visa, Mastercard or Verve.",
+    provider: "paystack",
+  },
+  {
+    id: "cash_on_delivery",
+    name: "Pay on delivery",
+    description: "Pay the rider in cash or by mobile money when your order arrives.",
+    provider: null,
+  },
+] as const;
 
+/** Start paying for an unpaid order (again): answers with Paystack's page to send the customer to. */
 router.post(
   "/paystack/initialize",
   authMiddleware,
   paymentLimiter,
-  validate(paystackPaymentSchema),
+  validate(startSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const {
-        orderId,
-        email,
-        callbackUrl,
-        paymentMethod,
-        mobileMoneyProvider,
-        mobileMoneyNumber,
-      } = req.body;
-      const userId = (req as any).user.id;
-
-      const data = await paymentService.initializePaystackPayment(
-        orderId,
-        email,
-        callbackUrl,
-        paymentMethod,
-        mobileMoneyProvider,
-        mobileMoneyNumber,
-        userId,
-      );
+      const data = await paymentService.startPaystackPayment(req.body.orderId, {
+        userId: userId(req),
+        channel: req.body.channel,
+      });
       res.json({ success: true, data });
-    } catch (error: any) {
-      if (
-        [
-          "Order not found",
-          "Payment already in progress",
-          "Mobile money provider and phone number are required for MoMo payments",
-        ].includes(error.message)
-      ) {
-        res
-          .status(error.message === "Order not found" ? 404 : 400)
-          .json({ success: false, message: error.message });
-        return;
-      }
+    } catch (error) {
       next(error);
     }
   },
 );
 
+/** How a payment went, for the page Paystack sends the customer back to. */
 router.get(
   "/paystack/verify/:reference",
   authMiddleware,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { reference } = req.params;
-      const userId = (req as any).user.id;
-
-      const data = await paymentService.verifyPaystackPayment(
-        reference,
-        userId,
-      );
-      res.json({ success: data.status !== "FAILED", data });
-    } catch (error: any) {
-      if (error.message === "Payment not found") {
-        res.status(404).json({ success: false, message: error.message });
+      const reference = req.params.reference;
+      if (!/^[\w-]{1,100}$/.test(reference)) {
+        res.status(400).json({ success: false, message: "Invalid payment reference" });
         return;
       }
+      const data = await paymentService.verifyForCustomer(reference, userId(req));
+      res.json({ success: true, data });
+    } catch (error) {
       next(error);
     }
   },
 );
 
-// ==================== PAYSTACK WEBHOOK ====================
+/** Same as /webhook/paystack, for webhooks set up with this address earlier. */
+router.post("/paystack/webhook", paystackWebhook);
 
-router.post("/paystack/webhook", async (req: Request, res: Response) => {
-  try {
-    const signature = req.headers["x-paystack-signature"] as string;
-    if (
-      !paystackService.verifyWebhookSignature(
-        JSON.stringify(req.body),
-        signature,
-      )
-    ) {
-      console.warn("⚠️ Invalid Paystack webhook signature");
-      return res.status(401).json({ message: "Invalid signature" });
-    }
+// ==================== SIMULATED CHECKOUT (development without Paystack keys) ====================
 
-    const event = req.body;
-    console.log(`📬 Paystack webhook: ${event.event}`, {
-      reference: event.data?.reference,
-    });
+const escapeHtml = (value: string) =>
+  value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-    await paymentService.handlePaystackWebhook(event);
-
-    res.status(200).json({ received: true });
-  } catch (error) {
-    console.error("Webhook processing error:", error);
-    res.status(200).json({ received: true });
+/** Stands in for Paystack's page. Only when no secret key is set, and never in production. */
+router.get("/sandbox/:reference", (req: Request, res: Response) => {
+  const payment = paystackService.sandboxPayment(req.params.reference);
+  if (!payment) {
+    res.status(404).send("Not found");
+    return;
   }
+  const ref = encodeURIComponent(req.params.reference);
+  const amount = (payment.amount / 100).toFixed(2);
+  const how = payment.channel === "card" ? "card" : "mobile money";
+  const button = (choice: string, label: string, colour: string) =>
+    `<a href="/api/payments/sandbox/${ref}/${choice}" style="display:block;margin-top:10px;padding:14px;border-radius:10px;background:${colour};color:#fff;text-decoration:none;font-weight:700">${label}</a>`;
+  res.type("html").send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Simulated payment</title></head>
+<body style="font-family:system-ui,sans-serif;background:#f1f5f9;margin:0;padding:24px">
+<main style="max-width:380px;margin:40px auto;background:#fff;border-radius:16px;padding:24px;text-align:center">
+<p style="margin:0;color:#b45309;font-size:13px">Simulated payment: no Paystack key is set</p>
+<h1 style="font-size:28px;margin:12px 0 4px">GHS ${amount}</h1>
+<p style="color:#64748b;margin:0 0 16px">by ${how}, reference ${escapeHtml(req.params.reference)}</p>
+${button("pay", "Pay", "#16a34a")}${button("decline", "Decline", "#dc2626")}${button("cancel", "Cancel and go back", "#64748b")}
+</main></body></html>`);
 });
 
-// ==================== PAYSTACK CONFIG & BANKS ====================
+router.get("/sandbox/:reference/:choice", (req: Request, res: Response) => {
+  const choice = req.params.choice;
+  if (choice !== "pay" && choice !== "decline" && choice !== "cancel") {
+    res.status(404).send("Not found");
+    return;
+  }
+  const back = paystackService.sandboxDecide(req.params.reference, choice);
+  if (!back) {
+    res.status(404).send("Not found");
+    return;
+  }
+  res.redirect(303, back);
+});
 
-router.get("/paystack/config", (req: Request, res: Response) => {
+router.get("/paystack/config", (_req: Request, res: Response) => {
   res.json({
     success: true,
     data: {
@@ -224,30 +136,40 @@ router.get("/paystack/config", (req: Request, res: Response) => {
       currency: "GHS",
       channels: ["card", "mobile_money"],
       momoProviders: [
-        { id: "mtn", name: "MTN Mobile Money", code: "MPS" },
-        { id: "telecel", name: "Telecel Cash (Vodafone)", code: "VDF" },
+        { id: "mtn", name: "MTN Mobile Money", code: "MTN" },
+        { id: "telecel", name: "Telecel Cash", code: "VOD" },
         { id: "airteltigo", name: "AirtelTigo Money", code: "ATL" },
       ],
     },
   });
 });
 
-router.get("/paystack/banks", async (req: Request, res: Response) => {
+router.get("/paystack/banks", async (_req: Request, res: Response) => {
   const banks = await paystackService.getBanks();
   res.json({ success: true, data: { banks } });
 });
 
-// ==================== SHARED ENDPOINTS ====================
+router.get("/methods", asyncHandler(async (_req: Request, res: Response) => {
+  res.json({
+    success: true,
+    data: {
+      methods: PAYMENT_METHODS,
+      /** Whether buyers may pay on delivery, and up to which order total */
+      payOnDelivery: await getPayOnDeliveryRules(),
+      defaultMethod: "mobile_money",
+      currency: "GHS",
+      /** How long an order waits for its online payment */
+      paymentWindowMinutes: PAYMENT_WINDOW_MINUTES,
+    },
+  });
+}));
 
 router.get(
   "/order/:orderId",
   authMiddleware,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { orderId } = req.params;
-      const userId = (req as any).user.id;
-
-      const data = await paymentService.getPaymentForOrder(orderId, userId);
+      const data = await paymentService.getPaymentForOrder(req.params.orderId, userId(req));
       res.json({ success: true, data });
     } catch (error: any) {
       if (error.message === "Payment not found") {
@@ -264,11 +186,9 @@ router.get(
   authMiddleware,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const userId = (req as any).user.id;
-      const page = parseInt(req.query.page as string) || 1;
-      const limit = Math.min(parseInt(req.query.limit as string) || 10, 50);
-
-      const data = await paymentService.getPaymentHistory(userId, page, limit);
+      const page = Math.max(1, parseInt(req.query.page as string) || 1);
+      const limit = Math.min(Math.max(1, parseInt(req.query.limit as string) || 10), 50);
+      const data = await paymentService.getPaymentHistory(userId(req), page, limit);
       res.json({ success: true, data });
     } catch (error) {
       next(error);
@@ -276,78 +196,12 @@ router.get(
   },
 );
 
-router.post(
-  "/:paymentId/cancel",
-  authMiddleware,
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { paymentId } = req.params;
-      const userId = (req as any).user.id;
-
-      await paymentService.cancelPayment(paymentId, userId);
-      res.json({ success: true, message: "Payment cancelled" });
-    } catch (error: any) {
-      if (error.message === "Cannot cancel payment") {
-        res.status(404).json({ success: false, message: error.message });
-        return;
-      }
-      next(error);
-    }
-  },
-);
-
-router.get("/methods", (req: Request, res: Response) => {
-  res.json({
-    success: true,
-    data: {
-      methods: [
-        {
-          id: "paystack_card",
-          name: "Card Payment",
-          description: "Pay with Visa or Mastercard",
-          icon: "credit-card",
-          paymentMethod: "card",
-          provider: "paystack",
-        },
-        {
-          id: "paystack_momo",
-          name: "Mobile Money",
-          description: "MTN MoMo, Telecel Cash, AirtelTigo Money",
-          icon: "smartphone",
-          paymentMethod: "mobile_money",
-          provider: "paystack",
-          subOptions: [
-            { id: "mtn", name: "MTN Mobile Money" },
-            { id: "telecel", name: "Telecel Cash" },
-            { id: "airteltigo", name: "AirtelTigo Money" },
-          ],
-        },
-        {
-          id: "momo_mtn_direct",
-          name: "MTN MoMo (Direct)",
-          description: "Direct MTN Mobile Money prompt",
-          icon: "phone",
-          paymentMethod: "momo_direct",
-          provider: "mtn_momo",
-        },
-      ],
-      defaultMethod: "paystack_card",
-      currency: "GHS",
-    },
-  });
-});
-
-// ==================== REFUNDS ====================
-
 router.get(
   "/refunds/:orderId",
   authMiddleware,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { orderId } = req.params;
-      const user = (req as any).user;
-
-      const data = await paymentService.getRefundsForOrder(orderId, user);
+      const data = await paymentService.getRefundsForOrder(req.params.orderId, { id: userId(req) });
       res.json({ success: true, data: { refunds: data } });
     } catch (error: any) {
       if (error.message === "Order not found") {

@@ -9,7 +9,7 @@ This is for developers who are about to change the code. It explains how the two
    │              server components + ISR cache                 │   Prisma
    │                                                            ├──► Redis (or an in-memory cache)
    └──────────────── client-side requests (cookies + CSRF) ────►├──► Cloudflare R2 (pictures)
-                                                                └──► Paystack, MTN MoMo, SMTP, WhatsApp
+                                                                └──► Paystack, SMTP, WhatsApp
 ```
 
 - **`backend/`**: Express 4 and TypeScript, compiled to CommonJS (imports keep a `.js` suffix). All business rules live here, in `src/services/`. Routes in `src/routes/` validate input with Zod and call a service.
@@ -46,6 +46,26 @@ The super admin can change the platform's name and tagline in **Settings**. They
 - After a save, the settings page calls `POST /site-refresh`, which clears the `site` tag so the next page shows the new name at once.
 
 `NEXT_PUBLIC_SITE_NAME` and `NEXT_PUBLIC_SITE_TAGLINE` are only fallbacks, for when the API cannot be reached.
+
+## Payments
+
+Customers pay by **mobile money** or **card** through Paystack, or choose **pay on delivery**. All the payment logic is in `backend/src/services/payment.service.ts`.
+
+1. `POST /api/orders` creates the order and reserves its stock. For an online payment, it also starts a Paystack transaction (`startPaystackPayment`) and answers with its access code. The web app opens Paystack's checkout over the shop's own page (Paystack InlineJS, `frontend/lib/paystack-checkout.ts`), so the buyer never leaves the site. If Paystack's script can't load, the buyer goes to Paystack's page instead.
+2. When the checkout closes (paid, cancelled or failed), the web app shows `/payment/callback`, which asks `GET /api/payments/paystack/verify/:reference` how it went. The popup's own "success" is never trusted. Meanwhile, Paystack's webhook (`/webhook/paystack`) reports the same payment. In production, webhooks are accepted only from Paystack's addresses (`PAYSTACK_WEBHOOK_IPS`) and with a valid signature.
+3. Both go through `applyPaystackTransaction`, which settles a payment **once**: it checks the amount and currency against the order, marks the payment paid, confirms the order, holds each seller's earnings in their wallet's pending balance, and emails the buyer and the sellers. Replays, and a webhook racing the return page, change nothing the second time.
+4. A declined payment leaves the order open: the customer can pay again from the return page or the order's page (`POST /api/payments/paystack/initialize`). Each attempt gets a new reference.
+5. Every 5 minutes, `payment-expiry.job.ts` checks orders not paid within `PAYMENT_WINDOW_MINUTES` (60) with Paystack. It settles those that were paid, and cancels the rest, which releases their stock and coupon. A mobile money prompt still waiting for approval gets one more window. Money that arrives after an order was cancelled is refunded automatically.
+
+6. Every day at 02:30, `payment-reconciliation.job.ts` compares yesterday's payments with Paystack's records (`payment-reconciliation.service.ts`). Payments whose webhook never arrived are settled. Payments we marked as paid that Paystack doesn't show as paid raise an alert.
+
+**Payment alerts** (`payment-alerts.service.ts`, admin page **Payment alerts**) record problems a person must look at: money that matches no order, an order paid twice, a wrong amount, a late payment whose automatic refund failed, and differences found by the daily check. Each is recorded once per kind and Paystack reference. The admin refunds it through Paystack or marks it resolved with a note, and both are written to the audit log.
+
+**Pay on delivery** orders are confirmed at once and need no payment step. The super admin can turn it off, or limit it to orders up to a set total (`pay-on-delivery.service.ts`). Checkout shows the limit, and `POST /api/orders` enforces it. The seller collects the money, and the platform fee is charged to their wallet when the order is delivered (`releaseSellerEarnings` in `seller-order.service.ts`).
+
+**Seller payouts** go only to the mobile money account saved in the seller's settings, which needs the seller's password to change. When it changes, Paystack's account check (`resolveMobileMoneyName`) looks up the name the number is registered to. A name that clearly doesn't match is refused (without revealing the registered name), and payouts to a new number can be requested only 24 hours after it was saved. Each payout records whether the name was confirmed, and the admin's Payouts page shows it.
+
+**Without `PAYSTACK_SECRET_KEY`** (development only), Paystack is simulated: instead of Paystack's checkout, the API shows a small checkout page (`/api/payments/sandbox/:reference`) with **Pay**, **Decline** and **Cancel**, so every path can be tried without keys. The simulated payments are kept in the API's memory, so restarting the API forgets them. With a test key (`sk_test_...`), payments go to Paystack's test mode, where Paystack's test cards and test mobile money numbers work.
 
 ## Conventions you will meet
 
