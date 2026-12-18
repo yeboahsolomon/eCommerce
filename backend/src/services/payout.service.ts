@@ -1,8 +1,8 @@
 import { randomBytes } from 'crypto';
 import prisma from '../config/database.js';
-import { config } from '../config/env.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { paystackService, PaystackRejectedError } from './paystack.service.js';
+import { platformName } from './branding.service.js';
 
 // ─────────────────────────────────────────────────────────────
 // Seller payouts: money leaving the platform.
@@ -110,7 +110,7 @@ export const payoutService = {
       await paystackService.initiateTransfer({
         amountInPesewas: payout.amount,
         recipientCode,
-        reason: `${config.appName} seller payout for ${payout.seller.businessName}`,
+        reason: `${platformName()} seller payout for ${payout.seller.businessName}`,
         reference,
       });
     } catch (error) {

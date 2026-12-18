@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ShieldCheck, Truck, Smartphone, RotateCcw } from "lucide-react";
-import { SITE } from "@/lib/site";
+import { getSite } from "@/lib/site-server";
 
 const BENEFITS = [
   { icon: ShieldCheck, text: "Buyer protection on every order" },
@@ -9,7 +9,8 @@ const BENEFITS = [
   { icon: RotateCcw, text: "Easy 7-day returns" },
 ];
 
-export default function AuthLayout({ children }: { children: React.ReactNode }) {
+export default async function AuthLayout({ children }: { children: React.ReactNode }) {
+  const site = await getSite();
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-100 p-4 sm:p-6">
       <div className="grid w-full max-w-4xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl md:grid-cols-[1fr_1.1fr]">
@@ -20,11 +21,11 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
 
           <Link href="/" className="relative flex items-center gap-3">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-xl font-bold text-blue-700 shadow-lg">
-              {SITE.logoLetter}
+              {site.logoLetter}
             </span>
             <span>
-              <span className="block text-xl font-bold leading-none">{SITE.name}</span>
-              <span className="text-xs font-medium uppercase tracking-widest text-blue-100">{SITE.tagline}</span>
+              <span className="block text-xl font-bold leading-none">{site.name}</span>
+              <span className="mt-1 block text-xs font-medium uppercase tracking-widest text-blue-100">{site.tagline}</span>
             </span>
           </Link>
 
@@ -45,7 +46,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </div>
 
           <p className="relative text-xs text-blue-100">
-            &copy; {new Date().getFullYear()} {SITE.name}
+            &copy; {new Date().getFullYear()} {site.name}
           </p>
         </aside>
 
@@ -54,9 +55,9 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           {/* Compact brand (mobile) */}
           <Link href="/" className="flex items-center justify-center gap-2 pt-8 md:hidden">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-lg font-bold text-white">
-              {SITE.logoLetter}
+              {site.logoLetter}
             </span>
-            <span className="text-lg font-bold text-slate-900">{SITE.name}</span>
+            <span className="text-lg font-bold text-slate-900">{site.name}</span>
           </Link>
           {children}
         </main>

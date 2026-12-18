@@ -1,11 +1,11 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../config/database.js";
-import { config } from '../config/env.js';
 import { momoService } from "./momo.service.js";
 import { paystackService } from "./paystack.service.js";
 import { payoutService } from "./payout.service.js";
 import { emailService } from "./email.service.js";
 import { failPaymentAndReleaseStock } from "./order-stock.service.js";
+import { platformName } from './branding.service.js';
 
 /** Money has already been taken for these; they are never settled again. */
 export const SETTLED_PAYMENT_STATUSES = ["SUCCESS", "REFUNDED", "PARTIALLY_REFUNDED"] as const;
@@ -108,7 +108,7 @@ export class PaymentService {
       externalId: order.orderNumber,
       payer: { partyIdType: "MSISDN", partyId: formattedPhone },
       payerMessage: `Payment for order ${order.orderNumber}`,
-      payeeNote: `${config.appName} order`,
+      payeeNote: `${platformName()} order`,
     });
 
     const payment = await prisma.payment.upsert({

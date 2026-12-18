@@ -5,11 +5,15 @@ import {
   Phone, Mail, MapPin, Clock, ChevronDown, ArrowRight,
 } from "lucide-react";
 import { SITE, telHref } from "@/lib/site";
+import { getSite } from "@/lib/site-server";
 
-export const metadata: Metadata = {
-  title: `Help Center | ${SITE.name}`,
-  description: `Answers to common questions about orders, payments, returns and selling on ${SITE.name}.`,
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { name } = await getSite();
+  return {
+    title: `Help Center | ${name}`,
+    description: `Answers to common questions about orders, payments, returns and selling on ${name}.`,
+  };
+}
 
 const QUICK_LINKS = [
   { icon: Package, title: "Track an order", text: "See the status of your orders", href: "/account/orders" },
@@ -18,7 +22,7 @@ const QUICK_LINKS = [
   { icon: UserCircle, title: "Account settings", text: "Profile, password and photo", href: "/account/settings" },
 ];
 
-const FAQ_SECTIONS: { id: string; icon: typeof Package; title: string; items: { q: string; a: React.ReactNode }[] }[] = [
+const faqSections = (name: string): { id: string; icon: typeof Package; title: string; items: { q: string; a: React.ReactNode }[] }[] => [
   {
     id: "orders",
     icon: Package,
@@ -89,7 +93,7 @@ const FAQ_SECTIONS: { id: string; icon: typeof Package; title: string; items: { 
     title: "Selling",
     items: [
       {
-        q: `How do I become a seller on ${SITE.name}?`,
+        q: `How do I become a seller on ${name}?`,
         a: <>Create an account, then <Link href="/seller/register" className="text-blue-600 hover:underline">apply to become a seller</Link>. Our team reviews each application, usually within 1–2 business days. You can follow its progress on the <Link href="/seller/status" className="text-blue-600 hover:underline">application status</Link> page.</>,
       },
       {
@@ -100,7 +104,8 @@ const FAQ_SECTIONS: { id: string; icon: typeof Package; title: string; items: { 
   },
 ];
 
-export default function HelpPage() {
+export default async function HelpPage() {
+  const { name } = await getSite();
   return (
     <main className="min-h-screen bg-gradient-to-b from-slate-50 to-white">
       {/* Header */}
@@ -117,7 +122,7 @@ export default function HelpPage() {
             <h1 className="text-3xl font-bold">Help Center</h1>
           </div>
           <p className="text-slate-300 text-sm max-w-2xl">
-            Find answers about orders, payments, returns and selling on {SITE.name}. Can&apos;t find what you need?{" "}
+            Find answers about orders, payments, returns and selling on {name}. Can&apos;t find what you need?{" "}
             <a href="#contact" className="text-yellow-400 hover:underline">Contact our team</a>.
           </p>
         </div>
@@ -145,7 +150,7 @@ export default function HelpPage() {
         {/* FAQ */}
         <section aria-labelledby="faq-heading" className="space-y-8">
           <h2 id="faq-heading" className="text-2xl font-bold text-slate-900">Frequently asked questions</h2>
-          {FAQ_SECTIONS.map(({ id, icon: Icon, title, items }) => (
+          {faqSections(name).map(({ id, icon: Icon, title, items }) => (
             <div key={id} id={id} className="scroll-mt-24">
               <h3 className="flex items-center gap-2 text-lg font-semibold text-slate-800 mb-3">
                 <Icon className="h-5 w-5 text-blue-600" />

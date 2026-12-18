@@ -1,25 +1,23 @@
 /**
  * Site-wide branding and contact details.
  *
- * Change the platform's name (or contact details) here, or override them per
- * environment in .env.local — e.g. NEXT_PUBLIC_SITE_NAME="AfriMart".
- * The backend has a matching APP_NAME setting for emails and payment notes.
+ * The platform's name and tagline are set by the super admin in Settings, and pages read
+ * them with getSite() (server) or useSite() (browser). The ones here are only fallbacks for
+ * when none was set or the API can't be reached: override them per environment in
+ * .env.local, e.g. NEXT_PUBLIC_SITE_NAME="AfriMart", matching the backend's APP_NAME
+ * (and NEXT_PUBLIC_SITE_TAGLINE, matching APP_TAGLINE).
  */
 
 const env = (value: string | undefined, fallback: string) => (value && value.trim() ? value.trim() : fallback);
 
-const name = env(process.env.NEXT_PUBLIC_SITE_NAME, 'GhanaMarket');
-
 export const SITE = {
-  name,
+  /** Fallback only: use getSite() or useSite() for the name to show */
+  defaultName: env(process.env.NEXT_PUBLIC_SITE_NAME, 'GhanaMarket'),
   /** Public address of the shop, without a trailing slash (sitemap, search engines) */
   url: env(process.env.NEXT_PUBLIC_SITE_URL, 'http://localhost:3000').replace(/\/+$/, ''),
-  /** Single letter used in the square logo mark */
-  logoLetter: name.charAt(0).toUpperCase(),
-  tagline: env(process.env.NEXT_PUBLIC_SITE_TAGLINE, 'Online Mall'),
+  /** Fallback only: use getSite() or useSite() for the tagline to show */
+  defaultTagline: env(process.env.NEXT_PUBLIC_SITE_TAGLINE, 'Online Mall'),
   description: env(process.env.NEXT_PUBLIC_SITE_DESCRIPTION, 'Best prices in West Africa'),
-  /** Name shown for products sold by the platform itself */
-  officialStoreName: `${name} Official` as string,
 
   contact: {
     email: env(process.env.NEXT_PUBLIC_SUPPORT_EMAIL, 'support@ghanamarket.com'),
@@ -44,3 +42,21 @@ export const SITE = {
 
 /** `tel:` href from a display phone number such as "+233 20 000 0000". */
 export const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, '')}`;
+
+/** The platform's name and tagline, and what follows from them. */
+export interface SiteBrand {
+  name: string;
+  /** Short phrase shown with the name */
+  tagline: string;
+  /** Single letter used in the square logo mark */
+  logoLetter: string;
+  /** Name shown for products sold by the platform itself */
+  officialStoreName: string;
+}
+
+export const siteBrand = (name: string, tagline: string = SITE.defaultTagline): SiteBrand => ({
+  name,
+  tagline,
+  logoLetter: name.charAt(0).toUpperCase(),
+  officialStoreName: `${name} Official`,
+});

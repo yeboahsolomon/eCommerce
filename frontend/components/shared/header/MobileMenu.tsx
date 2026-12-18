@@ -8,8 +8,8 @@ import { useEffect } from "react";
 import { cn } from "@/lib/utils";
 import UserAvatar from "@/components/shared/UserAvatar";
 
-import { SITE } from "@/lib/site";
 import { useLoginHref } from "@/lib/auth-redirect";
+import { useSite } from "@/context/SiteContext";
 interface Category {
   id: string;
   name: string;
@@ -25,6 +25,7 @@ interface MobileMenuProps {
 }
 
 export default function MobileMenu({ isOpen, onClose, categories, sellerApplication }: MobileMenuProps) {
+  const site = useSite();
   const { user, isAuthenticated, logout } = useAuth();
   const loginLink = useLoginHref();
 
@@ -62,9 +63,9 @@ export default function MobileMenu({ isOpen, onClose, categories, sellerApplicat
         <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
           <Link prefetch={false} href="/" onClick={onClose} className="flex items-center gap-2">
              <div className="h-8 w-8 rounded-lg bg-blue-600 flex items-center justify-center">
-               <span className="text-white font-bold text-lg">{SITE.logoLetter}</span>
+               <span className="text-white font-bold text-lg">{site.logoLetter}</span>
              </div>
-             <span className="font-bold text-lg text-slate-900">{SITE.name}</span>
+             <span className="font-bold text-lg text-slate-900">{site.name}</span>
           </Link>
           <button onClick={onClose} className="p-2 text-slate-500 hover:bg-slate-200 rounded-full">
             <X className="h-5 w-5" />

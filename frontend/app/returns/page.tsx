@@ -4,7 +4,10 @@ import Link from 'next/link';
 import { ArrowLeft, RotateCcw, Package, Clock, CheckCircle2, XCircle, AlertTriangle, Phone } from 'lucide-react';
 
 import { SITE, telHref } from "@/lib/site";
+import { useSite } from "@/context/SiteContext";
+
 export default function ReturnsPage() {
+  const site = useSite();
   return (
     <main className="min-h-screen bg-gradient-to-b from-slate-50 to-white">
       {/* Header */}
@@ -131,7 +134,7 @@ export default function ReturnsPage() {
               5. Seller Responsibilities
             </h2>
             <p className="text-slate-600 leading-relaxed">
-              Sellers on {SITE.name} are required to honour all valid return requests. {SITE.name} may intervene
+              Sellers on {site.name} are required to honour all valid return requests. {site.name} may intervene
               if a seller refuses a legitimate return. Repeated violations of the return policy by sellers may
               result in account suspension or termination.
             </p>

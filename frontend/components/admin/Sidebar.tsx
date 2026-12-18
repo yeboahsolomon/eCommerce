@@ -26,10 +26,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { SITE } from "@/lib/site";
 import { adminPagePrefetch } from "@/lib/admin-queries";
 import type { AdminBadges } from "@/types/admin";
 
+import { useSite } from "@/context/SiteContext";
 interface NavLink {
   href: string;
   label: string;
@@ -112,6 +112,7 @@ interface SidebarProps {
 }
 
 export default function Sidebar({ isMobileMenuOpen, badges }: SidebarProps) {
+  const site = useSite();
   const pathname = usePathname();
   const queryClient = useQueryClient();
   const storedCollapsed = useSyncExternalStore(subscribeCollapsed, readCollapsed, () => false);
@@ -144,7 +145,7 @@ export default function Sidebar({ isMobileMenuOpen, badges }: SidebarProps) {
             </div>
             <div className="overflow-hidden">
               <h1 className="font-bold text-white text-base tracking-tight whitespace-nowrap">
-                {SITE.name}
+                {site.name}
               </h1>
               <p className="text-[10px] text-green-400 uppercase tracking-widest font-semibold mt-0.5 whitespace-nowrap">
                 Admin Portal

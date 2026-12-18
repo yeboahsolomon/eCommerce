@@ -22,8 +22,10 @@ import MiniCart from "@/components/shared/header/MiniCart";
 import MobileMenu from "@/components/shared/header/MobileMenu";
 import { NotificationBell } from "@/components/dashboard/NotificationBell";
 
-import { SITE } from "@/lib/site";
+import { useSite } from "@/context/SiteContext";
+
 export default function Header() {
+  const site = useSite();
   const { itemCount, subtotal } = useCart();
   const { items: wishlistItems } = useWishlist();
   const { isAuthenticated, isLoading } = useAuth();
@@ -147,11 +149,11 @@ export default function Header() {
              {/* LOGO */}
              <Link href="/" className="flex items-center gap-2 group shrink-0">
                 <div className="h-9 w-9 lg:h-10 lg:w-10 rounded-xl bg-blue-600 flex items-center justify-center transform group-hover:scale-110 transition-transform duration-200 shadow-lg shadow-blue-600/20">
-                    <span className="text-white font-bold text-xl lg:text-2xl">{SITE.logoLetter}</span>
+                    <span className="text-white font-bold text-xl lg:text-2xl">{site.logoLetter}</span>
                 </div>
                 <div className="flex flex-col leading-none">
-                    <span className="font-bold text-lg lg:text-xl tracking-tight text-slate-900">{SITE.name}</span>
-                    {!isScrolled && <span className="text-[10px] text-slate-500 font-medium tracking-wider uppercase hidden sm:block">Online Mall</span>}
+                    <span className="font-bold text-lg lg:text-xl tracking-tight text-slate-900">{site.name}</span>
+                    {!isScrolled && <span title={site.tagline} className="text-[10px] text-slate-500 font-medium tracking-wider uppercase hidden sm:block max-w-[11rem] truncate">{site.tagline}</span>}
                 </div>
              </Link>
           </div>

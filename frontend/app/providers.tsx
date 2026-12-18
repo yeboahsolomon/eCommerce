@@ -7,10 +7,24 @@ import { useState } from "react";
 import { AuthProvider } from "@/context/AuthContext";
 import { CartProvider } from "@/context/CartContext";
 import { WishlistProvider } from "@/context/WishlistContext";
+import { SiteProvider } from "@/context/SiteContext";
 import { Toaster } from "sonner";
 
-/** state: data the server already fetched (the category menu), so it shows with the page */
-export default function Providers({ children, state }: { children: React.ReactNode; state?: DehydratedState }) {
+/**
+ * state: data the server already fetched (the category menu), so it shows with the page.
+ * siteName, siteTagline: the platform's name and tagline, as the super admin set them.
+ */
+export default function Providers({
+  children,
+  state,
+  siteName,
+  siteTagline,
+}: {
+  children: React.ReactNode;
+  state?: DehydratedState;
+  siteName: string;
+  siteTagline: string;
+}) {
   const [queryClient] = useState(() => new QueryClient({
     defaultOptions: {
       queries: {
@@ -21,6 +35,7 @@ export default function Providers({ children, state }: { children: React.ReactNo
   }));
 
   return (
+    <SiteProvider name={siteName} tagline={siteTagline}>
     <QueryClientProvider client={queryClient}>
       <HydrationBoundary state={state}>
       <AuthProvider>
@@ -34,5 +49,6 @@ export default function Providers({ children, state }: { children: React.ReactNo
       </HydrationBoundary>
       <ReactQueryDevtools initialIsOpen={false} />
     </QueryClientProvider>
+    </SiteProvider>
   );
 }

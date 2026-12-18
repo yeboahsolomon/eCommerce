@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { config } from '../config/env.js';
 import { prisma } from '../config/database.js';
+import { platformName } from './branding.service.js';
 
 // ============================================================
 // Email Service — Template-based with Handlebars
@@ -111,7 +112,7 @@ function renderEmail(template: string, context: Record<string, any>): string {
   const fullContext = {
     ...context,
     currentYear: new Date().getFullYear(),
-    platformName: config.appName,
+    platformName: platformName(),
     platformUrl: config.frontendUrl,
     supportEmail: config.supportEmail,
   };
@@ -272,7 +273,7 @@ class EmailService {
     }
 
     const info = await this.transporter!.sendMail({
-      from: config.emailFrom,
+      from: config.emailFromOverride || { name: platformName(), address: config.emailFromAddress },
       to,
       subject,
       html,
@@ -287,7 +288,7 @@ class EmailService {
     const verificationUrl = `${config.frontendUrl}/verify-email?token=${token}`;
     await this.sendTemplateEmail({
       to,
-      subject: `Verify your ${config.appName} account`,
+      subject: `Verify your ${platformName()} account`,
       template: 'email-verification',
       context: { name, verificationUrl },
       metadata: { type: 'verification' },
@@ -298,7 +299,7 @@ class EmailService {
     const resetUrl = `${config.frontendUrl}/auth/reset-password/${token}`;
     await this.sendTemplateEmail({
       to,
-      subject: `Reset your ${config.appName} password`,
+      subject: `Reset your ${platformName()} password`,
       template: 'password-reset',
       context: { name, resetUrl },
       metadata: { type: 'password_reset' },
@@ -308,7 +309,7 @@ class EmailService {
   async sendWelcomeEmail(to: string, name: string): Promise<void> {
     await this.sendTemplateEmail({
       to,
-      subject: `Welcome to ${config.appName}! 🎉`,
+      subject: `Welcome to ${platformName()}! 🎉`,
       template: 'welcome',
       context: { name },
       metadata: { type: 'welcome' },
@@ -320,7 +321,7 @@ class EmailService {
   async sendApplicationReceivedEmail(to: string, name: string, storeName: string): Promise<void> {
     await this.sendTemplateEmail({
       to,
-      subject: `Seller Application Received — ${config.appName} 🏪`,
+      subject: `Seller Application Received — ${platformName()} 🏪`,
       template: 'seller-application-received',
       context: { name, storeName },
       metadata: { type: 'seller_application', storeName },
@@ -331,7 +332,7 @@ class EmailService {
     // Admin emails use inline HTML (simple notification)
     await this.sendTemplateEmail({
       to: adminEmail,
-      subject: `New Seller Application: ${storeName} — ${config.appName} Admin`,
+      subject: `New Seller Application: ${storeName} — ${platformName()} Admin`,
       template: 'seller-application-received',
       context: {
         name: 'Admin',
@@ -347,7 +348,7 @@ class EmailService {
   async sendApplicationApprovedEmail(to: string, name: string, storeName: string): Promise<void> {
     await this.sendTemplateEmail({
       to,
-      subject: `Congratulations! Your Seller Application is Approved 🎉 — ${config.appName}`,
+      subject: `Congratulations! Your Seller Application is Approved 🎉 — ${platformName()}`,
       template: 'seller-approved',
       context: { name, storeName },
       metadata: { type: 'seller_approved', storeName },
@@ -357,7 +358,7 @@ class EmailService {
   async sendApplicationRejectedEmail(to: string, name: string, reason: string): Promise<void> {
     await this.sendTemplateEmail({
       to,
-      subject: `Seller Application Update — ${config.appName}`,
+      subject: `Seller Application Update — ${platformName()}`,
       template: 'seller-rejected',
       context: { name, reason },
       metadata: { type: 'seller_rejected' },
@@ -368,7 +369,7 @@ class EmailService {
     // Reuse seller-application-received with different context
     await this.sendTemplateEmail({
       to,
-      subject: `Additional Information Needed — ${config.appName} Seller Application`,
+      subject: `Additional Information Needed — ${platformName()} Seller Application`,
       template: 'seller-application-received',
       context: { name, storeName: 'your application', isInfoRequest: true, notes },
       metadata: { type: 'info_requested' },
@@ -398,7 +399,7 @@ class EmailService {
   async sendAbandonedCartEmail(to: string, name: string, checkoutUrl: string): Promise<void> {
     await this.sendTemplateEmail({
        to,
-       subject: `Your cart misses you! 🛒 — ${config.appName}`,
+       subject: `Your cart misses you! 🛒 — ${platformName()}`,
        template: "abandoned-cart",
        context: { name, checkoutUrl },
        metadata: { type: "abandoned_cart" },
@@ -417,7 +418,7 @@ class EmailService {
     const { to, ...context } = params;
     await this.sendTemplateEmail({
       to,
-      subject: `${params.heading} — ${config.appName}`,
+      subject: `${params.heading} — ${platformName()}`,
       template: 'shopper-update',
       context,
       metadata: { type: 'shopper_update' },
@@ -522,7 +523,7 @@ class EmailService {
     const itemName = params.variantName ? `${params.productName} (${params.variantName})` : params.productName;
     await this.sendTemplateEmail({
        to: params.to,
-       subject: `Low Stock Alert: ${itemName} — ${config.appName}`,
+       subject: `Low Stock Alert: ${itemName} — ${platformName()}`,
        template: "low-stock-alert",
        context: { ...params, itemName },
        metadata: { type: "low_stock_alert", productName: params.productName },

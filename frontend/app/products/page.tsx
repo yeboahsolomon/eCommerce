@@ -1,14 +1,17 @@
 import type { Metadata } from "next";
 import ProductsClient from "./ProductsClient";
 import { serverGet } from "@/lib/server-api";
-import { SITE } from "@/lib/site";
+import { getSite } from "@/lib/site-server";
 import type { Pagination, Product } from "@/types";
 
-export const metadata: Metadata = {
-  title: `All products | ${SITE.name}`,
-  description: `Browse every product on ${SITE.name}: phones, fashion, home, groceries and more from trusted Ghanaian sellers.`,
-  alternates: { canonical: "/products" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { name } = await getSite();
+  return {
+    title: `All products | ${name}`,
+    description: `Browse every product on ${name}: phones, fashion, home, groceries and more from trusted Ghanaian sellers.`,
+    alternates: { canonical: "/products" },
+  };
+}
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 

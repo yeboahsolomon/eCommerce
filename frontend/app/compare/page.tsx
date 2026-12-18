@@ -8,10 +8,11 @@ import { Stars } from "@/components/product/ProductReviews";
 import { useCart } from "@/context/CartContext";
 import { api } from "@/lib/api";
 import { clearCompare, MAX_COMPARE, removeFromCompare, useCompare } from "@/lib/compare";
-import { SITE } from "@/lib/site";
 import { variantInStock } from "@/lib/utils";
 import type { Product } from "@/types";
 
+import { useSite } from "@/context/SiteContext";
+import type { SiteBrand } from "@/lib/site";
 const cedis = (pesewas: number) =>
   `₵${(pesewas / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -31,7 +32,7 @@ function price(p: Product) {
   );
 }
 
-const ROWS: [label: string, value: (p: Product) => React.ReactNode][] = [
+const ROWS: [label: string, value: (p: Product, site: SiteBrand) => React.ReactNode][] = [
   ["Price", price],
   ["Rating", (p) => p.reviewCount
     ? (
@@ -48,12 +49,13 @@ const ROWS: [label: string, value: (p: Product) => React.ReactNode][] = [
     : typeof p.deliveryFeeInPesewas === "number" ? cedis(p.deliveryFeeInPesewas) : "Worked out at checkout from your location"],
   ["Options", (p) => p.variants?.length ? p.variants.map((v) => v.name).join(", ") : "None"],
   ["Category", (p) => p.category?.name ?? "—"],
-  ["Seller", (p) => p.seller?.businessName ?? SITE.officialStoreName],
+  ["Seller", (p, site) => p.seller?.businessName ?? site.officialStoreName],
   ["Ships from", (p) => p.seller?.ghanaRegion ?? "—"],
   ["Description", (p) => p.description ? <span className="line-clamp-8 whitespace-pre-line">{p.description}</span> : "—"],
 ];
 
 export default function ComparePage() {
+  const site = useSite();
   const picked = useCompare();
   const { addItem } = useCart();
   // Loaded fresh, so prices and stock are today's. null = no longer on sale.
@@ -156,7 +158,7 @@ export default function ComparePage() {
                   const product = results[i].data;
                   return (
                     <td key={item.id} className="border-l border-slate-100 p-3 sm:p-4 break-words">
-                      {product ? value(product) : "—"}
+                      {product ? value(product, site) : "—"}
                     </td>
                   );
                 })}

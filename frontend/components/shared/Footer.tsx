@@ -10,6 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
 import { SITE,telHref } from "@/lib/site";
+import { useSite } from "@/context/SiteContext";
 const FOOTER_LINKS = {
   shop: [
     { label: "Shop All Products", href: "/products" },
@@ -42,6 +43,7 @@ const PAYMENT_METHODS = [
 ];
 
 export default function Footer() {
+  const site = useSite();
   const { isAuthenticated } = useAuth();
 
   const { data: sellerApplication } = useQuery({
@@ -89,11 +91,11 @@ export default function Footer() {
             <div className="flex flex-col gap-4">
               <div className="flex items-center gap-3">
                 <div className="h-12 w-12 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-600/20 text-white font-bold text-2xl">
-                  {SITE.logoLetter}
+                  {site.logoLetter}
                 </div>
                 <div>
-                  <h3 className="text-xl font-bold leading-none tracking-tight text-white">{SITE.name}</h3>
-                  <span className="text-xs text-blue-200 uppercase tracking-widest font-medium">Online Mall</span>
+                  <h3 className="text-xl font-bold leading-none tracking-tight text-white">{site.name}</h3>
+                  <span className="mt-1 block text-xs text-blue-200 uppercase tracking-widest font-medium">{site.tagline}</span>
                 </div>
               </div>
               
@@ -114,7 +116,7 @@ export default function Footer() {
                       href={social.href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      aria-label={`${SITE.name} on ${social.label}`}
+                      aria-label={`${site.name} on ${social.label}`}
                       className={`${social.bg} h-8 w-8 rounded-full flex items-center justify-center text-white hover:scale-110 transition-transform shadow-md`}
                     >
                       <social.icon className="h-4 w-4" />
@@ -253,7 +255,7 @@ export default function Footer() {
         {/* Bottom Bar */}
         <div className="mt-8 pt-8 border-t border-slate-800/50 flex flex-col sm:flex-row justify-between items-center gap-4">
           <p className="text-xs text-slate-500">
-            &copy; {new Date().getFullYear()} {SITE.name}. Serving Jaman South with pride.
+            &copy; {new Date().getFullYear()} {site.name}. Serving Jaman South with pride.
           </p>
           <div className="flex items-center gap-6 text-xs text-slate-500 font-medium">
             <Link prefetch={false} href="/privacy" className="hover:text-yellow-400 transition-colors">Privacy</Link>

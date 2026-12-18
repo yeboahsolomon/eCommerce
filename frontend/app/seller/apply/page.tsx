@@ -14,7 +14,7 @@ import Image from "next/image";
 import { GHANA_REGIONS } from "@/lib/constants";
 import OptionPicker from "@/components/ui/OptionPicker";
 
-import { SITE } from "@/lib/site";
+import { useSite } from "@/context/SiteContext";
 // ==================== SCHEMAS ====================
 
 const step1Schema = z.object({
@@ -60,6 +60,7 @@ interface StepProps {
 // ==================== COMPONENTS ====================
 
 export default function SellerApplyPage() {
+  const site = useSite();
   const router = useRouter();
   const { isAuthenticated } = useAuth();
   const [step, setStep] = useState(1);
@@ -159,7 +160,7 @@ export default function SellerApplyPage() {
       <div className="max-w-3xl mx-auto">
         <div className="mb-10 text-center">
           <h1 className="text-3xl font-bold text-slate-900">Become a Seller</h1>
-          <p className="mt-2 text-slate-600">Start your selling journey on {SITE.name} in 5 easy steps.</p>
+          <p className="mt-2 text-slate-600">Start your selling journey on {site.name} in 5 easy steps.</p>
         </div>
 
         {/* Progress Steps */}

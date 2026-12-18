@@ -5,6 +5,7 @@ import ProductClient from "./ProductClientComponent";
 
 import { jsonLd } from "@/lib/json-ld";
 import { SITE } from "@/lib/site";
+import { getSite } from "@/lib/site-server";
 import type { Product } from "@/types";
 type Props = {
   params: Promise<{ id: string }>
@@ -15,6 +16,7 @@ type Props = {
 const getProduct = cache(async (id: string) => (await serverGet<{ product: Product }>(`/products/${encodeURIComponent(id)}`, 60)).data?.product ?? null);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const site = await getSite();
   const { id } = await params;
   
   try {
@@ -22,11 +24,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     if (product) {
        return {
          alternates: { canonical: `/product/${product.slug}` },
-         title: product.metaTitle || `${product.name} | ${SITE.name}`,
-         description: product.metaDescription || product.description?.substring(0, 160) || `Buy ${product.name} on ${SITE.name}`,
+         title: product.metaTitle || `${product.name} | ${site.name}`,
+         description: product.metaDescription || product.description?.substring(0, 160) || `Buy ${product.name} on ${site.name}`,
          openGraph: {
-           title: product.metaTitle || `${product.name} | ${SITE.name}`,
-           description: product.metaDescription || product.description?.substring(0, 160) || `Buy ${product.name} on ${SITE.name}`,
+           title: product.metaTitle || `${product.name} | ${site.name}`,
+           description: product.metaDescription || product.description?.substring(0, 160) || `Buy ${product.name} on ${site.name}`,
            images: product.images?.[0]?.url ? [product.images[0].url] : [],
          },
        };
@@ -36,8 +38,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   return {
-    title: `Product | ${SITE.name}`,
-    description: `View product details on ${SITE.name}.`,
+    title: `Product | ${site.name}`,
+    description: `View product details on ${site.name}.`,
     // Missing or hidden: nothing here for search engines
     robots: { index: false },
   };

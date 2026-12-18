@@ -1,10 +1,13 @@
 import { Metadata } from 'next';
+import { getSite } from "@/lib/site-server";
 
-import { SITE } from "@/lib/site";
-export const metadata: Metadata = {
-  title: `Admin Portal Login | ${SITE.name}`,
-  description: 'Restricted area. Authorized personnel only.',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { name } = await getSite();
+  return {
+    title: `Admin Portal Login | ${name}`,
+    description: 'Restricted area. Authorized personnel only.',
+  };
+}
 
 export default function AdminLoginLayout({
   children,

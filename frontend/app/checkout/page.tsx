@@ -18,8 +18,8 @@ import { toast } from "sonner";
 import PhoneVerificationModal from "@/components/auth/PhoneVerificationModal";
 
 
-import { SITE } from "@/lib/site";
 import { loginHref } from "@/lib/auth-redirect";
+import { useSite } from "@/context/SiteContext";
 /** Delivery details typed so far, kept for this tab so a detour through login doesn't lose them. */
 const CHECKOUT_DRAFT_KEY = "checkout-draft";
 
@@ -83,6 +83,7 @@ export default function CheckoutPage() {
 }
 
 function CheckoutContent() {
+  const site = useSite();
   const { cart, subtotal, clearCart, isLoading: isCartLoading } = useCart();
   const { user, isAuthenticated, isLoading: isAuthLoading, checkAuth } = useAuth();
   const items = useMemo(() => cart?.items || [], [cart?.items]);
@@ -223,14 +224,14 @@ function CheckoutContent() {
   const groupedItemsMap = useMemo(() => {
     return items.reduce((acc, item) => {
       const sellerId = item.product.seller?.id || 'GHANA_MARKET';
-      const sellerName = item.product.seller?.businessName || SITE.officialStoreName;
+      const sellerName = item.product.seller?.businessName || site.officialStoreName;
       if (!acc.has(sellerId)) {
         acc.set(sellerId, { name: sellerName, items: [] });
       }
       acc.get(sellerId)!.items.push(item);
       return acc;
     }, new Map<string, { name: string; items: typeof items }>());
-  }, [items]);
+  }, [items, site.officialStoreName]);
 
 
   async function onSubmit(data: CheckoutFormValues) {

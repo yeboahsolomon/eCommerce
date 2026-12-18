@@ -4,7 +4,10 @@ import Link from 'next/link';
 import { ArrowLeft, Shield, Eye, Database, Lock, UserCheck, Bell } from 'lucide-react';
 
 import { SITE } from "@/lib/site";
+import { useSite } from "@/context/SiteContext";
+
 export default function PrivacyPage() {
+  const site = useSite();
   return (
     <main className="min-h-screen bg-gradient-to-b from-slate-50 to-white">
       {/* Header */}
@@ -142,7 +145,7 @@ export default function PrivacyPage() {
               <a href={`mailto:${SITE.contact.privacyEmail}`} className="text-blue-600 hover:underline">
                 {SITE.contact.privacyEmail}
               </a>{' '}
-              or write to: {SITE.name}, Drobo Main Market Road, Jaman South, Bono Region, Ghana.
+              or write to: {site.name}, Drobo Main Market Road, Jaman South, Bono Region, Ghana.
             </p>
           </section>
 

@@ -1143,6 +1143,10 @@ model SuperAdmin {
 
 model PlatformSettings {
   id                    String   @id @default("global") // Single row pattern
+  // The platform's name, set by the super admin. Empty: the APP_NAME setting is used.
+  platformName          String?  @db.VarChar(40)
+  // Short phrase shown with the name. Empty: the APP_TAGLINE setting is used.
+  platformTagline       String?  @db.VarChar(60)
   commissionRate        Float    @default(5.0)
   maintenanceMode       Boolean  @default(false)
   autoApproveSellers    Boolean  @default(false)

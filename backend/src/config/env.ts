@@ -6,6 +6,7 @@ dotenv.config();
 const envSchema = z.object({
   // Branding — the platform's public name, used in emails, API docs and payment notes
   APP_NAME: z.string().default('GhanaMarket'),
+  APP_TAGLINE: z.string().default('Online Mall'),
   SUPPORT_EMAIL: z.string().email().default('support@ghanamarket.com'),
 
   // Server
@@ -40,7 +41,7 @@ const envSchema = z.object({
   SMTP_PORT: z.string().default('587'),
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
-  EMAIL_FROM: z.string().optional(), // defaults to "<APP_NAME> <noreply@ghanamarket.com>"
+  EMAIL_FROM: z.string().optional(), // defaults to "<platform name> <noreply@ghanamarket.com>"
 
   // Admin
   // Signs admin sessions. Must match ADMIN_JWT_SECRET in the frontend.
@@ -103,6 +104,7 @@ const env = _env.data;
 
 export const config = {
   appName: env.APP_NAME,
+  appTagline: env.APP_TAGLINE,
   supportEmail: env.SUPPORT_EMAIL,
   port: parseInt(env.PORT, 10),
   nodeEnv: env.NODE_ENV,
@@ -118,7 +120,9 @@ export const config = {
   smtpPort: parseInt(env.SMTP_PORT, 10),
   smtpUser: env.SMTP_USER,
   smtpPass: env.SMTP_PASS,
-  emailFrom: env.EMAIL_FROM || `${env.APP_NAME} <noreply@ghanamarket.com>`,
+  /** A fixed sender from EMAIL_FROM; without it emails come from the platform's current name */
+  emailFromOverride: env.EMAIL_FROM,
+  emailFromAddress: 'noreply@ghanamarket.com',
   
   emailVerificationExpiresIn: 24 * 60 * 60 * 1000,
   passwordResetExpiresIn: 60 * 60 * 1000,

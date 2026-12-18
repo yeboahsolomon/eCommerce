@@ -6,6 +6,7 @@ import { comparePassword, generateSecureToken } from '../utils/helpers.js';
 import { emailService } from './email.service.js';
 import { PLATFORM_SELLER_SLUG } from './order.service.js';
 import { OPEN_RETURN, RETURN_WINDOW_DAYS } from './return.service.js';
+import { platformName } from './branding.service.js';
 
 const RETURN_WINDOW_MS = RETURN_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 
@@ -49,7 +50,7 @@ async function deletionBlockers(db: Db, userId: string): Promise<string[]> {
   if (disputes) blockers.push(`You have ${count(disputes, 'reported problem', 'reported problems')} our team is still looking at.`);
   if (!store) return blockers;
 
-  if (store.slug === PLATFORM_SELLER_SLUG) blockers.push(`This account runs the official ${config.appName} store. Contact support.`);
+  if (store.slug === PLATFORM_SELLER_SLUG) blockers.push(`This account runs the official ${platformName()} store. Contact support.`);
   const sellerId = store.id;
   const [openSales, returnableSales, saleReturns, saleDisputes, payouts] = await Promise.all([
     db.sellerOrder.count({ where: { sellerId, status: { in: ['PENDING', 'PROCESSING', 'SHIPPED'] } } }),
@@ -255,7 +256,7 @@ export const accountService = {
       // sendDirect keeps no log, so the address isn't stored again.
       .sendDirect({
         to: user.email,
-        subject: `Your ${config.appName} account was deleted`,
+        subject: `Your ${platformName()} account was deleted`,
         template: 'shopper-update',
         context: {
           name: user.firstName,

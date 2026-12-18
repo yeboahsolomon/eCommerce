@@ -9,12 +9,12 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api";
  * page costs the API one request a minute rather than one per visitor.
  * Never for anything personal: no cookies are sent.
  */
-export async function serverGet<T>(path: string, revalidate: number): Promise<ApiResponse<T>> {
+export async function serverGet<T>(path: string, revalidate: number, tags?: string[]): Promise<ApiResponse<T>> {
   try {
     const key = await webServerKey();
     const res = await fetch(`${API_URL}${path}`, {
       headers: key ? { "X-Web-Server-Key": key } : {},
-      next: { revalidate },
+      next: { revalidate, tags },
       // A slow API must not hold a page (or a build) for long
       signal: AbortSignal.timeout(8000),
     });

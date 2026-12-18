@@ -9,13 +9,13 @@ import AnnouncementBanner from "@/components/shared/AnnouncementBanner";
 import { NotificationBell } from "@/components/dashboard/NotificationBell";
 import { useAuth } from "@/context/AuthContext";
 import { loginHref } from "@/lib/auth-redirect";
-import { SITE } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { BOTTOM_NAV, DASHBOARD, NAV_GROUPS, isCurrent, type NavItem } from "./nav";
 import { useTasks } from "./queries";
 import { Loading } from "./ui";
 import { useStore } from "./useStore";
 
+import { useSite } from "@/context/SiteContext";
 /** The seller dashboard's own frame: menu, top bar and, on phones, a bottom bar. */
 export default function SellerShell({ children }: { children: ReactNode }) {
   const { user, isAuthenticated, isLoading } = useAuth();
@@ -104,6 +104,7 @@ function ViewStoreLink() {
 }
 
 function Sidebar({ open, onClose, pathname }: { open: boolean; onClose: () => void; pathname: string }) {
+  const site = useSite();
   const { logout } = useAuth();
   const footerLink = "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-blue-100 hover:bg-white/10 hover:text-white rail:flex-col rail:gap-1 rail:px-1 rail:py-2 rail:text-[11px]";
   return (
@@ -116,9 +117,9 @@ function Sidebar({ open, onClose, pathname }: { open: boolean; onClose: () => vo
       )}
     >
       <div className="flex h-16 shrink-0 items-center justify-between px-5 rail:justify-center rail:px-0">
-        <Link href={DASHBOARD} aria-label={`${SITE.name} seller dashboard`} className="rounded text-white">
-          <span className="hidden h-10 w-10 items-center justify-center rounded-lg bg-amber-400 text-lg font-bold text-blue-950 rail:flex">{SITE.name[0]}</span>
-          <span className="block font-bold leading-tight rail:hidden">{SITE.name}</span>
+        <Link href={DASHBOARD} aria-label={`${site.name} seller dashboard`} className="rounded text-white">
+          <span className="hidden h-10 w-10 items-center justify-center rounded-lg bg-amber-400 text-lg font-bold text-blue-950 rail:flex">{site.name[0]}</span>
+          <span className="block font-bold leading-tight rail:hidden">{site.name}</span>
           <span className="block text-sm text-amber-400 rail:hidden">Seller dashboard</span>
         </Link>
         <button type="button" onClick={onClose} aria-label="Close menu" className="rounded-lg p-2 text-blue-100 hover:bg-white/10 md:hidden">

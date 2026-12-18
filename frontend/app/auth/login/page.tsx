@@ -15,8 +15,8 @@ import { PasswordInput } from "@/components/ui/PasswordInput";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { useAuth } from "@/context/AuthContext";
 import { getSafeRedirect } from "@/lib/auth-redirect";
-import { SITE } from "@/lib/site";
 
+import { useSite } from "@/context/SiteContext";
 const loginSchema = z.object({
   email: z.string().trim().email("Please enter a valid email address"),
   password: z.string().min(1, "Password is required"),
@@ -57,6 +57,7 @@ function ContextBanner({ redirect, reason }: { redirect: string; reason: string 
 }
 
 function LoginForm() {
+  const site = useSite();
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTo = getSafeRedirect(searchParams.get("redirect"));
@@ -128,7 +129,7 @@ function LoginForm() {
     <div className="px-6 py-8 sm:px-10 sm:py-12">
       <div className="mb-6 space-y-1">
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">Welcome back</h1>
-        <p className="text-sm text-slate-500">Sign in to your {SITE.name} account</p>
+        <p className="text-sm text-slate-500">Sign in to your {site.name} account</p>
       </div>
 
       <div className="space-y-5">
@@ -211,7 +212,7 @@ function LoginForm() {
         </form>
 
         <p className="text-center text-sm text-slate-500">
-          New to {SITE.name}?{" "}
+          New to {site.name}?{" "}
           <Link href={registerHref} className="font-semibold text-blue-600 hover:underline">
             Create an account
           </Link>

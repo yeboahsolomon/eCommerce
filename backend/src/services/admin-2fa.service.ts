@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import QRCode from 'qrcode';
 import prisma from '../config/database.js';
 import { config } from '../config/env.js';
+import { platformName } from './branding.service.js';
 import {
   buildOtpAuthUri,
   generateTotpSecret,
@@ -94,7 +95,7 @@ export const admin2faService = {
       data: { twoFactorPendingSecret: encryptSecret(secret) },
     });
 
-    const issuer = `${config.appName} Admin`;
+    const issuer = `${platformName()} Admin`;
     const otpauthUrl = buildOtpAuthUri(secret, admin.email, issuer);
     const qrCodeDataUrl = await QRCode.toDataURL(otpauthUrl, { margin: 1, width: 240 });
 

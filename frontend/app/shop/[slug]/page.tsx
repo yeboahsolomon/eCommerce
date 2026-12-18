@@ -11,6 +11,7 @@ import type { Pagination, Product } from "@/types";
 import type { PublicStore } from "@/types/seller";
 import { jsonLd } from "@/lib/json-ld";
 import { SITE } from "@/lib/site";
+import { getSite } from "@/lib/site-server";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -28,9 +29,10 @@ const getStore = cache(async (slug: string) => {
 });
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const site = await getSite();
   const store = await getStore((await params).slug);
-  const title = `${store.businessName} | ${SITE.name}`;
-  const description = store.description?.substring(0, 160) || `Shop from ${store.businessName} on ${SITE.name}.`;
+  const title = `${store.businessName} | ${site.name}`;
+  const description = store.description?.substring(0, 160) || `Shop from ${store.businessName} on ${site.name}.`;
   const image = store.bannerUrl ?? store.logoUrl;
   return {
     title,

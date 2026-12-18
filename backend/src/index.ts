@@ -30,6 +30,7 @@ import adminRouter from './routes/admin/index.js';
 import searchRoutes from './routes/search.routes.js';
 import sellerRoutes from './routes/seller.routes.js';
 import storeRoutes from './routes/stores.routes.js';
+import siteRoutes from './routes/site.routes.js';
 import sellerAnalyticsRoutes from './routes/seller-analytics.routes.js';
 import sellerCouponRoutes from './routes/seller-coupons.routes.js';
 import userRoutes from './routes/user.routes.js';
@@ -193,6 +194,7 @@ app.use('/api/seller/coupons', sellerCouponRoutes);
 // Seller routes
 app.use('/api/seller', sellerRoutes);
 app.use('/api/stores', storeRoutes);
+app.use('/api/site', siteRoutes);
 
 // API Documentation
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {

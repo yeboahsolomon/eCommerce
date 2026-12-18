@@ -285,7 +285,7 @@ export const adminApi = {
     return request<PlatformSettings>('GET', '/admin/settings/config');
   },
 
-  async updateAdminConfig(data: Pick<PlatformSettings, 'commissionRate'>) {
+  async updateAdminConfig(data: Partial<Pick<PlatformSettings, 'commissionRate' | 'platformName' | 'platformTagline'>>) {
     return request<PlatformSettings>('PUT', '/admin/settings/config', data);
   },
 

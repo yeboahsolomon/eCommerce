@@ -9,7 +9,7 @@ import ConfirmationModal from '@/components/admin/ConfirmationModal';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
 import type { Coupon } from '@/types';
-import { SITE } from '@/lib/site';
+import { useSite } from "@/context/SiteContext";
 import {
 Tag,Plus,Search,Edit2,Trash2,Check,X,
 Percent,DollarSign,Copy,ChevronLeft,ChevronRight
@@ -55,6 +55,7 @@ function isExpired(coupon: Coupon) {
 }
 
 export default function AdminCouponsPage() {
+  const site = useSite();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -266,7 +267,7 @@ export default function AdminCouponsPage() {
                             </>
                           )}
                         </div>
-                        <p className="text-xs text-slate-500">{coupon.paidByPlatform ? `Paid by ${SITE.name}` : 'Paid by sellers'}</p>
+                        <p className="text-xs text-slate-500">{coupon.paidByPlatform ? `Paid by ${site.name}` : 'Paid by sellers'}</p>
                       </td>
                       <td className="py-3 px-4 text-slate-400 hidden md:table-cell">
                         {coupon.minOrderInPesewas ? `GH₵${(coupon.minOrderInPesewas / 100).toFixed(2)}` : '—'}
@@ -459,7 +460,7 @@ export default function AdminCouponsPage() {
                   className="w-full bg-slate-900 border border-slate-600 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="sellers">The sellers</option>
-                  <option value="platform">{SITE.name}</option>
+                  <option value="platform">{site.name}</option>
                 </select>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {form.paidByPlatform

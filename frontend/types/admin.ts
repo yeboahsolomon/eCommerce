@@ -509,6 +509,14 @@ export interface AdminAccount {
 /** GET/PUT /admin/settings/config (single "global" row) */
 export interface PlatformSettings {
   id: string;
+  /** The name the super admin set; null: defaultPlatformName is used */
+  platformName: string | null;
+  /** The APP_NAME setting on the server */
+  defaultPlatformName: string;
+  /** The tagline the super admin set; null: defaultPlatformTagline is used */
+  platformTagline: string | null;
+  /** The APP_TAGLINE setting on the server */
+  defaultPlatformTagline: string;
   commissionRate: number;
   updatedAt: string;
   updatedBy: string | null;

@@ -3,7 +3,7 @@ import { cache } from 'react';
 import { notFound } from 'next/navigation';
 import CategoryClient, { type CategoryPageData } from "./CategoryClient";
 import { serverGet } from "@/lib/server-api";
-import { SITE } from "@/lib/site";
+import { getSite } from "@/lib/site-server";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -21,12 +21,13 @@ const getCategory = cache(async (slug: string) => {
 });
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const site = await getSite();
   const { slug } = await params;
   const data = await getCategory(slug);
   const name = data?.category.name ?? slug.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
-  const title = `${name} | ${SITE.name}`;
+  const title = `${name} | ${site.name}`;
   const description = data?.category.description?.slice(0, 160)
-    || `Shop ${name} on ${SITE.name}: the best prices from trusted Ghanaian sellers, delivered across Ghana.`;
+    || `Shop ${name} on ${site.name}: the best prices from trusted Ghanaian sellers, delivered across Ghana.`;
   return {
     title,
     description,

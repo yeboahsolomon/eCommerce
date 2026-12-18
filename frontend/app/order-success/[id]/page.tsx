@@ -11,8 +11,10 @@ import {
 import { toast } from "sonner";
 import Image from "next/image";
 
-import { SITE } from "@/lib/site";
+import { useSite } from "@/context/SiteContext";
+
 export default function OrderSuccessPage({ params }: { params: Promise<{ id: string }> }) {
+  const site = useSite();
   const { id } = use(params);
   const [order, setOrder] = useState<Order | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -63,7 +65,7 @@ export default function OrderSuccessPage({ params }: { params: Promise<{ id: str
           </div>
           <h1 className="text-3xl font-extrabold text-slate-900 mb-2">Order Placed Successfully!</h1>
           <p className="text-slate-500 text-lg">
-            Thank you for shopping on {SITE.name}. We&apos;re getting your order ready.
+            Thank you for shopping on {site.name}. We&apos;re getting your order ready.
           </p>
         </div>
 
@@ -102,7 +104,7 @@ export default function OrderSuccessPage({ params }: { params: Promise<{ id: str
                     if (order?.items) {
                       order.items.forEach((item) => {
                         const sellerOrderId = item.sellerOrderId || 'PLATFORM';
-                        let sellerName = SITE.officialStoreName;
+                        let sellerName = site.officialStoreName;
                         
                         if (sellerOrderId !== 'PLATFORM' && order.sellerOrders) {
                           const matchedSellerOrder = order.sellerOrders.find(so => so.id === sellerOrderId);

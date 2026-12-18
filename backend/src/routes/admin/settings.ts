@@ -8,6 +8,16 @@ import { validate } from '../../middleware/validate.middleware.js';
 import { adminAuthService } from '../../services/admin-auth.service.js';
 import { removeSampleData, sampleDataStatus } from '../../services/sample-data.service.js';
 import { asyncHandler } from '../../utils/async-handler.js';
+import { config } from '../../config/env.js';
+import {
+  PLATFORM_NAME_MAX,
+  PLATFORM_NAME_PATTERN,
+  PLATFORM_SELLER_SLUG,
+  PLATFORM_TAGLINE_MAX,
+  PLATFORM_TAGLINE_PATTERN,
+  officialStoreName,
+  rememberBranding,
+} from '../../services/branding.service.js';
 
 const router = Router();
 
@@ -24,7 +34,46 @@ const updateProfileSchema = z.object({
 // PlatformSettings also has maintenanceMode, autoApproveSellers,
 // maxProductsPerSeller and payoutProcessingDays, but nothing reads them, so
 // they can't be changed here until something does.
-const updateConfigSchema = z.object({ commissionRate: z.number().min(0).max(50) });
+const platformNameSchema = z
+  .string()
+  .transform((v) => v.trim().replace(/\s+/g, ' '))
+  .pipe(
+    z
+      .string()
+      .min(2, 'Use at least 2 characters')
+      .max(PLATFORM_NAME_MAX, `Use at most ${PLATFORM_NAME_MAX} characters`)
+      .regex(PLATFORM_NAME_PATTERN, "Use letters, numbers and spaces, with . & ' - inside the name"),
+  );
+
+const platformTaglineSchema = z
+  .string()
+  .transform((v) => v.trim().replace(/\s+/g, ' '))
+  .pipe(
+    z
+      .string()
+      .min(2, 'Use at least 2 characters')
+      .max(PLATFORM_TAGLINE_MAX, `Use at most ${PLATFORM_TAGLINE_MAX} characters`)
+      .regex(PLATFORM_TAGLINE_PATTERN, 'Use letters, numbers, spaces and everyday punctuation'),
+  );
+
+const updateConfigSchema = z
+  .object({
+    commissionRate: z.number().min(0).max(50).optional(),
+    /** null: back to the name in the APP_NAME setting */
+    platformName: platformNameSchema.nullable().optional(),
+    /** null: back to the tagline in the APP_TAGLINE setting */
+    platformTagline: platformTaglineSchema.nullable().optional(),
+  })
+  .refine(
+    (v) => v.commissionRate !== undefined || v.platformName !== undefined || v.platformTagline !== undefined,
+    'Nothing to change',
+  );
+
+const withDefaults = <T extends object>(settings: T) => ({
+  ...settings,
+  defaultPlatformName: config.appName,
+  defaultPlatformTagline: config.appTagline,
+});
 
 // ==================== PROFILE ====================
 // Passwords and sessions are under /api/admin/auth.
@@ -55,20 +104,43 @@ router.put('/profile', adminTwoFactorLimiter, validate(updateProfileSchema), asy
 // ==================== PLATFORM CONFIG ====================
 
 router.get('/config', asyncHandler(async (_req, res) => {
-  const config = await prisma.platformSettings.upsert({ where: { id: 'global' }, update: {}, create: { id: 'global' } });
-  res.json({ success: true, data: config });
+  const settings = await prisma.platformSettings.upsert({ where: { id: 'global' }, update: {}, create: { id: 'global' } });
+  res.json({ success: true, data: withDefaults(settings) });
 }));
 
 router.put('/config', validate(updateConfigSchema), asyncHandler(async (req, res) => {
   const changes = req.body as z.infer<typeof updateConfigSchema>;
   const data = { ...changes, updatedBy: req.admin!.id };
-  const config = await prisma.platformSettings.upsert({
-    where: { id: 'global' },
-    update: data,
-    create: { id: 'global', ...data },
+  const { settings, oldName, oldTagline } = await prisma.$transaction(async (tx) => {
+    const before = await tx.platformSettings.findUnique({
+      where: { id: 'global' },
+      select: { platformName: true, platformTagline: true },
+    });
+    const settings = await tx.platformSettings.upsert({
+      where: { id: 'global' },
+      update: data,
+      create: { id: 'global', ...data },
+    });
+    const oldName = before?.platformName || config.appName;
+    const newName = settings.platformName || config.appName;
+    if (changes.platformName !== undefined && newName !== oldName) {
+      // The platform's own store carries its name, unless someone renamed the store
+      await tx.sellerProfile.updateMany({
+        where: { slug: PLATFORM_SELLER_SLUG, businessName: officialStoreName(oldName) },
+        data: { businessName: officialStoreName(newName), description: `Official ${newName} store` },
+      });
+    }
+    return { settings, oldName, oldTagline: before?.platformTagline || config.appTagline };
   });
-  logAction(req, 'UPDATE_PLATFORM_SETTINGS', 'platform_settings', 'global', changes);
-  res.json({ success: true, message: 'Settings saved', data: config });
+  if (changes.platformName !== undefined || changes.platformTagline !== undefined) {
+    rememberBranding({ platformName: settings.platformName, platformTagline: settings.platformTagline });
+  }
+  logAction(req, 'UPDATE_PLATFORM_SETTINGS', 'platform_settings', 'global', {
+    ...changes,
+    ...(changes.platformName !== undefined && { oldPlatformName: oldName }),
+    ...(changes.platformTagline !== undefined && { oldPlatformTagline: oldTagline }),
+  });
+  res.json({ success: true, message: 'Settings saved', data: withDefaults(settings) });
 }));
 
 // ==================== SAMPLE DATA ====================

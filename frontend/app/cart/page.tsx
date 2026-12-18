@@ -5,8 +5,10 @@ import { ShieldCheck, ShoppingBag } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import CartItemRow from "@/components/cart/CartItemRow";
 
-import { SITE } from "@/lib/site";
+import { useSite } from "@/context/SiteContext";
+
 export default function CartPage() {
+  const site = useSite();
   const { cart, subtotal } = useCart();
   const items = cart?.items || [];
   const totalPrice = subtotal;
@@ -55,7 +57,7 @@ export default function CartPage() {
           {Array.from(
             items.reduce((acc, item) => {
               const sellerId = item.product.seller?.id || 'GHANA_MARKET';
-              const sellerName = item.product.seller?.businessName || SITE.officialStoreName;
+              const sellerName = item.product.seller?.businessName || site.officialStoreName;
               if (!acc.has(sellerId)) {
                 acc.set(sellerId, { name: sellerName, items: [] });
               }

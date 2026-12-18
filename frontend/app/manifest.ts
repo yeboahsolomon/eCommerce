@@ -1,11 +1,13 @@
 import type { MetadataRoute } from "next";
 import { SITE } from "@/lib/site";
+import { getSite } from "@/lib/site-server";
 
 /** Lets phones add the shop to the home screen as an app. */
-export default function manifest(): MetadataRoute.Manifest {
+export default async function manifest(): Promise<MetadataRoute.Manifest> {
+  const { name } = await getSite();
   return {
-    name: SITE.name,
-    short_name: SITE.name,
+    name,
+    short_name: name,
     description: SITE.description,
     start_url: "/",
     display: "standalone",

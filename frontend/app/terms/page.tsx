@@ -4,7 +4,10 @@ import Link from 'next/link';
 import { ArrowLeft, FileText, ShieldCheck, AlertTriangle, Scale } from 'lucide-react';
 
 import { SITE } from "@/lib/site";
+import { useSite } from "@/context/SiteContext";
+
 export default function TermsPage() {
+  const site = useSite();
   return (
     <main className="min-h-screen bg-gradient-to-b from-slate-50 to-white">
       {/* Header */}
@@ -24,7 +27,7 @@ export default function TermsPage() {
             <h1 className="text-3xl font-bold">Terms &amp; Conditions</h1>
           </div>
           <p className="text-slate-300 text-sm">
-            Last updated: 1 March 2026 &middot; Effective for all users on {SITE.name}
+            Last updated: 1 March 2026 &middot; Effective for all users on {site.name}
           </p>
         </div>
       </div>
@@ -39,8 +42,8 @@ export default function TermsPage() {
               1. Acceptance of Terms
             </h2>
             <p className="text-slate-600 leading-relaxed">
-              By accessing or using {SITE.name} (the &quot;Platform&quot;), you agree to be bound by these Terms &amp; Conditions.
-              If you do not agree with any part of these terms, you should not use the Platform. {SITE.name} is operated
+              By accessing or using {site.name} (the &quot;Platform&quot;), you agree to be bound by these Terms &amp; Conditions.
+              If you do not agree with any part of these terms, you should not use the Platform. {site.name} is operated
               within the Republic of Ghana and is subject to Ghanaian law.
             </p>
           </section>
@@ -51,13 +54,13 @@ export default function TermsPage() {
               <li>You must be at least 18 years of age to create an account.</li>
               <li>You are responsible for maintaining the confidentiality of your account credentials.</li>
               <li>One person may not maintain more than one buyer account.</li>
-              <li>{SITE.name} reserves the right to suspend or terminate accounts that violate these terms.</li>
+              <li>{site.name} reserves the right to suspend or terminate accounts that violate these terms.</li>
               <li>Providing false identity information is grounds for permanent ban.</li>
             </ul>
           </section>
 
           <section>
-            <h2 className="text-xl font-bold text-slate-900">3. Buying on {SITE.name}</h2>
+            <h2 className="text-xl font-bold text-slate-900">3. Buying on {site.name}</h2>
             <ul className="list-disc pl-6 text-slate-600 space-y-2">
               <li>All prices are listed in Ghana Cedis (GH₵) and are inclusive of any applicable taxes unless otherwise stated.</li>
               <li>Placing an order constitutes a binding offer to purchase. Orders are confirmed once payment is verified.</li>
@@ -67,11 +70,11 @@ export default function TermsPage() {
           </section>
 
           <section>
-            <h2 className="text-xl font-bold text-slate-900">4. Selling on {SITE.name}</h2>
+            <h2 className="text-xl font-bold text-slate-900">4. Selling on {site.name}</h2>
             <ul className="list-disc pl-6 text-slate-600 space-y-2">
               <li>Sellers must complete the verification process, including a valid Ghana Card, before listing products.</li>
               <li>Sellers are responsible for the accuracy of product descriptions, images, and pricing.</li>
-              <li>{SITE.name} charges a platform commission (currently 5%) on each successful sale.</li>
+              <li>{site.name} charges a platform commission (currently 5%) on each successful sale.</li>
               <li>Seller payouts are processed to the registered Mobile Money number after order delivery confirmation.</li>
               <li>Selling counterfeit, illegal, or prohibited items is strictly forbidden and will result in account termination.</li>
             </ul>
@@ -81,7 +84,7 @@ export default function TermsPage() {
             <h2 className="text-xl font-bold text-slate-900">5. Payments</h2>
             <p className="text-slate-600 leading-relaxed">
               Payments are processed through trusted gateways including Paystack, MTN Mobile Money, Telecel Cash,
-              AirtelTigo Money, and Cash on Delivery where available. {SITE.name} does not store card details directly.
+              AirtelTigo Money, and Cash on Delivery where available. {site.name} does not store card details directly.
               All electronic transactions are secured with industry-standard encryption.
             </p>
           </section>
@@ -103,9 +106,9 @@ export default function TermsPage() {
           <section>
             <h2 className="text-xl font-bold text-slate-900">7. Limitation of Liability</h2>
             <p className="text-slate-600 leading-relaxed">
-              {SITE.name} acts as a marketplace connecting buyers and sellers. We do not manufacture, store, or ship
-              products ourselves (unless sold by &quot;{SITE.officialStoreName}&quot;). To the maximum extent permitted by law,
-              {SITE.name} is not liable for indirect, incidental, or consequential damages arising from the use of
+              {site.name} acts as a marketplace connecting buyers and sellers. We do not manufacture, store, or ship
+              products ourselves (unless sold by &quot;{site.officialStoreName}&quot;). To the maximum extent permitted by law,
+              {site.name} is not liable for indirect, incidental, or consequential damages arising from the use of
               the Platform or any transaction conducted through it.
             </p>
           </section>
@@ -116,7 +119,7 @@ export default function TermsPage() {
               8. Dispute Resolution
             </h2>
             <p className="text-slate-600 leading-relaxed">
-              Any disputes between buyers and sellers shall first be mediated by {SITE.name}&apos;s support team. If a
+              Any disputes between buyers and sellers shall first be mediated by {site.name}&apos;s support team. If a
               resolution cannot be reached, the matter shall be governed by the laws of the Republic of Ghana and
               subject to the jurisdiction of the courts of Ghana.
             </p>
@@ -125,8 +128,8 @@ export default function TermsPage() {
           <section>
             <h2 className="text-xl font-bold text-slate-900">9. Changes to Terms</h2>
             <p className="text-slate-600 leading-relaxed">
-              {SITE.name} reserves the right to modify these terms at any time. Changes become effective upon posting
-              to the Platform. Continued use of {SITE.name} after changes constitutes acceptance of the updated terms.
+              {site.name} reserves the right to modify these terms at any time. Changes become effective upon posting
+              to the Platform. Continued use of {site.name} after changes constitutes acceptance of the updated terms.
             </p>
           </section>
 

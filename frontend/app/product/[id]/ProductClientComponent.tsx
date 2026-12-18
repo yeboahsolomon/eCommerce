@@ -24,8 +24,8 @@ import ProductCarousel from "@/components/ui/ProductCarousel";
 import { cn, variantInStock } from "@/lib/utils";
 import { toggleCompare, useCompare } from "@/lib/compare";
 
-import { SITE } from "@/lib/site";
 
+import { useSite } from "@/context/SiteContext";
 /** Cheapest automatic delivery fee (same town, zone 1 in the backend's delivery.service). */
 const MIN_DELIVERY_FEE_PESEWAS = 800;
 /** Largest quantity offered in the picker. */
@@ -42,6 +42,7 @@ function normalizeProduct(p: Product): Product {
 }
 
 export default function ProductClient({ params, initialProduct }: { params: Promise<{ id: string }>; initialProduct?: Product | null }) {
+  const site = useSite();
   const { id } = use(params);
   const { addItem, cart, updateQuantity } = useCart();
   
@@ -139,7 +140,7 @@ export default function ProductClient({ params, initialProduct }: { params: Prom
       try {
         await navigator.share({
           title: product.name,
-          text: `Check out ${product.name} on ${SITE.name}!`,
+          text: `Check out ${product.name} on ${site.name}!`,
           url: window.location.href,
         });
       } catch {
@@ -462,7 +463,7 @@ export default function ProductClient({ params, initialProduct }: { params: Prom
                     {product.seller?.businessName?.[0] || 'G'}
                  </div>
                  <div>
-                    <p className="font-bold text-sm text-slate-900">{product.seller?.businessName || SITE.officialStoreName}</p>
+                    <p className="font-bold text-sm text-slate-900">{product.seller?.businessName || site.officialStoreName}</p>
                     <p className="text-xs text-slate-500">{sellerRatingText}</p>
                  </div>
               </div>
@@ -556,7 +557,7 @@ export default function ProductClient({ params, initialProduct }: { params: Prom
                    )}
                 </div>
                 <div className="flex-1">
-                   <h4 className="font-bold text-xl text-slate-900">{product.seller?.businessName || SITE.officialStoreName}</h4>
+                   <h4 className="font-bold text-xl text-slate-900">{product.seller?.businessName || site.officialStoreName}</h4>
                    {product.seller?.isVerified && (
                      <div className="flex items-center gap-1.5 mt-1 text-sm text-green-600 font-medium">
                        <BadgeCheck className="h-4 w-4" /> Verified Seller

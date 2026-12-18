@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { SITE } from "@/lib/site";
+import { getSite } from "@/lib/site-server";
 
 // Every icon of the site, drawn to match the logos on the pages. The shop's
 // letter comes from the site name, so it follows a rename.
@@ -31,6 +31,7 @@ function StoreGlyph({ size }: { size: number }) {
 }
 
 export async function GET(_req: Request, { params }: { params: Promise<{ size: string }> }) {
+  const { logoLetter } = await getSite();
   const { size, color = "#2563eb", store, rounded } = ICONS[(await params).size];
   return new ImageResponse(
     (
@@ -44,7 +45,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ size: s
           WebkitTextStroke: `${size * 0.03}px white`,
         }}
       >
-        {store ? <StoreGlyph size={size * (rounded ? 0.74 : 0.56)} /> : SITE.logoLetter}
+        {store ? <StoreGlyph size={size * (rounded ? 0.74 : 0.56)} /> : logoLetter}
       </div>
     ),
     { width: size, height: size },

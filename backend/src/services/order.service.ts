@@ -27,9 +27,9 @@ import { hashPassword } from '../utils/helpers.js';
 import { config } from '../config/env.js';
 import { isStoreClosed } from '../utils/product-visibility.js';
 import { emailSellersNewOrder } from './seller-alerts.service.js';
+import { PLATFORM_SELLER_SLUG, platformName, officialStoreName } from './branding.service.js';
 
-/** Stable identifier of the platform's own store (its display name follows APP_NAME). */
-export const PLATFORM_SELLER_SLUG = 'ghanamarket-official';
+export { PLATFORM_SELLER_SLUG } from './branding.service.js';
 
 // ━━━━━━━━━━━━━━━━━━━━━━ Types ━━━━━━━━━━━━━━━━━━━━━━
 
@@ -307,9 +307,9 @@ class OrderService {
                   platformSeller = await tx.sellerProfile.create({
                     data: {
                       userId: finalUserId!, // This fallback relies on the current user, or an admin
-                      businessName: `${config.appName} Official`,
+                      businessName: officialStoreName(),
                       slug: PLATFORM_SELLER_SLUG,
-                      description: `Official ${config.appName} store`,
+                      description: `Official ${platformName()} store`,
                       businessPhone: '0000000000',
                       businessAddress: 'Accra, Ghana',
                       ghanaRegion: 'Greater Accra',
@@ -322,7 +322,7 @@ class OrderService {
               // Add safe defaults for platform if we didn't have group.seller 
               // (usually we don't for platform seeded products)
               actualSellerEmail = actualSellerEmail || config.adminEmail;
-              actualSellerName = actualSellerName || `${config.appName} Official`;
+              actualSellerName = actualSellerName || officialStoreName();
             }
 
           // Commission: use per-seller rate if set, else default 5%
@@ -540,7 +540,7 @@ class OrderService {
       quantity: item.quantity,
       price: `₵${(((item.variant?.priceInPesewas || item.product.priceInPesewas) * item.quantity) / 100).toFixed(2)}`,
       image: item.product.images?.[0]?.url || undefined,
-      sellerName: item.product.seller?.businessName || config.appName,
+      sellerName: item.product.seller?.businessName || platformName(),
     }));
 
     await emailService.sendOrderConfirmationEmail({

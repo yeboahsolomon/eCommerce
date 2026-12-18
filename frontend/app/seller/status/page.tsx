@@ -10,9 +10,9 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
-import { SITE } from "@/lib/site";
 import { loginHref } from "@/lib/auth-redirect";
 
+import { useSite } from "@/context/SiteContext";
 type ApplicationStatus = "PENDING" | "REVIEWING" | "APPROVED" | "REJECTED" | "INFO_REQUESTED";
 
 interface SellerApplication {
@@ -174,6 +174,7 @@ function Stepper({ app }: { app: SellerApplication }) {
 // ─── Page ───────────────────────────────────────────────────────────────
 
 export default function SellerStatusPage() {
+  const site = useSite();
   const router = useRouter();
   const { isAuthenticated, isLoading } = useAuth();
   const [sellerActive, setSellerActive] = useState<boolean | null>(null);
@@ -382,7 +383,7 @@ export default function SellerStatusPage() {
 
         {application.status === "APPROVED" && !suspended && (
           <section className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8">
-            <h2 className="font-bold text-slate-900 mb-1">Welcome to {SITE.name}!</h2>
+            <h2 className="font-bold text-slate-900 mb-1">Welcome to {site.name}!</h2>
             <p className="text-sm text-slate-600 mb-5">Here&apos;s how to get your first sale.</p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {[

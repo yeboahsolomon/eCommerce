@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import type { CredentialResponse } from "@react-oauth/google";
 import GoogleButton from "@/components/auth/GoogleButton";
 
-import { SITE } from "@/lib/site";
+import { useSite } from "@/context/SiteContext";
 // Define the Validation Schema
 const registerSchema = z
   .object({
@@ -37,6 +37,7 @@ const registerSchema = z
 type RegisterFormValues = z.infer<typeof registerSchema>;
 
 function RegisterForm() {
+  const site = useSite();
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -94,7 +95,7 @@ function RegisterForm() {
           Create an account
         </h1>
         <p className="text-sm text-slate-500">
-          Join {SITE.name} to start shopping
+          Join {site.name} to start shopping
         </p>
       </div>
 

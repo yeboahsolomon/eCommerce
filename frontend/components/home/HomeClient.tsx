@@ -20,8 +20,8 @@ import DealOfTheDay from "@/components/shared/hero/DealOfTheDay";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
-import { SITE } from "@/lib/site";
 
+import { useSite } from "@/context/SiteContext";
 /** A product row needs at least this many products the shopper hasn't seen above. */
 const MIN_ROW_PRODUCTS = 4;
 /** About the height of a product row: the space a row not yet built takes (see WhenVisible). */
@@ -51,6 +51,7 @@ function evenColumns(count: number, maxPerRow: number) {
 }
 
 export default function HomeClient() {
+  const site = useSite();
   const { isAuthenticated, isLoading: authLoading } = useAuth();
 
   // ── Fetch all homepage recommendation feeds in one call ──
@@ -222,7 +223,7 @@ export default function HomeClient() {
         <WhenVisible minHeight={ROW_HEIGHT}>
           <ProductCarousel
             title="Best Sellers"
-            subtitle={`Most purchased products on ${SITE.name}`}
+            subtitle={`Most purchased products on ${site.name}`}
             icon={Trophy}
             iconColor="text-amber-600"
             iconBg="bg-amber-50"
@@ -288,7 +289,7 @@ export default function HomeClient() {
       <section className="bg-slate-50 rounded-3xl p-8 sm:p-12">
         <div className="text-center mb-10">
           <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-3">
-            Why Shop on {SITE.name}?
+            Why Shop on {site.name}?
           </h2>
           <p className="text-slate-500 max-w-xl mx-auto">
             Trusted by thousands of Ghanaians for safe, fast, and affordable
@@ -338,7 +339,7 @@ export default function HomeClient() {
             }`}
           >
             <h2 className="text-3xl sm:text-4xl font-extrabold text-white mb-4 leading-tight">
-              Start Selling on {SITE.name} Today
+              Start Selling on {site.name} Today
             </h2>
             <p className="text-slate-300 text-lg mb-6 leading-relaxed">
               Join thousands of sellers reaching customers across Ghana. From
