@@ -7,7 +7,7 @@ import { RotateCcw, Save, Store } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import type { PlatformSettings } from '@/types/admin';
-import { Field, SettingsCard, primaryButton, secondaryButton } from './ui';
+import { CardFooter, Field, SettingsCard, linkButton, primaryButton } from './ui';
 
 // Same rules as the server
 const NAME_MAX = 40;
@@ -101,10 +101,50 @@ export default function BrandingCard({ settings }: { settings: PlatformSettings 
   const customName = settings.platformName !== null && settings.platformName !== settings.defaultPlatformName;
   const customTagline = settings.platformTagline !== null && settings.platformTagline !== settings.defaultPlatformTagline;
 
+  const resetButtons = (customName || customTagline) && (
+    <div className="flex flex-wrap gap-x-4 gap-y-2">
+      {customName && (
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void submit({ platformName: null }, (s) => `The platform is now called ${s.defaultPlatformName}`)}
+          className={`${linkButton} inline-flex items-center gap-1.5 disabled:opacity-50`}
+        >
+          <RotateCcw className="w-3.5 h-3.5" /> Use the name {settings.defaultPlatformName}
+        </button>
+      )}
+      {customTagline && (
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void submit({ platformTagline: null }, () => 'Tagline back to the default')}
+          className={`${linkButton} inline-flex items-center gap-1.5 disabled:opacity-50`}
+        >
+          <RotateCcw className="w-3.5 h-3.5" /> Use the tagline {settings.defaultPlatformTagline}
+        </button>
+      )}
+    </div>
+  );
+
+  // What shoppers would see; an empty box shows the saved value
+  const previewName = name || currentName;
+  const previewTagline = tagline || currentTagline;
+
   return (
-    <SettingsCard title="Name and tagline" icon={Store}>
-      <form onSubmit={save} noValidate className="space-y-5 max-w-md">
-        <div>
+    <SettingsCard
+      title="Name and tagline"
+      description="Shown in the store header and footer, page titles, search results, emails and payment notes."
+      icon={Store}
+      footer={
+        <CardFooter note={resetButtons || (changed ? 'Not saved yet.' : undefined)}>
+          <button type="submit" form="branding-form" disabled={saving || !changed} className={primaryButton}>
+            <Save className="w-4 h-4" /> {saving ? 'Saving…' : 'Save name and tagline'}
+          </button>
+        </CardFooter>
+      }
+    >
+      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+        <form id="branding-form" onSubmit={save} noValidate className="space-y-5">
           <Field
             id="platform-name"
             label="Name"
@@ -112,20 +152,13 @@ export default function BrandingCard({ settings }: { settings: PlatformSettings 
             required
             autoComplete="off"
             value={nameValue}
-            aria-invalid={!!errors.name}
+            error={errors.name}
             onChange={(e) => {
               setNameValue(e.target.value);
               setErrors((x) => ({ ...x, name: undefined, form: undefined }));
             }}
-            hint="Shown in the header and footer, page titles, search results, emails and payment notes. The official store is renamed with it."
+            hint={`Up to ${NAME_MAX} characters. The official store is renamed with it.`}
           />
-          {errors.name && (
-            <p role="alert" className="text-sm text-red-400 mt-2">
-              {errors.name}
-            </p>
-          )}
-        </div>
-        <div>
           <Field
             id="platform-tagline"
             label="Tagline"
@@ -133,50 +166,46 @@ export default function BrandingCard({ settings }: { settings: PlatformSettings 
             required
             autoComplete="off"
             value={taglineValue}
-            aria-invalid={!!errors.tagline}
+            error={errors.tagline}
             onChange={(e) => {
               setTaglineValue(e.target.value);
               setErrors((x) => ({ ...x, tagline: undefined, form: undefined }));
             }}
-            hint="A short phrase shown under the name in the header, footer and sign-in pages, and in the home page title."
+            hint={`Up to ${TAGLINE_MAX} characters. A short phrase under the name.`}
           />
-          {errors.tagline && (
-            <p role="alert" className="text-sm text-red-400 mt-2">
-              {errors.tagline}
+          {errors.form && (
+            <p role="alert" className="text-sm text-red-400">
+              {errors.form}
             </p>
           )}
-        </div>
-        {errors.form && (
-          <p role="alert" className="text-sm text-red-400">
-            {errors.form}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-3">
-          <button type="submit" disabled={saving || !changed} className={primaryButton}>
-            <Save className="w-4 h-4" /> {saving ? 'Saving…' : 'Save'}
-          </button>
-          {customName && (
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void submit({ platformName: null }, (s) => `The platform is now called ${s.defaultPlatformName}`)}
-              className={secondaryButton}
-            >
-              <RotateCcw className="w-4 h-4" /> Use the name {settings.defaultPlatformName}
-            </button>
-          )}
-          {customTagline && (
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void submit({ platformTagline: null }, () => 'Tagline back to the default')}
-              className={secondaryButton}
-            >
-              <RotateCcw className="w-4 h-4" /> Use the tagline {settings.defaultPlatformTagline}
-            </button>
-          )}
-        </div>
-      </form>
+        </form>
+
+        <figure className="min-w-0">
+          <figcaption className="text-sm font-medium text-slate-300 mb-1.5">Preview</figcaption>
+          <div className="overflow-hidden rounded-xl ring-1 ring-slate-700/60" aria-hidden="true">
+            <div className="flex items-center gap-2 bg-slate-950/70 px-3 py-2">
+              <span className="flex gap-1">
+                <span className="h-2 w-2 rounded-full bg-slate-700" />
+                <span className="h-2 w-2 rounded-full bg-slate-700" />
+                <span className="h-2 w-2 rounded-full bg-slate-700" />
+              </span>
+              <span className="min-w-0 truncate rounded-md bg-slate-800 px-2.5 py-1 text-xs text-slate-300">
+                {previewName} | {previewTagline}
+              </span>
+            </div>
+            <div className="flex items-center gap-2.5 bg-white px-4 py-3.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-xl font-bold text-white shadow-lg shadow-blue-600/20">
+                {previewName.charAt(0).toUpperCase()}
+              </span>
+              <span className="flex min-w-0 flex-col leading-none">
+                <span className="truncate text-lg font-bold tracking-tight text-slate-900">{previewName}</span>
+                <span className="mt-1 truncate text-[10px] font-medium uppercase tracking-wider text-slate-500">{previewTagline}</span>
+              </span>
+            </div>
+          </div>
+          <p className="mt-2 text-xs text-slate-500">The store header and the browser tab title.</p>
+        </figure>
+      </div>
     </SettingsCard>
   );
 }

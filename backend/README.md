@@ -4,9 +4,9 @@ REST API for the GhanaMarket multi-vendor marketplace.
 
 ## Tech stack
 
-- **Runtime:** Node.js + Express 4, TypeScript (ESM)
+- **Runtime:** Node.js + Express 4, TypeScript compiled to CommonJS (imports keep a `.js` suffix)
 - **Database:** PostgreSQL with Prisma ORM
-- **Cache / jobs:** Redis, node-cron (abandoned-cart recovery)
+- **Cache / jobs:** Redis (optional: an in-memory cache is used without it), node-cron (abandoned-cart recovery)
 - **Auth:** JWT in httpOnly cookies (access + refresh tokens), bcrypt, Google OAuth; separate superadmin auth
 - **Payments:** Paystack, MTN Mobile Money
 - **Storage:** Cloudflare R2 (S3 API), plus local `uploads/` for dev
@@ -26,11 +26,15 @@ npm run dev
 
 The API runs at `http://localhost:3001`. Interactive docs are at **`/api-docs`** (Swagger).
 
-See [`.env.example`](.env.example) for every variable. The minimum to boot is `DATABASE_URL`, `JWT_SECRET` and `ADMIN_JWT_SECRET`; payments, email, R2, Redis and WhatsApp need their own keys for those features to work. `APP_NAME` sets the platform name used in emails and payment notes, and `GOOGLE_CLIENT_ID` enables Sign in with Google.
+See [`.env.example`](.env.example) for every variable. The minimum to boot is `DATABASE_URL`, `JWT_SECRET` and `ADMIN_JWT_SECRET`; payments, email, R2, Redis and WhatsApp need their own keys for those features to work. `APP_NAME` and `APP_TAGLINE` set the platform's starting name and tagline; the super admin can change both later in Settings, and the API then uses those (see `src/services/branding.service.ts`). `GOOGLE_CLIENT_ID` enables Sign in with Google.
+
+Create a super admin for local use with `ADMIN_SEED_EMAIL=… ADMIN_SEED_PASSWORD=… npx tsx src/scripts/seedSuperAdmin.ts`.
 
 > The local database schema is applied with `npm run db:push`. Use that for schema changes on an existing local database; `db:migrate` would try to reset it, because its migrations were never applied.
 
 ## Going live
+
+The full guide, for both apps, is [docs/deployment.md](../docs/deployment.md).
 
 On the server, with its own `.env` (see `.env.example`) and `NODE_ENV=production`:
 
@@ -83,10 +87,14 @@ Money is stored as integers in **pesewas** (₵10.99 = `1099`).
 | `/api/orders` | Create and track orders |
 | `/api/payments` | Paystack / MoMo initialize, verify, refunds |
 | `/api/payouts` | Seller payout requests |
-| `/api/reviews` | Product reviews |
+| `/api/reviews`, `/api/questions` | Product reviews; questions and answers |
+| `/api/stock-alerts` | Back-in-stock alerts |
+| `/api/stores` | Store directory and store pages |
+| `/api/announcements` | Site announcements |
+| `/api/site` | The platform's current name and tagline |
 | `/api/notifications` | User notifications |
 | `/api/upload` | Image uploads (local and R2 presigned) |
-| `/api/seller`, `/api/seller/analytics` | Seller application, dashboard, orders, wallet, public shop |
+| `/api/seller`, `/api/seller/analytics`, `/api/seller/coupons` | Seller application, dashboard, orders, wallet, public shop |
 | `/api/admin` | Superadmin panel (separate login and token) |
 | `/webhook/paystack` | Paystack webhook (exempt from CSRF) |
 | `/api/csrf-token` | Fetch a CSRF token; send it as `X-CSRF-Token` on writes |
@@ -108,5 +116,6 @@ Full request/response details are in Swagger at `/api-docs`.
 | `npm run db:studio` | Open Prisma Studio |
 | `npm run db:seed` | Seed the database (development only) |
 | `npm run db:seed:more` | Add 48 more sample products across categories (safe to re-run) |
-| `npx tsx scripts/seedAdmin.ts` | Create a superadmin |
+| `npm run admin:reset-2fa` | Turn off an admin's two-step verification, so it is set up again at the next sign-in |
+| `npx tsx src/scripts/seedSuperAdmin.ts` | Create the super admin from `ADMIN_SEED_EMAIL` and `ADMIN_SEED_PASSWORD` |
 | `npx tsx scripts/list-users.ts` | Print all users |

@@ -2,19 +2,16 @@
 
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ShieldCheck, ShieldAlert, RefreshCw, Loader2, Smartphone } from 'lucide-react';
+import { KeyRound, ShieldCheck, ShieldAlert, RefreshCw, Loader2, Smartphone } from 'lucide-react';
 import { toast } from 'sonner';
 import { QueryErrorBanner } from '@/components/admin/AdminUI';
 import { adminAuthApi } from '@/lib/api/adminAuth';
 import AuthenticatorQrCode from '@/components/admin/AuthenticatorQrCode';
 import RecoveryCodesList from '@/components/admin/RecoveryCodesList';
 import type { TwoFactorSetup, TwoFactorStatus } from '@/types/admin';
+import { SettingsCard, inputClass, linkButton, primaryButton, secondaryButton } from './ui';
 
-const inputClass =
-  'w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors';
 const labelClass = 'block text-sm font-medium text-slate-300 mb-1.5';
-const secondaryButton =
-  'flex items-center gap-2 px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white text-sm font-medium rounded-lg transition-colors';
 
 /**
  * idle     → the two buttons
@@ -133,28 +130,35 @@ export default function TwoFactorCard() {
   const ready = step === 'scan' ? code.length === 6 : !!password && proofReady;
 
   const formButtons = (label: string) => (
-    <div className="flex gap-2">
-      <button
-        type="submit"
-        disabled={submitting || !ready}
-        className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-medium rounded-lg transition-colors"
-      >
-        {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-        {label}
-      </button>
+    <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row">
       <button type="button" onClick={() => goTo('idle')} disabled={submitting} className={secondaryButton}>
         Cancel
+      </button>
+      <button type="submit" disabled={submitting || !ready} className={primaryButton}>
+        {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+        {label}
       </button>
     </div>
   );
 
   return (
-    <div className="bg-slate-800 rounded-xl border border-slate-700/50 p-6 shadow-sm">
-      <h2 className="text-lg font-semibold text-white mb-5 flex items-center gap-2">
-        <ShieldCheck className="w-5 h-5 text-green-400" />
-        Two-Step Verification
-      </h2>
-
+    <SettingsCard
+      title="Two-step verification"
+      description="Every admin sign-in needs a code from your authenticator app."
+      icon={ShieldCheck}
+      action={
+        status &&
+        (status.enabled ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-400 ring-1 ring-inset ring-emerald-500/25">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" /> On
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-500/10 px-2.5 py-1 text-xs font-medium text-orange-400 ring-1 ring-inset ring-orange-500/25">
+            <span className="h-1.5 w-1.5 rounded-full bg-orange-400" aria-hidden="true" /> Not set up
+          </span>
+        ))
+      }
+    >
       {/* Never replaces the steps: a failed refresh must not hide codes that are shown once. */}
       {loadError && (
         <div className={status ? 'mb-5' : ''}>
@@ -167,55 +171,46 @@ export default function TwoFactorCard() {
           />
         </div>
       )}
-      {!status && !loadError && <Loader2 className="w-5 h-5 animate-spin text-slate-400" />}
+      {!status && !loadError && <Loader2 className="w-5 h-5 animate-spin text-slate-400" aria-label="Loading" />}
       {status && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid gap-5 md:grid-cols-2 md:items-start">
           <div className="space-y-3 text-sm">
-            <div className="flex items-center gap-2">
-              <span className="text-slate-400">Authenticator app:</span>
-              {status.enabled ? (
-                <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-green-500/10 text-green-400 border border-green-500/20">
-                  On
-                </span>
-              ) : (
-                <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-orange-500/10 text-orange-400 border border-orange-500/20">
-                  Not set up
-                </span>
-              )}
-            </div>
-            {status.enabledAt && (
-              <p className="text-slate-400">
-                Set up on <span className="text-slate-200">{new Date(status.enabledAt).toLocaleDateString()}</span>
-              </p>
-            )}
             {status.enabled && (
-              <p className="text-slate-400">
-                Recovery codes left: <span className="text-slate-200 font-medium">{status.recoveryCodesRemaining}</span>
-              </p>
+              <dl className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl bg-slate-900/50 px-4 py-3">
+                  <dt className="text-xs text-slate-500">Set up on</dt>
+                  <dd className="mt-0.5 font-medium text-white">
+                    {status.enabledAt ? new Date(status.enabledAt).toLocaleDateString(undefined, { dateStyle: 'medium' }) : 'Unknown'}
+                  </dd>
+                </div>
+                <div className="rounded-xl bg-slate-900/50 px-4 py-3">
+                  <dt className="flex items-center gap-1.5 text-xs text-slate-500">
+                    <KeyRound className="h-3.5 w-3.5" aria-hidden="true" /> Recovery codes left
+                  </dt>
+                  <dd className={`mt-0.5 font-medium tabular-nums ${lowOnCodes ? 'text-orange-400' : 'text-white'}`}>{status.recoveryCodesRemaining}</dd>
+                </div>
+              </dl>
             )}
             {lowOnCodes && (
-              <p className="flex items-start gap-2 text-orange-400 text-xs">
-                <ShieldAlert className="w-4 h-4 flex-shrink-0" />
+              <p className="flex items-start gap-2 rounded-lg bg-orange-500/10 p-3 text-orange-300 text-xs">
+                <ShieldAlert className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
                 You are running low on recovery codes. Create a new set and keep it somewhere safe.
               </p>
             )}
-            <p className="text-slate-500 text-xs">
-              Every admin sign-in needs a code from your authenticator app. If you lose your phone, sign in with a
-              recovery code and set up the new phone here. Lost your recovery codes too? Someone with server access can
-              reset it with <code className="text-slate-300">npm run admin:reset-2fa</code>.
-            </p>
           </div>
 
           {status.enabled && (
             <div>
               {step === 'idle' && (
                 <div className="space-y-3">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                   <button type="button" onClick={() => goTo('change')} className={secondaryButton}>
                     <Smartphone className="w-4 h-4" /> Move to a new phone
                   </button>
                   <button type="button" onClick={() => goTo('codes')} className={secondaryButton}>
                     <RefreshCw className="w-4 h-4" /> Create new recovery codes
                   </button>
+                  </div>
                   <p className="text-xs text-slate-500">Either one makes your old recovery codes stop working.</p>
                 </div>
               )}
@@ -264,7 +259,7 @@ export default function TwoFactorCard() {
                         setCode('');
                         setRecoveryCode('');
                       }}
-                      className="text-sm text-blue-400 hover:text-blue-300"
+                      className={linkButton}
                     >
                       {noOldPhone ? 'I have the old phone' : "I don't have the old phone"}
                     </button>
@@ -296,15 +291,20 @@ export default function TwoFactorCard() {
                 <div className="space-y-3">
                   <p className="text-sm text-slate-300">Your new recovery codes. You will only see them once.</p>
                   <RecoveryCodesList codes={newCodes} />
-                  <button type="button" onClick={() => goTo('idle')} className="text-sm text-blue-400 hover:text-blue-300">
+                  <button type="button" onClick={() => goTo('idle')} className={linkButton}>
                     I have saved them
                   </button>
                 </div>
               )}
             </div>
           )}
+
+          <p className="border-t border-slate-700/60 pt-4 text-slate-500 text-xs md:col-span-2">
+            Lost your phone? Sign in with a recovery code and set up the new phone here. Lost your recovery codes too?
+            Someone with server access can reset it with <code className="text-slate-300">npm run admin:reset-2fa</code>.
+          </p>
         </div>
       )}
-    </div>
+    </SettingsCard>
   );
 }

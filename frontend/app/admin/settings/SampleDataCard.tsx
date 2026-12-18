@@ -1,29 +1,30 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { PackageX, Trash2 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, PackageX, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { QueryErrorBanner } from '@/components/admin/AdminUI';
-import { adminQueries } from '@/lib/admin-queries';
 import { api } from '@/lib/api';
-import { Field, SettingsCard, secondaryButton } from './ui';
+import type { SampleDataStatus } from '@/types/admin';
+import { CardFooter, Field, SettingsCard, dangerButton, secondaryButton } from './ui';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** Remove the demo catalogue the store opened with. Hidden once there is none left. */
-export default function SampleDataCard() {
+/** Whether anything of the demo catalogue is left to remove. The card and its section are hidden otherwise. */
+export function hasSampleData(data: SampleDataStatus) {
+  const removable = data.products - data.soldProducts;
+  return removable + data.stores.filter((s) => s.isActive).length + data.coupons > 0;
+}
+
+/** Remove the demo catalogue the store opened with. */
+export default function SampleDataCard({ data }: { data: SampleDataStatus }) {
   const queryClient = useQueryClient();
-  const { data, error, refetch } = useQuery(adminQueries.sampleData());
   const [confirming, setConfirming] = useState(false);
   const [password, setPassword] = useState('');
   const [categories, setCategories] = useState(false);
   const [removing, setRemoving] = useState(false);
-
-  if (!data) return error && <QueryErrorBanner error={error} onRetry={() => void refetch()} />;
   const removable = data.products - data.soldProducts;
-  const openStores = data.stores.filter((s) => s.isActive);
-  if (removable + openStores.length + data.coupons === 0) return null;
+  const blocked = data.blockers.length > 0;
 
   const remove = async (e: FormEvent) => {
     e.preventDefault();
@@ -44,43 +45,96 @@ export default function SampleDataCard() {
     }
   };
 
-  return (
-    <SettingsCard id="sample-data" title="Sample data" icon={PackageX}>
-      <div className="max-w-2xl space-y-4 text-sm text-slate-300">
-        <p>
-          The store opened with sample data: {count(data.products, 'product')}, {count(data.stores.length, 'store')}
-          {data.stores.length > 0 && ` (${data.stores.map((s) => s.businessName).join(', ')})`} and {count(data.coupons, 'coupon')}.
-          Customers can see and order these products, so remove them before real customers start using the store. Deploying a new version never changes or removes them.
-        </p>
+  const cancel = () => {
+    setConfirming(false);
+    setPassword('');
+  };
 
-        {data.blockers.length > 0 ? (
-          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-amber-200">
-            <p className="font-medium">Settle these before you remove it:</p>
-            <ul className="mt-1 list-disc space-y-1 pl-5">
-              {data.blockers.map((b) => <li key={b}>{b}</li>)}
-            </ul>
-          </div>
-        ) : !confirming ? (
-          <button type="button" onClick={() => setConfirming(true)} className={secondaryButton}>
-            <Trash2 className="w-4 h-4" /> Remove sample data…
-          </button>
+  return (
+    <SettingsCard
+      title="Sample data"
+      description="Customers can see and order these, so remove them before real customers start using the store."
+      icon={PackageX}
+      tone="danger"
+      footer={
+        confirming ? (
+          <CardFooter note={<span className="font-medium text-red-400">This can&apos;t be undone.</span>}>
+            <button type="button" disabled={removing} onClick={cancel} className={secondaryButton}>
+              Cancel
+            </button>
+            <button type="submit" form="sample-data-form" disabled={removing || !password} className={dangerButton}>
+              <Trash2 className="w-4 h-4" /> {removing ? 'Removing…' : 'Remove sample data'}
+            </button>
+          </CardFooter>
         ) : (
-          <form onSubmit={remove} className="space-y-4 rounded-lg border border-red-500/30 bg-red-500/5 p-4">
+          <CardFooter note="Deploying a new version never changes or removes it.">
+            <button type="button" disabled={blocked} onClick={() => setConfirming(true)} className={secondaryButton}>
+              <Trash2 className="w-4 h-4" /> Remove sample data…
+            </button>
+          </CardFooter>
+        )
+      }
+    >
+      <div className="space-y-5 text-sm text-slate-300">
+        <dl className="grid grid-cols-3 gap-3">
+          {[
+            ['Products', data.products],
+            ['Stores', data.stores.length],
+            ['Coupons', data.coupons],
+          ].map(([label, n]) => (
+            <div key={label} className="rounded-xl bg-slate-900/50 px-4 py-3">
+              <dt className="text-xs text-slate-500">{label}</dt>
+              <dd className="mt-0.5 text-xl font-semibold text-white tabular-nums">{n}</dd>
+            </div>
+          ))}
+        </dl>
+        {data.stores.length > 0 && (
+          <p className="text-slate-400">
+            Sample stores: <span className="text-slate-200">{data.stores.map((s) => s.businessName).join(', ')}</span>
+          </p>
+        )}
+
+        {blocked && (
+          <div className="flex gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-amber-200">
+            <AlertTriangle className="h-5 w-5 shrink-0 text-amber-400" aria-hidden="true" />
+            <div>
+              <p className="font-medium">Settle these before you remove it:</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                {data.blockers.map((b) => (
+                  <li key={b}>{b}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+
+        {confirming && (
+          <form id="sample-data-form" onSubmit={remove} className="space-y-4 rounded-xl border border-red-500/30 bg-red-500/5 p-4">
             <ul className="list-disc space-y-1 pl-5">
               <li>Deletes {count(removable, 'product')}, the sample coupons and the sample stores with everything they list.</li>
               {data.soldProducts > 0 && (
-                <li>{count(data.soldProducts, 'product')} in customers&apos; orders, and the stores that sold them, are closed and hidden instead, to keep the order history.</li>
+                <li>
+                  {count(data.soldProducts, 'product')} in customers&apos; orders, and the stores that sold them, are closed and hidden
+                  instead, to keep the order history.
+                </li>
               )}
               <li>Real sellers, customers and their products are not touched.</li>
             </ul>
             {data.categories > 0 && (
-              <label className="flex items-start gap-2">
-                <input type="checkbox" checked={categories} onChange={(e) => setCategories(e.target.checked)} className="mt-0.5 h-4 w-4" />
-                <span>Also delete sample categories that end up empty. Sellers need at least one category to list products: you can add your own under Categories.</span>
+              <label className="flex items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={categories}
+                  onChange={(e) => setCategories(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-red-500"
+                />
+                <span>
+                  Also delete sample categories that end up empty. Sellers need at least one category to list products: you can add
+                  your own under Categories.
+                </span>
               </label>
             )}
-            <p className="font-medium text-red-400">This can&apos;t be undone.</p>
-            <div className="max-w-md">
+            <div className="max-w-sm">
               <Field
                 id="sample-data-password"
                 label="Your password"
@@ -91,23 +145,6 @@ export default function SampleDataCard() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
-            </div>
-            <div className="flex gap-3">
-              <button
-                type="submit"
-                disabled={removing || !password}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <Trash2 className="w-4 h-4" /> {removing ? 'Removing…' : 'Remove sample data'}
-              </button>
-              <button
-                type="button"
-                disabled={removing}
-                onClick={() => { setConfirming(false); setPassword(''); }}
-                className={secondaryButton}
-              >
-                Cancel
-              </button>
             </div>
           </form>
         )}
