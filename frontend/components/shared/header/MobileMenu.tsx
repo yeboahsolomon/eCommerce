@@ -60,7 +60,7 @@ export default function MobileMenu({ isOpen, onClose, categories, sellerApplicat
       >
         {/* Header */}
         <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-          <Link href="/" onClick={onClose} className="flex items-center gap-2">
+          <Link prefetch={false} href="/" onClick={onClose} className="flex items-center gap-2">
              <div className="h-8 w-8 rounded-lg bg-blue-600 flex items-center justify-center">
                <span className="text-white font-bold text-lg">{SITE.logoLetter}</span>
              </div>
@@ -86,7 +86,7 @@ export default function MobileMenu({ isOpen, onClose, categories, sellerApplicat
                 </div>
              ) : (
                 <>
-                   <Link href={loginLink} onClick={onClose} className="flex items-center gap-3 p-3 bg-blue-50 text-blue-700 rounded-xl mb-2 font-bold justify-center">
+                   <Link prefetch={false} href={loginLink} onClick={onClose} className="flex items-center gap-3 p-3 bg-blue-50 text-blue-700 rounded-xl mb-2 font-bold justify-center">
                       <User className="h-5 w-5" /> Sign In / Register
                    </Link>
                 </>
@@ -94,34 +94,34 @@ export default function MobileMenu({ isOpen, onClose, categories, sellerApplicat
              
              {isAuthenticated && (
                  <div className="grid grid-cols-3 gap-2 mt-2">
-                     <Link href="/account/orders" onClick={onClose} className="flex flex-col items-center justify-center p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors text-center">
+                     <Link prefetch={false} href="/account/orders" onClick={onClose} className="flex flex-col items-center justify-center p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors text-center">
                          <ShoppingBag className="h-5 w-5 text-slate-600 mb-1" />
                          <span className="text-xs font-medium text-slate-600 leading-tight">Orders</span>
                      </Link>
-                     <Link href="/account/wishlist" onClick={onClose} className="flex flex-col items-center justify-center p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors text-center">
+                     <Link prefetch={false} href="/account/wishlist" onClick={onClose} className="flex flex-col items-center justify-center p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors text-center">
                          <Heart className="h-5 w-5 text-slate-600 mb-1" />
                          <span className="text-xs font-medium text-slate-600 leading-tight">Wishlist</span>
                      </Link>
-                     <Link href="/account/notifications" onClick={onClose} className="flex flex-col items-center justify-center p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors text-center">
+                     <Link prefetch={false} href="/account/notifications" onClick={onClose} className="flex flex-col items-center justify-center p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors text-center">
                          <Bell className="h-5 w-5 text-slate-600 mb-1" />
                          <span className="text-xs font-medium text-slate-600 leading-tight">Alerts</span>
                      </Link>
-                     <Link href="/account/reviews" onClick={onClose} className="flex flex-col items-center justify-center p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors text-center">
+                     <Link prefetch={false} href="/account/reviews" onClick={onClose} className="flex flex-col items-center justify-center p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors text-center">
                          <Star className="h-5 w-5 text-slate-600 mb-1" />
                          <span className="text-xs font-medium text-slate-600 leading-tight">Reviews</span>
                      </Link>
                      {user?.role === 'SELLER' ? (
-                         <Link href="/seller/dashboard" onClick={onClose} className="flex flex-col items-center justify-center p-3 bg-purple-50 rounded-lg hover:bg-purple-100 transition-colors border border-purple-100 text-center">
+                         <Link prefetch={false} href="/seller/dashboard" onClick={onClose} className="flex flex-col items-center justify-center p-3 bg-purple-50 rounded-lg hover:bg-purple-100 transition-colors border border-purple-100 text-center">
                              <Store className="h-5 w-5 text-purple-600 mb-1" />
                              <span className="text-[10px] sm:text-xs font-bold text-purple-700 leading-tight">Dashboard</span>
                          </Link>
                      ) : sellerApplication ? (
-                         <Link href="/seller/status" onClick={onClose} className="flex flex-col items-center justify-center p-3 bg-purple-50 rounded-lg hover:bg-purple-100 transition-colors border border-purple-100 text-center">
+                         <Link prefetch={false} href="/seller/status" onClick={onClose} className="flex flex-col items-center justify-center p-3 bg-purple-50 rounded-lg hover:bg-purple-100 transition-colors border border-purple-100 text-center">
                              <Store className="h-5 w-5 text-purple-600 mb-1" />
                              <span className="text-[10px] sm:text-xs font-bold text-purple-700 leading-tight">Seller Status</span>
                          </Link>
                      ) : (
-                         <Link href="/seller/register" onClick={onClose} className="flex flex-col items-center justify-center p-3 bg-purple-50 rounded-lg hover:bg-purple-100 transition-colors border border-purple-100 text-center">
+                         <Link prefetch={false} href="/seller/register" onClick={onClose} className="flex flex-col items-center justify-center p-3 bg-purple-50 rounded-lg hover:bg-purple-100 transition-colors border border-purple-100 text-center">
                              <Store className="h-5 w-5 text-purple-600 mb-1" />
                              <span className="text-[10px] sm:text-xs font-bold text-purple-700 leading-tight">Sell</span>
                          </Link>
@@ -136,7 +136,7 @@ export default function MobileMenu({ isOpen, onClose, categories, sellerApplicat
              <ul className="space-y-1">
                {categories.filter((cat) => !cat.parentId).map((cat) => (
                  <li key={cat.id}>
-                   <Link
+                   <Link prefetch={false}
                      href={`/category/${cat.slug}`}
                      onClick={onClose}
                      className="flex items-center justify-between py-2 text-slate-600 hover:text-blue-600 transition-colors text-sm"
@@ -149,7 +149,7 @@ export default function MobileMenu({ isOpen, onClose, categories, sellerApplicat
                      <ul className="mb-1 ml-3 border-l border-slate-100 pl-3">
                        {categories.filter((child) => child.parentId === cat.id).map((child) => (
                          <li key={child.id}>
-                           <Link
+                           <Link prefetch={false}
                              href={`/category/${child.slug}`}
                              onClick={onClose}
                              className="block py-1.5 text-xs text-slate-500 hover:text-blue-600"
@@ -163,7 +163,7 @@ export default function MobileMenu({ isOpen, onClose, categories, sellerApplicat
                  </li>
                ))}
                <li>
-                   <Link href="/categories" onClick={onClose} className="flex items-center gap-2 py-2 text-blue-600 font-semibold text-sm">
+                   <Link prefetch={false} href="/categories" onClick={onClose} className="flex items-center gap-2 py-2 text-blue-600 font-semibold text-sm">
                       View All Categories
                    </Link>
                </li>
@@ -171,10 +171,10 @@ export default function MobileMenu({ isOpen, onClose, categories, sellerApplicat
            </div>
 
            <div className="border-t border-slate-100 p-4">
-             <Link href="/stores" onClick={onClose} className="block py-2 text-slate-600 hover:text-blue-600 transition-colors font-medium">
+             <Link prefetch={false} href="/stores" onClick={onClose} className="block py-2 text-slate-600 hover:text-blue-600 transition-colors font-medium">
                 All Stores
              </Link>
-             <Link href="/flash-sales" onClick={onClose} className="flex items-center justify-between py-2 text-slate-600 hover:text-red-500 transition-colors font-medium">
+             <Link prefetch={false} href="/flash-sales" onClick={onClose} className="flex items-center justify-between py-2 text-slate-600 hover:text-red-500 transition-colors font-medium">
                 Deals & Offers <span className="px-2 py-0.5 bg-red-100 text-red-600 text-[10px] font-bold rounded-full">HOT</span>
              </Link>
 

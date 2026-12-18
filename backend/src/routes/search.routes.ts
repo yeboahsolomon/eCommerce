@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response, Router } from 'express';
+import { publicCache } from '../middleware/http-cache.middleware.js';
 import { z } from 'zod';
 import { cacheSearch } from '../middleware/cache.middleware.js';
 import { searchLimiter, suggestionLimiter } from '../middleware/rate-limit.middleware.js';
@@ -35,7 +36,7 @@ function countSearch(req: Request, _res: Response, next: NextFunction) {
   next();
 }
 
-router.get('/', searchLimiter, validateQuery(searchQuerySchema), countSearch, cacheSearch, asyncHandler(async (req, res) => {
+router.get('/', searchLimiter, validateQuery(searchQuerySchema), countSearch, publicCache(60), cacheSearch, asyncHandler(async (req, res) => {
   const query = searchQuerySchema.parse(req.query);
   const limit = Math.min(Math.max(query.limit ?? 24, 1), 48);
   const data = await searchService.search({
@@ -58,7 +59,7 @@ router.get('/suggestions', suggestionLimiter, asyncHandler(async (req, res) => {
 }));
 
 /** GET /api/search/popular: what shoppers searched most this week, offered before they type */
-router.get('/popular', cacheSearch, asyncHandler(async (_req, res) => {
+router.get('/popular', publicCache(300), cacheSearch, asyncHandler(async (_req, res) => {
   res.json({ success: true, data: { popular: await searchTrendsService.trending() } });
 }));
 

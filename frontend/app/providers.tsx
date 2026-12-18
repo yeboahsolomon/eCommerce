@@ -1,16 +1,16 @@
 
 "use client";
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { HydrationBoundary, QueryClient, QueryClientProvider, type DehydratedState } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { useState } from "react";
 import { AuthProvider } from "@/context/AuthContext";
 import { CartProvider } from "@/context/CartContext";
 import { WishlistProvider } from "@/context/WishlistContext";
 import { Toaster } from "sonner";
-import { GoogleOAuthProvider } from "@react-oauth/google";
 
-export default function Providers({ children }: { children: React.ReactNode }) {
+/** state: data the server already fetched (the category menu), so it shows with the page */
+export default function Providers({ children, state }: { children: React.ReactNode; state?: DehydratedState }) {
   const [queryClient] = useState(() => new QueryClient({
     defaultOptions: {
       queries: {
@@ -20,31 +20,18 @@ export default function Providers({ children }: { children: React.ReactNode }) {
     },
   }));
 
-  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
-
   return (
     <QueryClientProvider client={queryClient}>
-      {googleClientId ? (
-        <GoogleOAuthProvider clientId={googleClientId}>
-          <AuthProvider>
-            <CartProvider>
-              <WishlistProvider>
-                {children}
-                <Toaster richColors position="top-center" />
-              </WishlistProvider>
-            </CartProvider>
-          </AuthProvider>
-        </GoogleOAuthProvider>
-      ) : (
-        <AuthProvider>
-          <CartProvider>
-            <WishlistProvider>
-              {children}
-              <Toaster richColors position="top-center" />
-            </WishlistProvider>
-          </CartProvider>
-        </AuthProvider>
-      )}
+      <HydrationBoundary state={state}>
+      <AuthProvider>
+        <CartProvider>
+          <WishlistProvider>
+            {children}
+            <Toaster richColors position="top-center" />
+          </WishlistProvider>
+        </CartProvider>
+      </AuthProvider>
+      </HydrationBoundary>
       <ReactQueryDevtools initialIsOpen={false} />
     </QueryClientProvider>
   );

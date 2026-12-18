@@ -7,7 +7,7 @@ import { categoryHref } from "@/lib/category-links";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import Link from "next/link";
 import { api } from "@/lib/api";
-import VirtualProductGrid from "@/components/ui/VirtualProductGrid";
+import ProductGrid from "@/components/listing/ProductGrid";
 import ProductCardSkeleton from "@/components/ui/ProductCardSkeleton";
 import Breadcrumbs from "@/components/shared/Breadcrumbs";
 import Pagination from "@/components/listing/Pagination";
@@ -80,7 +80,11 @@ const CATEGORY_COLORS: Record<string, string> = {
 // COMPONENT
 // ────────────────────────────────────────────────────────
 
-export default function CategoryClient() {
+/** The category and a page of its products, as the API sends them */
+export type CategoryPageData = NonNullable<Awaited<ReturnType<typeof api.getCategoryProducts>>["data"]>;
+
+/** initialData: the plain first page, built on the server (page.tsx); filtered views fetch here */
+export default function CategoryClient({ initialData }: { initialData?: CategoryPageData | null }) {
   const params = useParams();
   const slug = params.slug as string;
   const router = useRouter();
@@ -132,6 +136,7 @@ export default function CategoryClient() {
     },
     placeholderData: keepPreviousData,
     staleTime: 2 * 60 * 1000, // 2 min
+    initialData: searchParams.toString() === "" ? initialData ?? undefined : undefined,
   });
 
   const { data: facets } = useQuery({
@@ -335,7 +340,7 @@ export default function CategoryClient() {
               ))}
             </div>
           ) : products.length > 0 ? (
-            <VirtualProductGrid products={products} />
+            <ProductGrid products={products} />
           ) : (
             /* Empty state */
             <div className="text-center py-20 bg-white rounded-2xl shadow-sm border border-slate-100">

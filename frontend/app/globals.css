@@ -233,3 +233,11 @@ body {
   0% { transform: translateX(-100%); }
   100% { transform: translateX(300%); }
 }
+
+/* A count badge that changed: a short pop, without a JavaScript animation library */
+@keyframes badge-pop {
+  from { transform: scale(0.5); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+.badge-pop { animation: badge-pop 0.2s ease-out; }
+@media (prefers-reduced-motion: reduce) { .badge-pop { animation: none; } }

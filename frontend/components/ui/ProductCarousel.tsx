@@ -210,7 +210,8 @@ function ProductCarousel({
                     pointerEvents: isDragging ? "none" : "auto",
                   }}
                 >
-                  <ProductCard product={product} eager={index < 4} />
+                  {/* Rows sit below the banner: their pictures load as the shopper scrolls */}
+                  <ProductCard product={product} />
                 </div>
               ))}
         </div>

@@ -47,7 +47,7 @@ export const fetchCsrfToken = async () => {
  * secret doesn't exist, and this never runs there.
  */
 let webServerKeyPromise: Promise<string> | null = null;
-function webServerKey(): Promise<string> {
+export function webServerKey(): Promise<string> {
   webServerKeyPromise ??= (async () => {
     const secret = process.env.ADMIN_JWT_SECRET;
     if (!secret) return '';

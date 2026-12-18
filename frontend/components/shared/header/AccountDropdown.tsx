@@ -27,7 +27,7 @@ export default function AccountDropdown({ sellerApplication }: { sellerApplicati
 
   if (!isAuthenticated) {
     return (
-      <Link href={loginLink} className="flex items-center gap-2 hover:bg-slate-100 p-2 rounded-lg transition-colors group">
+      <Link prefetch={false} href={loginLink} className="flex items-center gap-2 hover:bg-slate-100 p-2 rounded-lg transition-colors group">
         <div className="h-10 w-10 rounded-full bg-slate-50 group-hover:bg-slate-200 flex items-center justify-center transition-colors">
             <User className="h-5 w-5 text-slate-600" />
         </div>
@@ -68,49 +68,49 @@ export default function AccountDropdown({ sellerApplication }: { sellerApplicati
           </div>
           
           <div className="py-1">
-            <Link 
+            <Link prefetch={false} 
                 href="/account" 
                 onClick={() => setIsOpen(false)}
                 className="flex items-center gap-3 px-5 py-2.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition-colors"
             >
                 <User className="h-4 w-4" /> My Profile
             </Link>
-            <Link 
+            <Link prefetch={false} 
                 href="/account/orders" 
                 onClick={() => setIsOpen(false)}
                 className="flex items-center gap-3 px-5 py-2.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition-colors"
             >
                 <Package className="h-4 w-4" /> My Orders
             </Link>
-            <Link 
+            <Link prefetch={false} 
                 href="/account/wishlist" 
                 onClick={() => setIsOpen(false)}
                 className="flex items-center gap-3 px-5 py-2.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition-colors"
             >
                 <Heart className="h-4 w-4" /> Saved Items
             </Link>
-            <Link
+            <Link prefetch={false}
                 href="/stores?following=true"
                 onClick={() => setIsOpen(false)}
                 className="flex items-center gap-3 px-5 py-2.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition-colors"
             >
                 <Store className="h-4 w-4" /> Stores I Follow
             </Link>
-            <Link
+            <Link prefetch={false}
                 href="/account/reviews"
                 onClick={() => setIsOpen(false)}
                 className="flex items-center gap-3 px-5 py-2.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition-colors"
             >
                 <Star className="h-4 w-4" /> My Reviews
             </Link>
-            <Link
+            <Link prefetch={false}
                 href="/account/notifications"
                 onClick={() => setIsOpen(false)}
                 className="flex items-center gap-3 px-5 py-2.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition-colors"
             >
                 <Bell className="h-4 w-4" /> Notifications
             </Link>
-             <Link 
+             <Link prefetch={false} 
                 href="/account/settings" 
                 onClick={() => setIsOpen(false)}
                 className="flex items-center gap-3 px-5 py-2.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition-colors"
@@ -121,7 +121,7 @@ export default function AccountDropdown({ sellerApplication }: { sellerApplicati
 
           <div className="border-t border-slate-100 my-1 py-1">
             {user?.role === 'SELLER' ? (
-                <Link 
+                <Link prefetch={false} 
                     href="/seller/dashboard" 
                     onClick={() => setIsOpen(false)}
                     className="flex items-center gap-3 px-5 py-2.5 text-sm font-medium text-purple-600 hover:bg-purple-50 transition-colors"
@@ -129,7 +129,7 @@ export default function AccountDropdown({ sellerApplication }: { sellerApplicati
                     <Store className="h-4 w-4" /> Seller dashboard
                 </Link>
             ) : sellerApplication ? (
-                 <Link 
+                 <Link prefetch={false} 
                     href="/seller/status" 
                     onClick={() => setIsOpen(false)}
                     className="flex items-center gap-3 px-5 py-2.5 text-sm font-medium text-purple-600 hover:bg-purple-50 transition-colors"
@@ -137,7 +137,7 @@ export default function AccountDropdown({ sellerApplication }: { sellerApplicati
                     <Store className="h-4 w-4" /> Seller Status
                 </Link>
             ) : (
-                 <Link 
+                 <Link prefetch={false} 
                     href="/seller/register" 
                     onClick={() => setIsOpen(false)}
                     className="flex items-center gap-3 px-5 py-2.5 text-sm font-medium text-purple-600 hover:bg-purple-50 transition-colors"

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { publicCache } from '../middleware/http-cache.middleware.js';
 import { z } from 'zod';
 import { prisma } from '../config/database.js';
 import { authMiddleware, optionalAuth, requireSeller } from '../middleware/auth.middleware.js';
@@ -38,7 +39,7 @@ const reportSchema = z.object({
 
 // ==================== PRODUCT REVIEWS ====================
 
-router.get('/product/:productId', optionalAuth, asyncHandler(async (req, res) => {
+router.get('/product/:productId', publicCache(60, { personal: true }), optionalAuth, asyncHandler(async (req, res) => {
   const data = await reviewService.listForProduct(req.params.productId, req.user?.id, {
     ...queryPage(req, { limit: 10, maxLimit: 50 }),
     sort: queryOneOf(req.query.sort, Object.keys(SORTS) as (keyof typeof SORTS)[]) ?? 'recent',
@@ -213,7 +214,7 @@ router.put('/:reviewId/reply', authMiddleware, requireSeller, validate(replySche
 
 // ==================== STORE RATINGS ====================
 
-router.get('/seller/:sellerId', asyncHandler(async (req, res) => {
+router.get('/seller/:sellerId', publicCache(300), asyncHandler(async (req, res) => {
   const data = await reviewService.listForStore(req.params.sellerId, queryPage(req, { limit: 10, maxLimit: 50 }));
   res.json({ success: true, data });
 }));

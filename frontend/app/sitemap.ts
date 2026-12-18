@@ -1,5 +1,10 @@
 import type { MetadataRoute } from "next";
-import { api } from "@/lib/api";
+import { serverGet } from "@/lib/server-api";
+import type { Category, Pagination, Product } from "@/types";
+import type { StoreCard } from "@/types/seller";
+
+/** Each API answer is kept an hour: search engines fetch this often, products change slowly */
+const KEEP = 3600;
 import { SITE } from "@/lib/site";
 
 // Built when a search engine asks for it, never during `next build` (the API
@@ -17,7 +22,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const products: MetadataRoute.Sitemap = [];
   for (let n = 1; products.length < MAX_PRODUCTS; n++) {
-    const res = await api.getProducts({ page: n, limit: PAGE_SIZE });
+    const res = await serverGet<{ products: Product[]; pagination: Pagination & { totalPages?: number } }>(`/products?page=${n}&limit=${PAGE_SIZE}`, KEEP);
     // A failed page must not pass for the end: search engines would drop the rest.
     if (!res.success) throw new Error(`Sitemap: ${res.message}`);
     const list = res.data?.products ?? [];
@@ -27,12 +32,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
   const stores: MetadataRoute.Sitemap = [];
   for (let n = 1; ; n++) {
-    const res = await api.getStores({ page: n, limit: PAGE_SIZE });
+    const res = await serverGet<{ stores: StoreCard[]; pagination: Pagination }>(`/stores?page=${n}&limit=${PAGE_SIZE}`, KEEP);
     if (!res.success || !res.data) throw new Error(`Sitemap: ${res.message}`);
     stores.push(...res.data.stores.map((s) => page(`/shop/${s.slug}`, 0.7)));
     if (n >= res.data.pagination.pages) break;
   }
-  const categories = (await api.getCategories()).data?.categories ?? [];
+  const categories = (await serverGet<{ categories: Category[] }>("/categories", KEEP)).data?.categories ?? [];
 
   return [
     page("/", 1),

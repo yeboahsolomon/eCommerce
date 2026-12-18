@@ -133,7 +133,7 @@ export default function Footer() {
             <ul className="space-y-3">
               {[...shopLinks, ...FOOTER_LINKS.support.slice(0, 2)].map((link) => (
                 <li key={link.href}>
-                  <Link 
+                  <Link prefetch={false} 
                     href={link.href} 
                     className="text-sm text-slate-300 hover:text-white hover:translate-x-1 transition-all flex items-center gap-1"
                   >
@@ -153,7 +153,7 @@ export default function Footer() {
             <ul className="space-y-3">
               {categoryLinks.map((link) => (
                 <li key={link.href}>
-                  <Link 
+                  <Link prefetch={false} 
                     href={link.href} 
                     className="text-sm text-slate-300 hover:text-white hover:translate-x-1 transition-all inline-block"
                   >
@@ -202,7 +202,7 @@ export default function Footer() {
             </div>
 
             {/* Deals call-to-action (replaces a sign-up box that had no backend) */}
-            <Link
+            <Link prefetch={false}
               href="/flash-sales"
               className="group flex items-center gap-4 bg-white/5 rounded-xl p-5 border border-white/10 hover:bg-white/10 hover:border-yellow-400/40 transition-colors"
             >
@@ -256,10 +256,10 @@ export default function Footer() {
             &copy; {new Date().getFullYear()} {SITE.name}. Serving Jaman South with pride.
           </p>
           <div className="flex items-center gap-6 text-xs text-slate-500 font-medium">
-            <Link href="/privacy" className="hover:text-yellow-400 transition-colors">Privacy</Link>
-            <Link href="/terms" className="hover:text-yellow-400 transition-colors">Terms</Link>
-            <Link href="/returns" className="hover:text-yellow-400 transition-colors">Returns</Link>
-            <Link href="/help" className="hover:text-yellow-400 transition-colors">Help</Link>
+            <Link prefetch={false} href="/privacy" className="hover:text-yellow-400 transition-colors">Privacy</Link>
+            <Link prefetch={false} href="/terms" className="hover:text-yellow-400 transition-colors">Terms</Link>
+            <Link prefetch={false} href="/returns" className="hover:text-yellow-400 transition-colors">Returns</Link>
+            <Link prefetch={false} href="/help" className="hover:text-yellow-400 transition-colors">Help</Link>
           </div>
         </div>
 

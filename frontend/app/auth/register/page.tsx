@@ -13,7 +13,8 @@ import { useRouter,useSearchParams } from "next/navigation";
 import { getSafeRedirect } from "@/lib/auth-redirect";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
-import { GoogleLogin,CredentialResponse } from "@react-oauth/google";
+import type { CredentialResponse } from "@react-oauth/google";
+import GoogleButton from "@/components/auth/GoogleButton";
 
 import { SITE } from "@/lib/site";
 // Define the Validation Schema
@@ -181,7 +182,7 @@ function RegisterForm() {
           </div>
           
           <div className="flex justify-center w-full">
-            <GoogleLogin
+            <GoogleButton
               onSuccess={async (credentialResponse: CredentialResponse) => {
                 if (credentialResponse.credential) {
                   setIsLoading(true);

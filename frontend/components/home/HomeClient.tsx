@@ -4,6 +4,7 @@ import ProductCarousel from "@/components/ui/ProductCarousel";
 import RecentlyViewed from "@/components/product/RecentlyViewed";
 import CategoryProductRow from "@/components/ui/CategoryProductRow";
 import CategoryCard from "@/components/ui/CategoryCard";
+import WhenVisible from "@/components/ui/WhenVisible";
 import FlashSalesBanner from "@/components/ui/FlashSalesBanner";
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -23,6 +24,8 @@ import { SITE } from "@/lib/site";
 
 /** A product row needs at least this many products the shopper hasn't seen above. */
 const MIN_ROW_PRODUCTS = 4;
+/** About the height of a product row: the space a row not yet built takes (see WhenVisible). */
+const ROW_HEIGHT = 420;
 /** Category rows shown below the main rows. */
 const MAX_CATEGORY_ROWS = 4;
 
@@ -47,7 +50,7 @@ function evenColumns(count: number, maxPerRow: number) {
   return Math.max(1, Math.ceil(count / rows));
 }
 
-export default function Home() {
+export default function HomeClient() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
 
   // ── Fetch all homepage recommendation feeds in one call ──
@@ -215,44 +218,56 @@ export default function Home() {
       {/* ═══════════════════════════════════════════════════════════ */}
       {/* 🏆 BEST SELLERS                                            */}
       {/* ═══════════════════════════════════════════════════════════ */}
-      <ProductCarousel
-        title="Best Sellers"
-        subtitle={`Most purchased products on ${SITE.name}`}
-        icon={Trophy}
-        iconColor="text-amber-600"
-        iconBg="bg-amber-50"
-        accentGradient="from-amber-500 to-yellow-500"
-        products={rows.bestSellers}
-        isLoading={feedsLoading}
-      />
+      {rows.bestSellers.length > 0 && (
+        <WhenVisible minHeight={ROW_HEIGHT}>
+          <ProductCarousel
+            title="Best Sellers"
+            subtitle={`Most purchased products on ${SITE.name}`}
+            icon={Trophy}
+            iconColor="text-amber-600"
+            iconBg="bg-amber-50"
+            accentGradient="from-amber-500 to-yellow-500"
+            products={rows.bestSellers}
+            isLoading={feedsLoading}
+          />
+        </WhenVisible>
+      )}
 
       {/* ═══════════════════════════════════════════════════════════ */}
       {/* ⭐ TOP RATED                                                */}
       {/* ═══════════════════════════════════════════════════════════ */}
-      <ProductCarousel
-        title="Top Rated"
-        subtitle="Highest rated by verified buyers"
-        icon={Star}
-        iconColor="text-yellow-500"
-        iconBg="bg-yellow-50"
-        accentGradient="from-yellow-400 to-amber-500"
-        products={rows.topRated}
-        isLoading={feedsLoading}
-      />
+      {rows.topRated.length > 0 && (
+        <WhenVisible minHeight={ROW_HEIGHT}>
+          <ProductCarousel
+            title="Top Rated"
+            subtitle="Highest rated by verified buyers"
+            icon={Star}
+            iconColor="text-yellow-500"
+            iconBg="bg-yellow-50"
+            accentGradient="from-yellow-400 to-amber-500"
+            products={rows.topRated}
+            isLoading={feedsLoading}
+          />
+        </WhenVisible>
+      )}
 
       {/* ═══════════════════════════════════════════════════════════ */}
       {/* 🆕 NEW ARRIVALS                                            */}
       {/* ═══════════════════════════════════════════════════════════ */}
-      <ProductCarousel
-        title="New Arrivals"
-        subtitle="Freshly listed products from our sellers"
-        icon={Sparkles}
-        iconColor="text-emerald-600"
-        iconBg="bg-emerald-50"
-        accentGradient="from-emerald-500 to-teal-500"
-        products={rows.newArrivals}
-        isLoading={feedsLoading}
-      />
+      {rows.newArrivals.length > 0 && (
+        <WhenVisible minHeight={ROW_HEIGHT}>
+          <ProductCarousel
+            title="New Arrivals"
+            subtitle="Freshly listed products from our sellers"
+            icon={Sparkles}
+            iconColor="text-emerald-600"
+            iconBg="bg-emerald-50"
+            accentGradient="from-emerald-500 to-teal-500"
+            products={rows.newArrivals}
+            isLoading={feedsLoading}
+          />
+        </WhenVisible>
+      )}
 
       {/* ═══════════════════════════════════════════════════════════ */}
       {/* 📦 CATEGORY PICKS                                          */}
@@ -260,11 +275,9 @@ export default function Home() {
       {categoryRows.length > 0 && (
         <div className="space-y-6 md:space-y-8">
           {categoryRows.map((pick) => (
-            <CategoryProductRow
-              key={pick.category.id}
-              category={pick.category}
-              products={pick.products}
-            />
+            <WhenVisible key={pick.category.id} minHeight={ROW_HEIGHT}>
+              <CategoryProductRow category={pick.category} products={pick.products} />
+            </WhenVisible>
           ))}
         </div>
       )}

@@ -64,8 +64,10 @@ const nextConfig = {
   images: {
     // AVIF where the browser takes it (about half the size of JPEG), WebP otherwise
     formats: ['image/avif', 'image/webp'],
-    // Widths copies are made at: up to a wide desktop at 2x, nothing bigger than uploads keep
-    deviceSizes: [640, 750, 828, 1080, 1200, 1600, 1920, 2400],
+    // Widths copies are made at. Few on purpose: every width is listed for every picture in
+    // the page's HTML, and the next one up is never far off.
+    deviceSizes: [640, 828, 1200, 1600, 2400],
+    imageSizes: [96, 256, 384],
     qualities: [60, 75],
     // Uploads never change in place (each has a new name), so copies can be kept a month
     minimumCacheTTL: 60 * 60 * 24 * 30,

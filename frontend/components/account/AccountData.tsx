@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { GoogleLogin } from "@react-oauth/google";
+import GoogleButton from "@/components/auth/GoogleButton";
 import { CheckCircle2, Download, Loader2, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { PasswordInput } from "@/components/ui/PasswordInput";
@@ -178,7 +178,7 @@ function DeleteDialog({ status, onClose }: { status: DeletionStatus; onClose: ()
                     {process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ? (
                       <>
                         <p>Sign in with Google once more. Your account is deleted as soon as you do:</p>
-                        <GoogleLogin
+                        <GoogleButton
                           onSuccess={({ credential }) => credential && remove({ googleCredential: credential })}
                           onError={() => setError("Google sign-in was cancelled or failed.")}
                           text="continue_with"

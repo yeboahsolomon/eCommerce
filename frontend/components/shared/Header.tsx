@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useState,useEffect } from "react";
 import { ShoppingBag,Menu,Heart,Search as SearchIcon,ArrowLeft } from "lucide-react";
-import { motion } from "framer-motion";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { useWishlist } from "@/context/WishlistContext";
@@ -175,14 +174,12 @@ export default function Header() {
                  <div className="relative">
                    <Heart className="h-6 w-6 text-slate-600 group-hover:text-red-500 transition-colors" />
                    {wishlistItems.length > 0 && (
-                     <motion.span 
+                     <span
                         key={wishlistItems.length}
-                        initial={{ scale: 0.5, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        className="absolute -top-1.5 -right-1.5 h-4 w-4 bg-red-600 text-white text-[10px] font-bold flex items-center justify-center rounded-full shadow-sm ring-2 ring-white"
+                        className="badge-pop absolute -top-1.5 -right-1.5 h-4 w-4 bg-red-600 text-white text-[10px] font-bold flex items-center justify-center rounded-full shadow-sm ring-2 ring-white"
                      >
                         {wishlistItems.length > 99 ? '99+' : wishlistItems.length}
-                     </motion.span>
+                     </span>
                    )}
                  </div>
                  <span className="hidden xl:block text-xs font-bold text-slate-600 group-hover:text-red-600">Wishlist</span>
@@ -200,14 +197,12 @@ export default function Header() {
                 <div className="relative">
                    <ShoppingBag className="h-6 w-6 text-slate-600 group-hover:text-blue-600 transition-colors" />
                    {itemCount > 0 && (
-                      <motion.span 
+                      <span
                         key={itemCount}
-                        initial={{ scale: 0.5, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        className="absolute -top-1.5 -right-1.5 h-4 w-4 bg-red-600 text-white text-[10px] font-bold flex items-center justify-center rounded-full shadow-sm ring-2 ring-white"
+                        className="badge-pop absolute -top-1.5 -right-1.5 h-4 w-4 bg-red-600 text-white text-[10px] font-bold flex items-center justify-center rounded-full shadow-sm ring-2 ring-white"
                       >
                          {itemCount > 99 ? '99+' : itemCount}
-                      </motion.span>
+                      </span>
                    )}
                 </div>
                 <div className="hidden xl:flex flex-col items-start leading-tight">
@@ -256,18 +251,18 @@ export default function Header() {
               </div>
 
                <nav className="flex items-center gap-5 lg:gap-6 text-sm font-medium text-slate-600 min-w-0 flex-1">
-                 <Link href="/flash-sales" className="text-red-500 font-bold hover:text-red-600 transition-colors shrink-0">
+                 <Link prefetch={false} href="/flash-sales" className="text-red-500 font-bold hover:text-red-600 transition-colors shrink-0">
                     Today&apos;s Deals
                  </Link>
-                 <Link href="/search?sort=rating" className="hover:text-blue-600 transition-colors shrink-0">Best Sellers</Link>
-                 <Link href="/search?sort=newest" className="hover:text-blue-600 transition-colors shrink-0">New Arrivals</Link>
+                 <Link prefetch={false} href="/products?sort=best-selling" className="hover:text-blue-600 transition-colors shrink-0">Best Sellers</Link>
+                 <Link prefetch={false} href="/products?sort=newest" className="hover:text-blue-600 transition-colors shrink-0">New Arrivals</Link>
 
                  {/* Top categories fill the rest of the bar on wide screens */}
                  {topCategories.length > 0 && (
                    <>
                      <div className="hidden xl:block h-4 w-px bg-slate-200 shrink-0" />
                      {topCategories.map((c) => (
-                       <Link
+                       <Link prefetch={false}
                          key={c.id}
                          href={`/category/${c.slug}`}
                          className="hidden xl:block hover:text-blue-600 transition-colors whitespace-nowrap"
@@ -280,7 +275,7 @@ export default function Header() {
 
                  {/* Become a Seller - Auth Only */}
                  {!isLoading && isAuthenticated && (
-                    <Link href={sellerApplication ? "/seller/status" : "/seller/register"} className="ml-auto hover:text-purple-600 transition-colors font-semibold shrink-0">
+                    <Link prefetch={false} href={sellerApplication ? "/seller/status" : "/seller/register"} className="ml-auto hover:text-purple-600 transition-colors font-semibold shrink-0">
                        {sellerApplication ? "Seller Status" : "Become a Seller"}
                     </Link>
                  )}

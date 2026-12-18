@@ -16,7 +16,7 @@ TrendingUp,
 ShoppingBag,
 } from "lucide-react";
 
-export default function FlashSalesPage() {
+export default function FlashSalesClient() {
   const [page, setPage] = useState(1);
   const limit = 20;
   const scrollRef = useRef<HTMLDivElement>(null);

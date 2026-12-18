@@ -1,4 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import { publicCache } from '../middleware/http-cache.middleware.js';
 import { z } from 'zod';
 import { authenticate, optionalAuth, requireSeller } from '../middleware/auth.middleware.js';
 import { ApiError } from '../middleware/error.middleware.js';
@@ -23,7 +24,7 @@ function sellerId(req: Request): string {
 }
 
 /** GET /api/questions/product/:productId */
-router.get('/product/:productId', optionalAuth, async (req: Request, res: Response, next: NextFunction) => {
+router.get('/product/:productId', publicCache(60, { personal: true }), optionalAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const data = await questionService.listForProduct(req.params.productId, req.user?.id, queryPage(req, { limit: 10, maxLimit: 50 }));
     res.json({ success: true, data });

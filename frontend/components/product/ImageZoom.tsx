@@ -252,6 +252,8 @@ export default function ImageZoom({ images, productName }: ImageZoomProps) {
               loading="eager"
               className={`object-cover ${getSlideClass()}`}
               draggable={false}
+              // The server-rendered photo can finish before React attaches onLoad
+              ref={(el) => { if (el?.complete && el.naturalWidth > 0) setImageLoaded(true); }}
               onLoad={() => setImageLoaded(true)}
             />
           )}

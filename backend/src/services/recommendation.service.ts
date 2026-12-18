@@ -1,4 +1,5 @@
 import prisma from '../config/database.js';
+import { toListingProduct } from './product.service.js';
 import { redisService } from './redis.service.js';
 import { VISIBLE_PRODUCT } from '../utils/product-visibility.js';
 
@@ -45,42 +46,17 @@ const FLASH_SALES_MIN_DISCOUNT = 10; // Minimum discount % to qualify
 /** Shared Prisma include for all product queries */
 const PRODUCT_INCLUDE = {
   category: { select: { id: true, name: true, slug: true } },
-  images: { orderBy: { sortOrder: 'asc' as const }, take: 3 },
-  seller: {
-    select: {
-      id: true,
-      businessName: true,
-      slug: true,
-      ghanaRegion: true,
-      businessAddress: true,
-      logoUrl: true,
-    },
-  },
+  images: { orderBy: { sortOrder: 'asc' as const }, take: 1, select: { url: true, altText: true } },
+  seller: { select: { id: true, businessName: true, slug: true, ghanaRegion: true } },
 } as const;
 
-/** Transform a raw Prisma product into the API response shape */
-function transformProduct(product: any) {
-  let discountPercentage = null;
-  if (product.comparePriceInPesewas && product.priceInPesewas < product.comparePriceInPesewas) {
-    discountPercentage = Math.round(((product.comparePriceInPesewas - product.priceInPesewas) / product.comparePriceInPesewas) * 100);
-  }
-
-  return {
-    ...product,
-    priceInCedis: product.priceInPesewas / 100,
-    comparePriceInCedis: product.comparePriceInPesewas
-      ? product.comparePriceInPesewas / 100
-      : null,
-    discountPercentage,
-    inStock:
-      !product.trackInventory ||
-      product.stockQuantity > 0 ||
-      product.allowBackorder,
-    image: product.images?.[0]?.url || null,
-  };
+/** A product as the home page rows and flash sales send it: what a card shows */
+// A function, not a copy: product.service imports this file too, so its exports may not be
+// filled in yet when this file loads.
+function transformProduct(product: Parameters<typeof toListingProduct>[0]) {
+  return toListingProduct(product);
 }
 
-/** Normalize a value into 0-1 range given a max */
 function normalize(value: number, max: number): number {
   if (max <= 0) return 0;
   return Math.min(value / max, 1);

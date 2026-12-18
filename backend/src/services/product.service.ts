@@ -47,20 +47,66 @@ export function listingFilters(q: {
 }
 
 /** What product lists send for each product (cards need the store, options and stock). */
+/** What a list of products reads: enough for a product card, nothing more */
 export const LISTING_INCLUDE = {
   category: { select: { id: true, name: true, slug: true } },
-  images: { orderBy: { sortOrder: "asc" }, take: 5 },
-  variants: true,
-  seller: { select: { id: true, businessName: true, slug: true, ghanaRegion: true, businessAddress: true, logoUrl: true } },
+  images: { orderBy: { sortOrder: "asc" }, take: 1, select: { url: true, altText: true } },
+  seller: { select: { id: true, businessName: true, slug: true, ghanaRegion: true } },
 } satisfies Prisma.ProductInclude;
 
-export function toListingProduct<P extends Prisma.ProductGetPayload<{ include: typeof LISTING_INCLUDE }>>(product: P) {
+/** The columns of a product a card can use. */
+interface CardSource {
+  id: string;
+  name: string;
+  slug: string;
+  priceInPesewas: number;
+  comparePriceInPesewas: number | null;
+  averageRating: unknown;
+  reviewCount: number;
+  salesCount: number;
+  isFeatured: boolean;
+  hasVariants: boolean;
+  trackInventory: boolean;
+  allowBackorder: boolean;
+  stockQuantity: number;
+  createdAt: Date;
+  updatedAt: Date;
+  category?: { id: string; name: string; slug: string } | null;
+  images?: { url: string; altText?: string | null }[];
+  seller?: { id: string; businessName: string; slug: string | null; ghanaRegion?: string | null } | null;
+}
+
+/**
+ * A product as lists send it (product list, search, home page rows, category pages):
+ * what a product card shows. Not the description, nor what only the seller should see
+ * (exact stock, SKU, barcode, views): a list is a fraction of the size, and nothing leaks.
+ */
+export function toListingProduct(product: CardSource) {
+  const compare = product.comparePriceInPesewas;
+  const image = product.images?.[0];
   return {
-    ...product,
+    id: product.id,
+    name: product.name,
+    slug: product.slug,
+    priceInPesewas: product.priceInPesewas,
+    comparePriceInPesewas: compare,
     priceInCedis: product.priceInPesewas / 100,
-    comparePriceInCedis: product.comparePriceInPesewas ? product.comparePriceInPesewas / 100 : null,
+    comparePriceInCedis: compare ? compare / 100 : null,
+    discountPercentage: compare && product.priceInPesewas < compare ? Math.round(((compare - product.priceInPesewas) / compare) * 100) : null,
+    averageRating: Number(product.averageRating) || 0,
+    reviewCount: product.reviewCount,
+    salesCount: product.salesCount,
+    isFeatured: product.isFeatured,
+    hasVariants: product.hasVariants,
     inStock: !product.trackInventory || product.stockQuantity > 0 || product.allowBackorder,
-    image: product.images[0]?.url || null,
+    image: image?.url ?? null,
+    images: image ? [{ url: image.url, altText: image.altText ?? null }] : [],
+    category: product.category ? { id: product.category.id, name: product.category.name, slug: product.category.slug } : null,
+    seller: product.seller
+      ? { id: product.seller.id, businessName: product.seller.businessName, slug: product.seller.slug, ghanaRegion: product.seller.ghanaRegion ?? null }
+      : null,
+    createdAt: product.createdAt,
+    updatedAt: product.updatedAt,
   };
 }
 
@@ -390,19 +436,12 @@ export class ProductService {
         ...VISIBLE_PRODUCT,
         OR: [{ categoryId: product.categoryId }],
       },
-      include: {
-        images: { where: { isPrimary: true }, take: 1 },
-        category: { select: { name: true, slug: true } },
-      },
-      orderBy: { views: "desc" },
+      include: LISTING_INCLUDE,
+      orderBy: [{ views: "desc" }, { id: "asc" }],
       take: limit,
     });
 
-    return relatedProducts.map((p) => ({
-      ...p,
-      priceInCedis: p.priceInPesewas / 100,
-      image: p.images[0]?.url || null,
-    }));
+    return relatedProducts.map(toListingProduct);
   }
 
   async createProduct(

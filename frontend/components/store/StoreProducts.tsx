@@ -17,7 +17,10 @@ const PAGE_SIZE = 24;
 const gridClass = "grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(190px,1fr))] sm:gap-5";
 
 /** Everything the store sells. Search, category, filters and page live in the address. */
-export default function StoreProducts({ slug, name, isPaused }: { slug: string; name: string; isPaused: boolean }) {
+type StorePageProducts = NonNullable<Awaited<ReturnType<typeof api.getProducts>>["data"]>;
+
+/** initialData: the store's plain first page, built on the server (shop/[slug]/page.tsx) */
+export default function StoreProducts({ slug, name, isPaused, initialData }: { slug: string; name: string; isPaused: boolean; initialData?: StorePageProducts | null }) {
   const searchParams = useSearchParams();
   const section = useRef<HTMLElement>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -52,6 +55,7 @@ export default function StoreProducts({ slug, name, isPaused }: { slug: string; 
       return res.data;
     },
     placeholderData: keepPreviousData,
+    initialData: searchParams.toString() === "" ? initialData ?? undefined : undefined,
   });
   const { data: facets } = useQuery({
     queryKey: ["product-facets", "store", slug],

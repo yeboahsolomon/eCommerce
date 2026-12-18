@@ -8,7 +8,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { AlertCircle, Clock, Loader2, Lock, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
-import { GoogleLogin, CredentialResponse } from "@react-oauth/google";
+import type { CredentialResponse } from "@react-oauth/google";
+import GoogleButton from "@/components/auth/GoogleButton";
 import { Input } from "@/components/ui/Input";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { Checkbox } from "@/components/ui/Checkbox";
@@ -143,7 +144,7 @@ function LoginForm() {
         {GOOGLE_ENABLED && (
           <>
             <div className="flex justify-center">
-              <GoogleLogin
+              <GoogleButton
                 onSuccess={onGoogleSuccess}
                 onError={() => setFormError("Google sign-in was cancelled or failed.")}
                 text="continue_with"

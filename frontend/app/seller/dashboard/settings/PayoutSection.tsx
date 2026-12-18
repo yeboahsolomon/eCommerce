@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { GoogleLogin } from "@react-oauth/google";
+import GoogleButton from "@/components/auth/GoogleButton";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, Smartphone } from "lucide-react";
 import { toast } from "sonner";
@@ -123,7 +123,7 @@ function AccountForm({ profile, hasPassword, onDone, onCancel }: { profile: Sell
             ) : complete ? (
               <>
                 <p>Sign in with Google once more to confirm it&apos;s you. The account is saved as soon as you do.</p>
-                <GoogleLogin
+                <GoogleButton
                   key={`${network}${number}${name}`}
                   onSuccess={({ credential }) => credential && save({ googleCredential: credential })}
                   onError={() => setError("Google sign-in was cancelled or failed.")}

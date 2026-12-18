@@ -6,7 +6,7 @@ import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { Loader2, Package } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Product } from "@/types";
-import VirtualProductGrid from "@/components/ui/VirtualProductGrid";
+import ProductGrid from "@/components/listing/ProductGrid";
 import ProductCardSkeleton from "@/components/ui/ProductCardSkeleton";
 import Breadcrumbs from "@/components/shared/Breadcrumbs";
 import Pagination from "@/components/listing/Pagination";
@@ -21,7 +21,9 @@ import { type ListingFilters, readFilters, toApiParams, withFilters, countActive
 
 const PAGE_SIZE = 24;
 
-function ProductsPageContent() {
+type ProductsPageData = NonNullable<Awaited<ReturnType<typeof api.getProducts>>["data"]>;
+
+function ProductsPageContent({ initialData }: { initialData?: ProductsPageData | null }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -44,6 +46,8 @@ function ProductsPageContent() {
       return res.data;
     },
     placeholderData: keepPreviousData,
+    // The plain first page comes from the server (page.tsx)
+    initialData: searchParams.toString() === "" ? initialData ?? undefined : undefined,
   });
 
   const { data: facets } = useQuery({
@@ -114,7 +118,7 @@ function ProductsPageContent() {
                 ))}
               </div>
             ) : products.length > 0 ? (
-              <VirtualProductGrid products={products} />
+              <ProductGrid products={products} />
             ) : (
               <div className="text-center py-20 bg-white rounded-2xl shadow-sm border border-slate-100">
                 <h2 className="text-xl font-bold text-slate-900 mb-2">No products found</h2>
@@ -150,7 +154,7 @@ function ProductsPageContent() {
   );
 }
 
-export default function ProductsPage() {
+export default function ProductsClient({ initialData }: { initialData?: ProductsPageData | null }) {
   return (
     <Suspense
       fallback={
@@ -159,7 +163,7 @@ export default function ProductsPage() {
         </div>
       }
     >
-      <ProductsPageContent />
+      <ProductsPageContent initialData={initialData} />
     </Suspense>
   );
 }

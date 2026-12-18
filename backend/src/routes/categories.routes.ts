@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import { publicCache } from '../middleware/http-cache.middleware.js';
 import prisma from '../config/database.js';
-import { listingFilters } from '../services/product.service.js';
+import { LISTING_INCLUDE, listingFilters, toListingProduct } from '../services/product.service.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { redisService } from '../services/redis.service.js';
 import { Prisma } from '@prisma/client';
@@ -21,6 +22,7 @@ const CACHE_TTL = 3600; // 1 hour
  */
 router.get(
   '/',
+  publicCache(300),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { tree = 'false' } = req.query;
@@ -97,6 +99,7 @@ router.get(
  */
 router.get(
   '/:id',
+  publicCache(60),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { id } = req.params;
@@ -177,21 +180,7 @@ router.get(
       const [products, totalProducts] = await Promise.all([
         prisma.product.findMany({
           where: productWhere,
-          include: {
-            category: { select: { id: true, name: true, slug: true } },
-            images: { orderBy: { sortOrder: 'asc' }, take: 5 },
-            variants: true,
-            seller: {
-              select: {
-                id: true,
-                businessName: true,
-                slug: true,
-                ghanaRegion: true,
-                businessAddress: true,
-                logoUrl: true,
-              },
-            },
-          },
+          include: LISTING_INCLUDE,
           orderBy: orderByClause,
           skip,
           take: limitNum,
@@ -200,13 +189,7 @@ router.get(
       ]);
 
       // Transform products to match the standard product response shape
-      const transformedProducts = products.map((p) => ({
-        ...p,
-        priceInCedis: p.priceInPesewas / 100,
-        comparePriceInCedis: p.comparePriceInPesewas ? p.comparePriceInPesewas / 100 : null,
-        inStock: !p.trackInventory || p.stockQuantity > 0 || p.allowBackorder,
-        image: p.images[0]?.url || null,
-      }));
+      const transformedProducts = products.map(toListingProduct);
 
       // Transform children to include product count
       const children = category.children.map((child: any) => ({
@@ -254,6 +237,7 @@ router.get(
  */
 router.get(
   '/:id/menu',
+  publicCache(300),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { id } = req.params;

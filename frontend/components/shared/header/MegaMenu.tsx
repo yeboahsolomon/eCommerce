@@ -92,7 +92,7 @@ export default function MegaMenu({ categories, isVisible, onClose }: MegaMenuPro
                 const isActive = cat.slug === active?.slug;
                 return (
                   <li key={cat.id}>
-                    <Link
+                    <Link prefetch={false}
                       href={categoryHref(cat.slug)}
                       onClick={onClose}
                       onMouseEnter={() => activateWithIntent(cat.slug)}
@@ -109,7 +109,7 @@ export default function MegaMenu({ categories, isVisible, onClose }: MegaMenuPro
                 );
               })}
               <li>
-                <Link href="/categories" onClick={onClose} className="mt-2 flex items-center gap-2 px-3 py-2 text-sm font-semibold text-blue-600 hover:underline">
+                <Link prefetch={false} href="/categories" onClick={onClose} className="mt-2 flex items-center gap-2 px-3 py-2 text-sm font-semibold text-blue-600 hover:underline">
                   View All Categories
                 </Link>
               </li>
@@ -121,7 +121,7 @@ export default function MegaMenu({ categories, isVisible, onClose }: MegaMenuPro
             {active && (
               <div className="mb-4 flex items-baseline justify-between">
                 <h3 className="text-lg font-bold text-slate-900">{active.name}</h3>
-                <Link href={categoryHref(active.slug)} onClick={onClose} className="text-sm font-medium text-blue-600 hover:underline">
+                <Link prefetch={false} href={categoryHref(active.slug)} onClick={onClose} className="text-sm font-medium text-blue-600 hover:underline">
                   Shop all {active.name} →
                 </Link>
               </div>
@@ -134,7 +134,7 @@ export default function MegaMenu({ categories, isVisible, onClose }: MegaMenuPro
             ) : isError || !menu ? (
               <p className="py-10 text-center text-sm text-slate-500">
                 Couldn&apos;t load this category.{" "}
-                <Link href={categoryHref(active?.slug || "")} onClick={onClose} className="font-medium text-blue-600 hover:underline">
+                <Link prefetch={false} href={categoryHref(active?.slug || "")} onClick={onClose} className="font-medium text-blue-600 hover:underline">
                   Browse it instead
                 </Link>
               </p>
@@ -148,7 +148,7 @@ export default function MegaMenu({ categories, isVisible, onClose }: MegaMenuPro
                         const Icon = COLLECTION_ICONS[col.key] || Sparkles;
                         return (
                           <li key={col.key}>
-                            <Link
+                            <Link prefetch={false}
                               href={categoryHref(menu.category.slug, { collection: col.key })}
                               onClick={onClose}
                               className="group flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-blue-600"
@@ -173,7 +173,7 @@ export default function MegaMenu({ categories, isVisible, onClose }: MegaMenuPro
                       <ul className="space-y-1">
                         {menu.subcategories.map((sub) => (
                           <li key={sub.id}>
-                            <Link
+                            <Link prefetch={false}
                               href={categoryHref(sub.slug)}
                               onClick={onClose}
                               className="flex items-center justify-between rounded-lg px-2 py-1.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-blue-600"
@@ -193,7 +193,7 @@ export default function MegaMenu({ categories, isVisible, onClose }: MegaMenuPro
                       <ul className="space-y-1">
                         {menu.priceBands.map((band) => (
                           <li key={band.label}>
-                            <Link
+                            <Link prefetch={false}
                               href={categoryHref(menu.category.slug, { minPrice: band.minPrice, maxPrice: band.maxPrice })}
                               onClick={onClose}
                               className="flex items-center justify-between rounded-lg px-2 py-1.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-blue-600"
@@ -217,7 +217,7 @@ export default function MegaMenu({ categories, isVisible, onClose }: MegaMenuPro
               <Flame className="mb-auto h-8 w-8 opacity-80" />
               <span className="mb-2 text-xs font-bold uppercase tracking-wider text-orange-100">Limited time</span>
               <h4 className="mb-3 text-xl font-bold leading-snug">Flash deals across every category</h4>
-              <Link
+              <Link prefetch={false}
                 href="/flash-sales"
                 onClick={onClose}
                 className="inline-flex w-fit items-center rounded-full bg-white px-4 py-2 text-sm font-bold text-slate-900 transition-colors hover:bg-orange-50"

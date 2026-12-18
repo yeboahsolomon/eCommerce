@@ -6,15 +6,20 @@ import StoreCoupons from "@/components/store/StoreCoupons";
 import StoreHeader from "@/components/store/StoreHeader";
 import StoreProducts from "@/components/store/StoreProducts";
 import StoreReviews from "@/components/store/StoreReviews";
-import { api } from "@/lib/api";
+import { serverGet } from "@/lib/server-api";
+import type { Pagination, Product } from "@/types";
+import type { PublicStore } from "@/types/seller";
 import { jsonLd } from "@/lib/json-ld";
 import { SITE } from "@/lib/site";
 
-type Props = { params: Promise<{ slug: string }> };
+type Props = {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
 
 // Metadata and the page both need the store: ask the API once per request.
 const getStore = cache(async (slug: string) => {
-  const res = await api.getStore(slug);
+  const res = await serverGet<{ store: PublicStore }>(`/stores/${encodeURIComponent(slug)}`, 60);
   if (res.data?.store) return res.data.store;
   // Only a store that really isn't there is "not found". Anything else goes to
   // the error page, which lets the shopper try again.
@@ -35,8 +40,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function StorePage({ params }: Props) {
+export default async function StorePage({ params, searchParams }: Props) {
   const store = await getStore((await params).slug);
+  // The plain store page comes with its first products (as StoreProducts asks for them)
+  const plain = Object.keys(await searchParams).length === 0;
+  const firstPage = plain
+    ? await serverGet<{ products: Product[]; pagination: Pagination }>(`/products?page=1&seller=${encodeURIComponent(store.slug)}&limit=24`, 60)
+    : null;
   const { rating } = store;
 
   return (
@@ -60,7 +70,7 @@ export default async function StorePage({ params }: Props) {
       <StoreHeader store={store} />
       {store.coupons.length > 0 && <StoreCoupons coupons={store.coupons} />}
       <Suspense fallback={null}>
-        <StoreProducts slug={store.slug} name={store.businessName} isPaused={store.isPaused} />
+        <StoreProducts slug={store.slug} name={store.businessName} isPaused={store.isPaused} initialData={firstPage?.success ? firstPage.data : null} />
       </Suspense>
       <StoreReviews storeId={store.id} />
     </div>

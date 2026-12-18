@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { publicCache } from '../middleware/http-cache.middleware.js';
 import prisma from '../config/database.js';
 import { optionalAuth } from '../middleware/auth.middleware.js';
 import { asyncHandler } from '../utils/async-handler.js';
@@ -11,7 +12,7 @@ const router = Router();
  * everyone, plus those for sellers or for buyers (which includes guests).
  * Admins write them under /api/admin/announcements.
  */
-router.get('/', optionalAuth, asyncHandler(async (req, res) => {
+router.get('/', publicCache(120, { personal: true }), optionalAuth, asyncHandler(async (req, res) => {
   const now = new Date();
   const announcements = await prisma.announcement.findMany({
     where: {

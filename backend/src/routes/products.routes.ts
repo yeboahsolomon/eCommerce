@@ -1,4 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import { publicCache } from '../middleware/http-cache.middleware.js';
 import { z } from 'zod';
 import { validate, validateQuery } from '../middleware/validate.middleware.js';
 import { authenticate, requireSeller, optionalAuth } from '../middleware/auth.middleware.js';
@@ -54,6 +55,7 @@ const router = Router();
  */
 router.get(
   '/facets',
+  publicCache(60),
   validateQuery(productFacetsQuerySchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -70,6 +72,7 @@ router.get(
 
 router.get(
   '/',
+  publicCache(60),
   validateQuery(productQuerySchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -90,6 +93,7 @@ router.get(
  */
 router.get(
   '/homepage-feeds',
+  publicCache(120),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const feeds = await recommendationService.getHomepageFeeds();
@@ -113,6 +117,7 @@ router.get(
  */
 router.get(
   '/flash-sales',
+  publicCache(60),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const page = Math.max(1, parseInt(req.query.page as string) || 1);
@@ -137,6 +142,7 @@ router.get(
  */
 router.get(
   '/deal-of-the-day',
+  publicCache(300),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const deal = await productService.getDealOfTheDay();
@@ -165,6 +171,7 @@ router.get(
  */
 router.get(
   '/:id',
+  publicCache(30, { personal: true }),
   optionalAuth,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -189,6 +196,7 @@ router.get(
  */
 router.get(
     '/:id/related',
+    publicCache(300),
     async (req: Request, res: Response, next: NextFunction) => {
         try {
             const { id } = req.params;

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { publicCache } from '../middleware/http-cache.middleware.js';
 import { authenticate, optionalAuth } from '../middleware/auth.middleware.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { STORE_SORTS, storeService } from '../services/store.service.js';
@@ -13,7 +14,7 @@ import { queryOneOf, queryPage, queryText } from '../utils/query-params.js';
 const router = Router();
 
 /** GET /api/stores?page=&limit=&search=&region=&sort=&following=true */
-router.get('/', optionalAuth, asyncHandler(async (req, res) => {
+router.get('/', publicCache(60, { personal: true }), optionalAuth, asyncHandler(async (req, res) => {
   const following = req.query.following === 'true';
   if (following && !req.user) throw new ApiError(401, 'Sign in to see the stores you follow.');
   const data = await storeService.list({
@@ -26,7 +27,7 @@ router.get('/', optionalAuth, asyncHandler(async (req, res) => {
   res.json({ success: true, data });
 }));
 
-router.get('/:slug', asyncHandler(async (req, res) => {
+router.get('/:slug', publicCache(60), asyncHandler(async (req, res) => {
   res.json({ success: true, data: { store: await storeService.bySlug(req.params.slug) } });
 }));
 

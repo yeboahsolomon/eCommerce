@@ -1,6 +1,6 @@
 import { cache } from 'react';
 import type { Metadata } from 'next';
-import { api } from "@/lib/api";
+import { serverGet } from "@/lib/server-api";
 import ProductClient from "./ProductClientComponent";
 
 import { jsonLd } from "@/lib/json-ld";
@@ -11,7 +11,8 @@ type Props = {
 }
 
 // Metadata and the page both need the product: ask the API once per request.
-const getProduct = cache(async (id: string) => (await api.getProduct(id)).data?.product ?? null);
+// Kept for a minute and shared by every visitor (lib/server-api.ts).
+const getProduct = cache(async (id: string) => (await serverGet<{ product: Product }>(`/products/${encodeURIComponent(id)}`, 60)).data?.product ?? null);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
@@ -37,6 +38,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: `Product | ${SITE.name}`,
     description: `View product details on ${SITE.name}.`,
+    // Missing or hidden: nothing here for search engines
+    robots: { index: false },
   };
 }
 
@@ -68,7 +71,7 @@ export default async function ProductPage({ params }: Props) {
   return (
     <>
       {product && <script type="application/ld+json" dangerouslySetInnerHTML={productJsonLd(product)} />}
-      <ProductClient params={params} />
+      <ProductClient params={params} initialProduct={product} />
     </>
   );
 }

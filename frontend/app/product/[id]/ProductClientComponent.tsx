@@ -31,12 +31,23 @@ const MIN_DELIVERY_FEE_PESEWAS = 800;
 /** Largest quantity offered in the picker. */
 const MAX_PICK_QUANTITY = 10;
 
-export default function ProductClient({ params }: { params: Promise<{ id: string }> }) {
+/** The product as this page uses it, whether it came from the server or from the browser */
+function normalizeProduct(p: Product): Product {
+  return {
+    ...p,
+    image: p.images?.[0]?.url || null,
+    averageRating: Number(p.averageRating) || 0,
+    inStock: p.inStock ?? ((p.stockQuantity ?? 0) > 0),
+  };
+}
+
+export default function ProductClient({ params, initialProduct }: { params: Promise<{ id: string }>; initialProduct?: Product | null }) {
   const { id } = use(params);
   const { addItem, cart, updateQuantity } = useCart();
   
-  const [product, setProduct] = useState<Product | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  // Built on the server with the product already in it: shown at once, and readable by search engines
+  const [product, setProduct] = useState<Product | null>(() => (initialProduct ? normalizeProduct(initialProduct) : null));
+  const [isLoading, setIsLoading] = useState(!initialProduct);
   const { isInWishlist, toggleWishlist } = useWishlist();
   const isWishlisted = product ? isInWishlist(product.id) : false;
   const isCompared = useCompare().some((p) => p.id === product?.id);
@@ -57,23 +68,22 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
 
   const selectedVariant = product?.variants?.find(v => v.id === selectedVariantId);
 
-  // Fetch product data from API
   useEffect(() => {
+    if (initialProduct && initialProduct.isActive !== false) rememberProduct(normalizeProduct(initialProduct));
+  }, [initialProduct]);
+
+  // Only when the server couldn't show it: the browser asks with the visitor's sign-in
+  // (a seller looking at their own hidden product), or tries again after a failure.
+  useEffect(() => {
+    if (initialProduct) return;
     const fetchProduct = async () => {
       setIsLoading(true);
       try {
         const res = await api.getProduct(id);
         if (res.success && res.data?.product) {
-          const p = res.data.product;
-          // Normalize the product shape
-          const normalizedProduct: Product = {
-            ...p,
-            image: p.images?.[0]?.url || null,
-            averageRating: Number(p.averageRating) || 0,
-            inStock: p.inStock ?? ((p.stockQuantity ?? 0) > 0),
-          };
+          const normalizedProduct = normalizeProduct(res.data.product);
           setProduct(normalizedProduct);
-          if (p.isActive !== false) rememberProduct(normalizedProduct);
+          if (normalizedProduct.isActive !== false) rememberProduct(normalizedProduct);
         } else {
           setProduct(null);
         }
@@ -85,7 +95,7 @@ export default function ProductClient({ params }: { params: Promise<{ id: string
     };
 
     fetchProduct();
-  }, [id]);
+  }, [id, initialProduct]);
 
   const { data: related = [] } = useQuery({
     queryKey: ["related-products", product?.id],
