@@ -1,7 +1,9 @@
 "use client";
 
 import React,{ useCallback,useEffect,useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
+import { unsplashLoader } from '@/lib/image';
 import { ArrowRight,ChevronLeft,ChevronRight } from 'lucide-react';
 import useEmblaCarousel from 'embla-carousel-react';
 import Autoplay from 'embla-carousel-autoplay';
@@ -76,6 +78,14 @@ export default function HeroCarousel({ appendMobileSlide }: HeroCarouselProps) {
     categories?.length && !categories.some((c) => `/category/${c.slug}` === link) ? '/products' : link;
 
   const [selectedIndex, setSelectedIndex] = useState(0);
+  // The other slides load once the page has: ready before the carousel turns to them
+  const [pageLoaded, setPageLoaded] = useState(false);
+  useEffect(() => {
+    if (document.readyState === 'complete') return setPageLoaded(true);
+    const done = () => setPageLoaded(true);
+    window.addEventListener('load', done, { once: true });
+    return () => window.removeEventListener('load', done);
+  }, []);
   const [isMobile, setIsMobile] = useState(false);
 
   // Check window size to dynamically inject the mobile slide without breaking desktop layout or Embla state
@@ -120,24 +130,25 @@ export default function HeroCarousel({ appendMobileSlide }: HeroCarouselProps) {
       <div className="overflow-hidden h-full w-full" ref={emblaRef}>
         <div className="flex touch-pan-y h-full">
           {slides.map((slide, index) => (
-            <div 
+            <div
               key={slide.id}
-              className={`relative flex-[0_0_100%] min-w-0 h-[450px] md:h-[500px] slide-bg-${slide.id}`}
+              className="relative flex-[0_0_100%] min-w-0 h-[450px] md:h-[500px]"
+              style={{ backgroundColor: slide.fallbackColor }}
             >
-              <style dangerouslySetInnerHTML={{ __html: `
-                .slide-bg-${slide.id} {
-                  background-color: ${slide.fallbackColor};
-                  background-image: linear-gradient(to right, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.35) 60%, rgba(0,0,0,0.10) 100%), url('https://images.unsplash.com/${slide.unsplashId}?auto=format&fit=crop&q=80&w=800&h=1000');
-                  background-size: cover;
-                  background-position: center center;
-                  background-attachment: scroll;
-                }
-                @media (min-width: 768px) {
-                  .slide-bg-${slide.id} {
-                    background-image: linear-gradient(to right, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.35) 60%, rgba(0,0,0,0.10) 100%), url('https://images.unsplash.com/${slide.unsplashId}?auto=format&fit=crop&q=80&w=1600&h=900');
-                  }
-                }
-              `}} />
+              {/* Sized for the screen. The first slide is what visitors see first: it is
+                  fetched before anything else; the rest wait until the page has loaded. */}
+              <Image
+                src={`https://images.unsplash.com/${slide.unsplashId}`}
+                loader={unsplashLoader}
+                alt=""
+                fill
+                sizes="(min-width: 1440px) 1060px, (min-width: 1280px) 72vw, (min-width: 1024px) 64vw, 100vw"
+                quality={60}
+                preload={index === 0}
+                loading={index === 0 || pageLoaded ? 'eager' : 'lazy'}
+                className="object-cover"
+              />
+              <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/35 to-black/10" />
 
               <div className="absolute inset-0 flex items-center p-6 sm:p-12 lg:p-16">
                 <div className="max-w-xl text-white">

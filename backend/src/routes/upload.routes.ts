@@ -7,6 +7,17 @@ import { ApiError } from '../middleware/error.middleware.js';
 
 const router = Router();
 
+/**
+ * Longest side kept for each kind of upload. Pages ask the image optimiser for smaller
+ * copies, so these only need to be sharp at the largest size shown on a high-density screen.
+ */
+export const UPLOAD_MAX_SIZE: Record<string, number> = {
+  product: 1600, // product page zoom and gallery
+  banner: 2400, // store cover across a wide screen
+  review: 1200,
+  avatar: 512, // profile photos and store logos
+};
+
 // ==================== IMAGE UPLOAD ROUTES ====================
 
 import { uploadSingleImageMemory } from '../middleware/multer.middleware.js';
@@ -28,16 +39,17 @@ router.post(
           throw new ApiError(400, 'No image file provided');
         }
 
-        const ext = req.file.originalname.split('.').pop() || 'webp';
-        const uuid = uuidv4();
+        const type = req.body?.type as string | undefined;
+        // Every upload is stored as WebP, whatever it arrived as
+        const name = `${uuidv4()}.webp`;
         const key =
-          ['avatar', 'banner'].includes(req.body?.type)
-            ? `avatars/${req.user!.id}/${uuid}.${ext}`
-            : req.body?.type === 'review'
-            ? `reviews/${req.user!.id}/${uuid}.webp`
-            : `products/${req.user?.sellerProfile?.id || req.user?.id || 'temp'}/${uuid}.${ext}`;
+          type === 'avatar' || type === 'banner'
+            ? `avatars/${req.user!.id}/${name}`
+            : type === 'review'
+            ? `reviews/${req.user!.id}/${name}`
+            : `products/${req.user?.sellerProfile?.id || req.user?.id || 'temp'}/${name}`;
 
-        const url = await r2Service.uploadProcessedImage(req.file.buffer, key, req.file.mimetype, req.body?.type === 'banner' ? 1600 : 800);
+        const url = await r2Service.uploadProcessedImage(req.file.buffer, key, type && Object.hasOwn(UPLOAD_MAX_SIZE, type) ? UPLOAD_MAX_SIZE[type] : UPLOAD_MAX_SIZE.product);
 
         res.status(201).json({
           success: true,

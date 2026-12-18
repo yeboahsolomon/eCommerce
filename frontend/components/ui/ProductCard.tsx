@@ -124,7 +124,7 @@ function ProductCard({ product, eager = false, hideSeller = false }: ProductCard
             alt={product.name}
             fill
             className={`object-cover transition-transform duration-500 ease-out group-hover:scale-105 ${soldOut ? "opacity-60" : ""}`}
-            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+            sizes="(min-width: 1280px) 290px, (min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
             loading={eager ? "eager" : "lazy"}
             fetchPriority={eager ? "high" : undefined}
             onError={() => setImgError(true)}

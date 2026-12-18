@@ -27,7 +27,7 @@ export default function StoreHeader({ store }: { store: PublicStore }) {
   return (
     <header className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
       <div className={cn("relative bg-blue-950", store.bannerUrl ? "h-28 sm:h-40 lg:h-52" : "h-20 sm:h-24")}>
-        {store.bannerUrl && <Image src={store.bannerUrl} alt="" fill priority sizes="(min-width: 1536px) 1536px, 100vw" className="object-cover" />}
+        {store.bannerUrl && <Image src={store.bannerUrl} alt="" fill preload sizes="(min-width: 1536px) 1536px, 100vw" className="object-cover" />}
       </div>
 
       <div className="px-4 pb-5 sm:px-6 sm:pb-6">

@@ -71,8 +71,9 @@ export default function DealOfTheDay() {
           src={imageUrl} 
           alt={product.name}
           fill
-          priority
-          sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+          // Beside the banner on large screens, a banner slide on small ones: never the first thing to fetch
+          loading="eager"
+          sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, 100vw"
           className="object-cover group-hover:scale-110 transition-transform duration-1000 ease-out opacity-90"
         />
         {/* Gradient overlays for contrast */}

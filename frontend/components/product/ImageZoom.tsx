@@ -9,6 +9,9 @@ interface ImageZoomProps {
   productName: string;
 }
 
+/** The main photo's width: the left half of the product card, or the whole screen on phones */
+const MAIN_SIZES = '(min-width: 1440px) 530px, (min-width: 1024px) 37vw, (min-width: 768px) 50vw, 100vw';
+
 type SlideDirection = 'left' | 'right' | 'none';
 
 export default function ImageZoom({ images, productName }: ImageZoomProps) {
@@ -37,17 +40,12 @@ export default function ImageZoom({ images, productName }: ImageZoomProps) {
 
   const activeImage = images[activeIndex]?.url || '';
 
-  // --- Image preloading ---
-  useEffect(() => {
-    if (images.length <= 1) return;
-    const preloadIndexes = [
-      (activeIndex + 1) % images.length,
-      (activeIndex - 1 + images.length) % images.length,
-    ];
-    preloadIndexes.forEach((idx) => {
-      const img = new Image();
-      img.src = images[idx]?.url || '';
-    });
+  // The photos either side of this one, fetched ahead at the size shown (see below)
+  const neighbours = useMemo(() => {
+    if (images.length <= 1) return [];
+    const next = (activeIndex + 1) % images.length;
+    const prev = (activeIndex - 1 + images.length) % images.length;
+    return [...new Set([next, prev])].map((i) => images[i]?.url).filter(Boolean) as string[];
   }, [activeIndex, images]);
 
   // --- Navigation helpers ---
@@ -239,21 +237,27 @@ export default function ImageZoom({ images, productName }: ImageZoomProps) {
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
         >
-          {/* Loading skeleton */}
-          {!imageLoaded && (
-            <div className="absolute inset-0 img-skeleton z-[1]" />
-          )}
+          {/* Loading skeleton, under the photo: the photo paints over it as it arrives */}
+          {!imageLoaded && <div className="absolute inset-0 img-skeleton" />}
 
-          {/* Plain <img>: the hover zoom needs the full-resolution original, not a resized copy. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            key={`main-${activeIndex}`}
-            src={activeImage}
-            alt={images[activeIndex]?.alt || productName}
-            className={`w-full h-full absolute inset-0 object-cover transition-opacity duration-300 ${getSlideClass()} ${imageLoaded ? 'opacity-100' : 'opacity-0'}`}
-            draggable={false}
-            onLoad={() => setImageLoaded(true)}
-          />
+          {/* A copy sized for the screen; the zoom and full-screen views use the original */}
+          {activeImage && (
+            <NextImage
+              key={`main-${activeIndex}`}
+              src={activeImage}
+              alt={images[activeIndex]?.alt || productName}
+              fill
+              sizes={MAIN_SIZES}
+              preload={activeIndex === 0}
+              loading="eager"
+              className={`object-cover ${getSlideClass()}`}
+              draggable={false}
+              onLoad={() => setImageLoaded(true)}
+            />
+          )}
+          {neighbours.map((url) => (
+            <NextImage key={`ahead-${url}`} src={url} alt="" aria-hidden fill sizes={MAIN_SIZES} loading="eager" className="hidden" />
+          ))}
 
           {/* Zoom overlay (desktop only) */}
           {isZoomed && !showGallery && imageLoaded && (
@@ -408,8 +412,10 @@ export default function ImageZoom({ images, productName }: ImageZoomProps) {
               <div className="absolute inset-0 m-auto w-[60%] h-[60%] max-w-lg max-h-lg img-skeleton-dark rounded-2xl" />
             )}
 
-            {/* Plain <img>: pinch-zoom needs the full-resolution original. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {/* Plain <img>: pinch-zoom needs the full-resolution original. Only while the
+                gallery is open: it would otherwise download on every visit to the page. */}
+            {showGallery && (
+            // eslint-disable-next-line @next/next/no-img-element
             <img
               key={`modal-${activeIndex}`}
               src={activeImage}
@@ -423,6 +429,7 @@ export default function ImageZoom({ images, productName }: ImageZoomProps) {
                 transition: pinchScale === 1 ? 'transform 0.3s ease-out' : 'none',
               }}
             />
+            )}
           </div>
           
           {/* Next Arrow */}

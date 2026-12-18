@@ -1,5 +1,29 @@
 import path from 'node:path';
 
+/**
+ * Where pictures can come from: our storage (R2), the API, and the sample data's hosts.
+ * IMAGE_HOSTS adds more, comma separated, e.g. a custom domain put in front of R2.
+ */
+function imageHosts() {
+  const hosts: { protocol: 'http' | 'https'; hostname: string; port?: string; pathname: string }[] = [
+    { protocol: 'https', hostname: 'pub-4fec403f8065446fb49800a3ad118b14.r2.dev', pathname: '/**' },
+    { protocol: 'https', hostname: 'images.unsplash.com', pathname: '/**' },
+    { protocol: 'https', hostname: 'placehold.co', pathname: '/**' },
+  ];
+  const urls = [process.env.NEXT_PUBLIC_API_URL, ...(process.env.IMAGE_HOSTS ?? '').split(',')];
+  for (const raw of urls) {
+    const value = raw?.trim();
+    if (!value) continue;
+    try {
+      const url = new URL(value.includes('://') ? value : `https://${value}`);
+      hosts.push({ protocol: url.protocol === 'http:' ? 'http' : 'https', hostname: url.hostname, port: url.port, pathname: '/**' });
+    } catch {
+      console.warn(`IMAGE_HOSTS: "${value}" is not a host name`);
+    }
+  }
+  return hosts;
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Pin the workspace root: a stray package-lock.json in the user folder
@@ -38,33 +62,15 @@ const nextConfig = {
     ];
   },
   images: {
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: 'placehold.co',
-        pathname: '**',
-      },
-      {
-        protocol: 'https',
-        hostname: 'images.unsplash.com',
-        pathname: '**',
-      },
-      {
-        protocol: 'http',
-        hostname: 'localhost',
-        port: '3001',
-        pathname: '**',
-      },
-      {
-        protocol: 'https',
-        hostname: 'pub-4fec403f8065446fb49800a3ad118b14.r2.dev',
-        pathname: '**',
-      },
-      {
-        protocol: 'https',
-        hostname: '**',
-      },
-    ],
+    // AVIF where the browser takes it (about half the size of JPEG), WebP otherwise
+    formats: ['image/avif', 'image/webp'],
+    // Widths copies are made at: up to a wide desktop at 2x, nothing bigger than uploads keep
+    deviceSizes: [640, 750, 828, 1080, 1200, 1600, 1920, 2400],
+    qualities: [60, 75],
+    // Uploads never change in place (each has a new name), so copies can be kept a month
+    minimumCacheTTL: 60 * 60 * 24 * 30,
+    // Only these hosts: the optimiser must not fetch and resize pictures from anywhere on the web
+    remotePatterns: imageHosts(),
   },
 };
 

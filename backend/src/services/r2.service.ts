@@ -3,6 +3,9 @@ import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client
 import sharp from 'sharp';
 import { config } from '../config/env.js'; // Assuming config is exported from here
 
+/** Uploaded files never change in place: a new picture gets a new key */
+export const IMMUTABLE = 'public, max-age=31536000, immutable';
+
 export class R2Service {
   private s3Client: S3Client;
   private bucketName: string;
@@ -46,37 +49,26 @@ export class R2Service {
   }
 
   /**
-   * Get the public URL for a file
-   * @param key The storage key
+   * Store an uploaded picture as a WebP no larger than maxSize on its longest side,
+   * turned upright first: phone cameras record the turn in EXIF instead of the pixels.
+   * Every key is new (a UUID), so browsers and CDNs may keep the file for a year.
    */
-  /**
-   * Resize and upload image to R2
-   * @param fileBuffer The file buffer
-   * @param key The storage key
-   * @param mimeType The mime type
-   */
-  async uploadProcessedImage(fileBuffer: Buffer, key: string, mimeType: string, maxSize = 800): Promise<string> {
-    try {
-      // Resize to fit maxSize x maxSize, keep aspect ratio, convert to webp for optimization
-      const processedBuffer = await sharp(fileBuffer)
-        .resize(maxSize, maxSize, { fit: 'inside', withoutEnlargement: true })
-        .webp({ quality: 80 })
-        .toBuffer();
+  async uploadProcessedImage(fileBuffer: Buffer, key: string, maxSize: number): Promise<string> {
+    const processedBuffer = await sharp(fileBuffer)
+      .rotate()
+      .resize(maxSize, maxSize, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 82, effort: 5 })
+      .toBuffer();
 
-      const command = new PutObjectCommand({
-        Bucket: this.bucketName,
-        Key: key,
-        Body: processedBuffer,
-        ContentType: 'image/webp',
-      });
+    await this.s3Client.send(new PutObjectCommand({
+      Bucket: this.bucketName,
+      Key: key,
+      Body: processedBuffer,
+      ContentType: 'image/webp',
+      CacheControl: IMMUTABLE,
+    }));
 
-      await this.s3Client.send(command);
-
-      return this.getPublicUrl(key);
-    } catch (error) {
-      console.error('Image upload failed:', error);
-      throw error;
-    }
+    return this.getPublicUrl(key);
   }
 
   getPublicUrl(key: string): string {
