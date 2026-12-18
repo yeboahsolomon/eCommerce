@@ -115,6 +115,8 @@ export const adminQueries = {
   config: () => queryOptions({ queryKey: ['admin', 'settings', 'config'], queryFn: () => unwrap(api.getAdminConfig()) }),
   sampleData: () => queryOptions({ queryKey: ['admin', 'settings', 'sample-data'], queryFn: () => unwrap(api.getSampleData()) }),
   sessions: () => queryOptions({ queryKey: ['admin', 'settings', 'sessions'], queryFn: () => unwrap(adminAuthApi.getSessions()) }),
+  twoFactor: () =>
+    queryOptions({ queryKey: ['admin', 'settings', 'two-factor'], queryFn: () => unwrap(adminAuthApi.getTwoFactorStatus()) }),
 };
 
 /**
@@ -153,7 +155,7 @@ export const adminPagePrefetch: Record<string, () => { queryKey: readonly unknow
     adminQueries.reviews('products', { page: 1, limit: 20, status: undefined, rating: undefined, search: undefined }),
   ],
   '/admin/announcements': () => [adminQueries.announcements()],
-  '/admin/settings': () => [adminQueries.profile(), adminQueries.config(), adminQueries.sessions()],
+  '/admin/settings': () => [adminQueries.profile(), adminQueries.config(), adminQueries.sessions(), adminQueries.twoFactor()],
 };
 
 /** `value`, but only after it has stopped changing for `delayMs` (for search boxes). */

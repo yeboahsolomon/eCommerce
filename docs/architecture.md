@@ -73,7 +73,7 @@ Customers pay by **mobile money** or **card** through Paystack, or choose **pay 
 - **Orders are split by seller.** One checkout creates an order with one sub-order per seller, each with its own delivery fee and status. Sellers are paid from a wallet, through payout requests.
 - **The official store** is the platform's own seller account (`PLATFORM_SELLER_SLUG` in `branding.service.ts`). It is named after the platform and renamed with it.
 - **Pictures** are uploaded to Cloudflare R2 and served through `next/image`. A new picture host must be allowed in `next.config` (via `IMAGE_HOSTS`), or the picture will not load. Sellers can upload at most 5 photos per product.
-- **Sample data** (the demo catalogue) is loaded once per database by `npm run db:deploy`. The super admin removes it under Settings → Sample data; see [admin-guide.md](admin-guide.md).
+- **Sample data** (the demo catalogue) is loaded once per database by `npm run db:deploy`. The super admin removes it under Settings → Store → Before you go live; see [admin-guide.md](admin-guide.md).
 - **The storefront header and footer render in the browser only** (`StorefrontLayoutWrapper` waits until it is mounted). Keep it that way unless you also remove everything in them that depends on the browser, or you will get React hydration errors.
 - **Forms** use react-hook-form with Zod schemas (most are in `frontend/lib/validations/schema.ts`). For a list of options on a phone (regions, sort orders), use `components/ui/OptionPicker.tsx` instead of a native `<select>`: it opens as a bottom sheet on phones and as a list on larger screens.
 - **Admin pages** load data with TanStack Query; the query keys are in `frontend/lib/admin-queries.ts`. After a change, invalidate the matching key rather than refetching by hand.
@@ -89,7 +89,7 @@ Customers pay by **mobile money** or **card** through Paystack, or choose **pay 
 | A storefront page | `frontend/app/` (the folder name is the URL) |
 | A shared piece of UI | `frontend/components/` (`ui/` for basic parts, `shared/` for header and footer) |
 | Calls to the API from the browser | `frontend/lib/api/` |
-| Admin settings | `frontend/app/admin/settings/` (one file per card) and `backend/src/routes/admin/settings.ts` |
+| Admin settings | `frontend/app/admin/settings/` (one file per setting; shared parts in `ui.tsx`) and `backend/src/routes/admin/settings.ts` |
 
 ## Tests
 

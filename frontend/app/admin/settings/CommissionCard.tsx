@@ -2,35 +2,36 @@
 
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Percent, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { formatCedis } from '@/lib/money';
-import { CardFooter, Field, SettingsCard, primaryButton } from './ui';
+import { Field, SaveBar, SettingRow } from './ui';
 
 const MAX_RATE = 50;
 const EXAMPLE_SALE = 100; // cedis
 
+/** The commission new sellers start with, and what it means on a sale. */
 export default function CommissionCard({ commissionRate }: { commissionRate: number }) {
   const queryClient = useQueryClient();
   const [value, setValue] = useState(String(commissionRate));
   const [saving, setSaving] = useState(false);
   const rate = Number(value);
   const valid = value.trim() !== '' && Number.isFinite(rate) && rate >= 0 && rate <= MAX_RATE;
-  const changed = valid && rate !== commissionRate;
+  const dirty = value.trim() !== String(commissionRate);
   const shown = valid ? rate : commissionRate;
   const platformShare = Math.round(EXAMPLE_SALE * shown) / 100;
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
+    if (!valid || !dirty) return;
     setSaving(true);
     try {
       const res = await api.updateAdminConfig({ commissionRate: rate });
       if (!res.success) {
-        toast.error(res.message || 'Failed to save the commission');
+        toast.error(res.message || "The commission wasn't saved. Try again.");
         return;
       }
-      toast.success('Default commission saved');
+      toast.success(`New sellers now start at ${rate}%`);
       void queryClient.invalidateQueries({ queryKey: ['admin', 'settings', 'config'] });
     } finally {
       setSaving(false);
@@ -38,55 +39,46 @@ export default function CommissionCard({ commissionRate }: { commissionRate: num
   };
 
   return (
-    <SettingsCard
+    <SettingRow
+      id="commission"
       title="Default commission"
-      description="What the platform keeps from each sale by a newly approved seller."
-      icon={Percent}
-      footer={
-        <CardFooter note={`Now ${commissionRate}%`}>
-          <button type="submit" form="commission-form" disabled={saving || !changed} className={primaryButton}>
-            <Save className="w-4 h-4" /> {saving ? 'Saving…' : 'Save commission'}
-          </button>
-        </CardFooter>
-      }
+      description="What the platform keeps from each sale by a seller you approve from now on. Sellers already approved keep their own rate, set on the seller's page."
     >
-      <form id="commission-form" onSubmit={save} className="grid gap-5 sm:grid-cols-2 sm:items-start">
+      <form id="commission-form" onSubmit={save} className="grid gap-5 sm:grid-cols-[9rem_minmax(0,1fr)] sm:items-start">
         <Field
           id="commission-rate"
-          label="Commission (%)"
+          label="Commission"
           type="number"
           inputMode="decimal"
           min={0}
           max={MAX_RATE}
           step="0.1"
           required
+          suffix="%"
           value={value}
-          error={value.trim() !== '' && !valid ? `Use a number from 0 to ${MAX_RATE}.` : undefined}
+          error={value.trim() !== '' && !valid ? `0 to ${MAX_RATE}` : undefined}
           onChange={(e) => setValue(e.target.value)}
-          hint="Existing sellers keep their own rate, which you can change on the seller's page."
         />
-        <div className="rounded-xl bg-slate-900/50 p-4" aria-live="polite">
-          <p className="text-xs text-slate-500">On a {formatCedis(EXAMPLE_SALE)} sale</p>
-          <div className="mt-3 flex h-2 gap-0.5" aria-hidden="true">
-            {shown > 0 && <div className="h-full rounded-full bg-blue-500 transition-[width] duration-300" style={{ width: `${shown}%` }} />}
-            <div className="h-full flex-1 rounded-full bg-emerald-500" />
+        <div className="sm:pt-7" aria-live="polite">
+          <div className="flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
+            {shown > 0 && <div className="h-full rounded-full bg-blue-500 transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${shown}%` }} />}
+            <div className="h-full flex-1 rounded-full bg-emerald-500/80" />
           </div>
-          <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
-            <div>
-              <dt className="flex items-center gap-1.5 text-slate-400">
-                <span className="h-2 w-2 rounded-full bg-blue-500" aria-hidden="true" /> Platform keeps
-              </dt>
-              <dd className="mt-0.5 font-semibold text-white">{formatCedis(platformShare)}</dd>
-            </div>
-            <div>
-              <dt className="flex items-center gap-1.5 text-slate-400">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" /> Seller gets
-              </dt>
-              <dd className="mt-0.5 font-semibold text-white">{formatCedis(EXAMPLE_SALE - platformShare)}</dd>
-            </div>
-          </dl>
+          <p className="mt-2.5 text-sm text-slate-400">
+            On a {formatCedis(EXAMPLE_SALE)} sale the platform keeps{' '}
+            <span className="font-semibold text-blue-300">{formatCedis(platformShare)}</span> and the seller gets{' '}
+            <span className="font-semibold text-emerald-300">{formatCedis(EXAMPLE_SALE - platformShare)}</span>.
+          </p>
         </div>
       </form>
-    </SettingsCard>
+      <SaveBar
+        dirty={dirty}
+        saving={saving}
+        disabled={!valid}
+        form="commission-form"
+        onDiscard={() => setValue(String(commissionRate))}
+        label="Save commission"
+      />
+    </SettingRow>
   );
 }

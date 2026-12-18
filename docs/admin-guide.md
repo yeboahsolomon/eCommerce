@@ -24,13 +24,15 @@ Press **Ctrl K** (or click the search box at the top) to find an order, user, se
 
 ## Settings
 
-Settings has four sections, one under the other: Account, Security, Platform and Sample data.
+Settings has two tabs. **Store** holds what shoppers and sellers see and get: the store name, selling rules and, while it is there, the sample data. **Your account** holds your profile, how you sign in, and where you are signed in; the strip at its top shows your account's security at a glance. A link can open a tab directly: `/admin/settings?tab=account`.
 
-### Account
+A setting you change shows **You have unsaved changes** with **Discard** and **Save**; nothing is saved until you click Save. Password, profile and two-step changes open in place when you click their button.
+
+### Profile (Your account)
 
 **Profile**: your name, email and phone. Click **Edit** to change them. Changing the email needs your password, because you sign in with it.
 
-### Security
+### Signing in (Your account)
 
 - **Password**: at least 12 characters. A few unrelated words make a strong one. Changing it signs you out on every other browser.
 - **Two-step verification**: shows when it was set up and how many recovery codes are left.
@@ -39,9 +41,9 @@ Settings has four sections, one under the other: Account, Security, Platform and
   - Lost both the phone and the recovery codes? Someone with access to the API server runs `npm run admin:reset-2fa`, and you set it up again at the next sign-in.
 - **Where you're signed in**: every browser signed in to your account, with its address and when it was last used. Sign out any you don't recognise, or all of them except this one.
 
-### Platform
+### Store name and selling (Store)
 
-- **Name and tagline**: the shop's name and the short phrase under it. They appear in the store header and footer, page titles, search results, emails and payment notes. The preview shows the header and browser tab as shoppers will see them.
+- **Name and tagline**: the shop's name and the short phrase under it. They appear in the store header and footer, page titles, search results, emails and payment notes. The preview shows the browser tab, the store header and an email as shoppers will see them.
   - The name: 2 to 40 characters; letters, numbers, spaces and `. & ' -`.
   - The tagline: 2 to 60 characters; letters, numbers, spaces and everyday punctuation.
   - The official store is renamed along with the platform.
@@ -50,7 +52,7 @@ Settings has four sections, one under the other: Account, Security, Platform and
 - **Default commission**: the percentage the platform keeps from each sale by a seller you approve from now on. The example shows the split on a ₵100 sale. Sellers already approved keep their own rate; change it on that seller's page.
 - **Pay on delivery**: turn it off, or set the largest order total it may be used for (empty: no limit). Bigger orders must be paid online. Checkout shows buyers why it isn't available. Orders already placed are not affected.
 
-### Sample data
+### Sample data (Store, under Before you go live)
 
 This section appears only while the demo catalogue the store opened with is still there. Customers can see and order these products, so remove them before real customers arrive.
 

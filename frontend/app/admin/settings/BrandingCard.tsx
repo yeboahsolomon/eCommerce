@@ -3,11 +3,11 @@
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
-import { RotateCcw, Save, Store } from 'lucide-react';
+import { RotateCcw, Search, ShoppingCart } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import type { PlatformSettings } from '@/types/admin';
-import { CardFooter, Field, SettingsCard, linkButton, primaryButton } from './ui';
+import { Field, SaveBar, SettingsPanel, linkButton } from './ui';
 
 // Same rules as the server
 const NAME_MAX = 40;
@@ -43,7 +43,10 @@ async function refreshSite() {
   }
 }
 
-/** The platform's name and tagline, shown in the header, page titles, emails and payment notes. */
+/**
+ * The platform's name and tagline, with a preview of the places shoppers meet
+ * them: the browser tab, the store header and the emails they get.
+ */
 export default function BrandingCard({ settings }: { settings: PlatformSettings }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -57,6 +60,12 @@ export default function BrandingCard({ settings }: { settings: PlatformSettings 
   const tagline = tidy(taglineValue);
   const changed = name !== currentName || tagline !== currentTagline;
 
+  const discard = () => {
+    setNameValue(currentName);
+    setTaglineValue(currentTagline);
+    setErrors({});
+  };
+
   const submit = async (changes: Changes, done: (saved: PlatformSettings) => string) => {
     setSaving(true);
     setErrors({});
@@ -65,7 +74,13 @@ export default function BrandingCard({ settings }: { settings: PlatformSettings 
       if (!res.success || !res.data) {
         const issue = res.errors?.[0];
         const message = issue?.message || res.message || "The changes couldn't be saved.";
-        setErrors(issue?.path?.includes('platformTagline') ? { tagline: message } : issue?.path?.includes('platformName') ? { name: message } : { form: message });
+        setErrors(
+          issue?.path?.includes('platformTagline')
+            ? { tagline: message }
+            : issue?.path?.includes('platformName')
+              ? { name: message }
+              : { form: message },
+        );
         return;
       }
       const saved = res.data;
@@ -92,59 +107,27 @@ export default function BrandingCard({ settings }: { settings: PlatformSettings 
     if (name !== currentName) changes.platformName = name === settings.defaultPlatformName ? null : name;
     if (tagline !== currentTagline) changes.platformTagline = tagline === settings.defaultPlatformTagline ? null : tagline;
     void submit(changes, (saved) =>
-      changes.platformName !== undefined
-        ? `The platform is now called ${saved.platformName ?? saved.defaultPlatformName}`
-        : 'Tagline saved',
+      changes.platformName !== undefined ? `The store is now called ${saved.platformName ?? saved.defaultPlatformName}` : 'Tagline saved',
     );
   };
 
   const customName = settings.platformName !== null && settings.platformName !== settings.defaultPlatformName;
   const customTagline = settings.platformTagline !== null && settings.platformTagline !== settings.defaultPlatformTagline;
 
-  const resetButtons = (customName || customTagline) && (
-    <div className="flex flex-wrap gap-x-4 gap-y-2">
-      {customName && (
-        <button
-          type="button"
-          disabled={saving}
-          onClick={() => void submit({ platformName: null }, (s) => `The platform is now called ${s.defaultPlatformName}`)}
-          className={`${linkButton} inline-flex items-center gap-1.5 disabled:opacity-50`}
-        >
-          <RotateCcw className="w-3.5 h-3.5" /> Use the name {settings.defaultPlatformName}
-        </button>
-      )}
-      {customTagline && (
-        <button
-          type="button"
-          disabled={saving}
-          onClick={() => void submit({ platformTagline: null }, () => 'Tagline back to the default')}
-          className={`${linkButton} inline-flex items-center gap-1.5 disabled:opacity-50`}
-        >
-          <RotateCcw className="w-3.5 h-3.5" /> Use the tagline {settings.defaultPlatformTagline}
-        </button>
-      )}
-    </div>
-  );
-
   // What shoppers would see; an empty box shows the saved value
   const previewName = name || currentName;
   const previewTagline = tagline || currentTagline;
 
   return (
-    <SettingsCard
-      title="Name and tagline"
+    <SettingsPanel
+      id="identity"
+      title="Store name"
       description="Shown in the store header and footer, page titles, search results, emails and payment notes."
-      icon={Store}
-      footer={
-        <CardFooter note={resetButtons || (changed ? 'Not saved yet.' : undefined)}>
-          <button type="submit" form="branding-form" disabled={saving || !changed} className={primaryButton}>
-            <Save className="w-4 h-4" /> {saving ? 'Saving…' : 'Save name and tagline'}
-          </button>
-        </CardFooter>
-      }
     >
-      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-        <form id="branding-form" onSubmit={save} noValidate className="space-y-5">
+      <Preview name={previewName} tagline={previewTagline} />
+
+      <form id="branding-form" onSubmit={save} noValidate className="px-5 py-6 sm:px-6">
+        <div className="grid gap-5 sm:grid-cols-2">
           <Field
             id="platform-name"
             label="Name"
@@ -157,7 +140,19 @@ export default function BrandingCard({ settings }: { settings: PlatformSettings 
               setNameValue(e.target.value);
               setErrors((x) => ({ ...x, name: undefined, form: undefined }));
             }}
-            hint={`Up to ${NAME_MAX} characters. The official store is renamed with it.`}
+            hint={
+              <>
+                {name.length}/{NAME_MAX}. The official store is renamed with it.
+                {customName && (
+                  <ResetLink
+                    disabled={saving}
+                    onClick={() => void submit({ platformName: null }, (s) => `The store is now called ${s.defaultPlatformName}`)}
+                  >
+                    Use {settings.defaultPlatformName}
+                  </ResetLink>
+                )}
+              </>
+            }
           />
           <Field
             id="platform-tagline"
@@ -171,41 +166,94 @@ export default function BrandingCard({ settings }: { settings: PlatformSettings 
               setTaglineValue(e.target.value);
               setErrors((x) => ({ ...x, tagline: undefined, form: undefined }));
             }}
-            hint={`Up to ${TAGLINE_MAX} characters. A short phrase under the name.`}
+            hint={
+              <>
+                {tagline.length}/{TAGLINE_MAX}. A short phrase under the name.
+                {customTagline && (
+                  <ResetLink disabled={saving} onClick={() => void submit({ platformTagline: null }, () => 'Tagline back to the default')}>
+                    Use the default tagline
+                  </ResetLink>
+                )}
+              </>
+            }
           />
-          {errors.form && (
-            <p role="alert" className="text-sm text-red-400">
-              {errors.form}
-            </p>
-          )}
-        </form>
+        </div>
+        {errors.form && (
+          <p role="alert" className="mt-4 text-sm text-red-400">
+            {errors.form}
+          </p>
+        )}
+        <SaveBar dirty={changed} saving={saving} form="branding-form" onDiscard={discard} label="Save name and tagline" />
+      </form>
+    </SettingsPanel>
+  );
+}
 
-        <figure className="min-w-0">
-          <figcaption className="text-sm font-medium text-slate-300 mb-1.5">Preview</figcaption>
-          <div className="overflow-hidden rounded-xl ring-1 ring-slate-700/60" aria-hidden="true">
-            <div className="flex items-center gap-2 bg-slate-950/70 px-3 py-2">
-              <span className="flex gap-1">
-                <span className="h-2 w-2 rounded-full bg-slate-700" />
-                <span className="h-2 w-2 rounded-full bg-slate-700" />
-                <span className="h-2 w-2 rounded-full bg-slate-700" />
+function ResetLink({ onClick, disabled, children }: { onClick: () => void; disabled: boolean; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} className={`${linkButton} ml-2 inline-flex items-center gap-1 text-xs disabled:opacity-50`}>
+      <RotateCcw className="h-3 w-3" aria-hidden="true" />
+      {children}
+    </button>
+  );
+}
+
+/** The browser tab, the store header and an email, at the size shoppers see them. */
+function Preview({ name, tagline }: { name: string; tagline: string }) {
+  const initial = name.charAt(0).toUpperCase();
+  return (
+    <figure className="rounded-t-2xl bg-gradient-to-b from-slate-950/80 to-slate-900/30 px-5 pb-6 pt-6 sm:px-8 sm:pt-8">
+      <div aria-hidden="true" className="space-y-4">
+        <div className="overflow-hidden rounded-xl shadow-2xl shadow-black/40 ring-1 ring-white/10">
+          {/* Browser tab */}
+          <div className="flex items-end gap-2 bg-[#1c2130] px-3 pt-2.5">
+            <span className="mb-2.5 flex gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-slate-600" />
+              <span className="h-2.5 w-2.5 rounded-full bg-slate-600" />
+              <span className="h-2.5 w-2.5 rounded-full bg-slate-600" />
+            </span>
+            <span className="ml-2 flex min-w-0 max-w-xs items-center gap-2 rounded-t-lg bg-white px-3 py-2">
+              <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-blue-600 text-[10px] font-bold text-white">{initial}</span>
+              <span className="truncate text-xs text-slate-700">
+                {name} | {tagline}
               </span>
-              <span className="min-w-0 truncate rounded-md bg-slate-800 px-2.5 py-1 text-xs text-slate-300">
-                {previewName} | {previewTagline}
-              </span>
-            </div>
-            <div className="flex items-center gap-2.5 bg-white px-4 py-3.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-xl font-bold text-white shadow-lg shadow-blue-600/20">
-                {previewName.charAt(0).toUpperCase()}
+            </span>
+          </div>
+          {/* Store header */}
+          <div className="flex items-center gap-4 bg-white px-4 py-4 sm:px-6">
+            <span className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-xl font-bold text-white shadow-lg shadow-blue-600/25">
+                {initial}
               </span>
               <span className="flex min-w-0 flex-col leading-none">
-                <span className="truncate text-lg font-bold tracking-tight text-slate-900">{previewName}</span>
-                <span className="mt-1 truncate text-[10px] font-medium uppercase tracking-wider text-slate-500">{previewTagline}</span>
+                <span className="truncate text-lg font-bold tracking-tight text-slate-900 sm:text-xl">{name}</span>
+                <span className="mt-1 truncate text-[10px] font-medium uppercase tracking-wider text-slate-500">{tagline}</span>
               </span>
-            </div>
+            </span>
+            <span className="ml-auto hidden h-10 max-w-xs flex-1 items-center gap-2 rounded-full bg-slate-100 px-4 text-sm text-slate-400 md:flex">
+              <Search className="h-4 w-4" /> Search products
+            </span>
+            <ShoppingCart className="ml-auto h-5 w-5 shrink-0 text-slate-600 md:ml-0" />
           </div>
-          <p className="mt-2 text-xs text-slate-500">The store header and the browser tab title.</p>
-        </figure>
+        </div>
+
+        {/* An email in the customer's inbox */}
+        <div className="flex items-center gap-3 rounded-xl bg-white px-4 py-3 shadow-lg shadow-black/30 ring-1 ring-white/10">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm font-bold text-white">{initial}</span>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-baseline justify-between gap-3">
+              <span className="truncate text-sm font-semibold text-slate-900">{name}</span>
+              <span className="shrink-0 text-xs text-slate-400">9:41</span>
+            </span>
+            <span className="block truncate text-sm text-slate-600">
+              Your order is confirmed <span className="text-slate-400">Thanks for shopping at {name}.</span>
+            </span>
+          </span>
+        </div>
       </div>
-    </SettingsCard>
+      <figcaption className="mt-4 text-xs text-slate-500">
+        Preview: the browser tab, the store header and an email to a customer. It follows what you type.
+      </figcaption>
+    </figure>
   );
 }
