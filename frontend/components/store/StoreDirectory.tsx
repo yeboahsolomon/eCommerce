@@ -10,6 +10,7 @@ import SearchBox from "@/components/seller/SearchBox";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
 import { GHANA_REGIONS } from "@/lib/constants";
+import OptionPicker from "@/components/ui/OptionPicker";
 import { cn } from "@/lib/utils";
 import type { StoreCard } from "@/types/seller";
 import StoreLogo from "./StoreLogo";
@@ -20,7 +21,6 @@ const SORTS = [
   { value: "name", label: "Name: A–Z" },
 ];
 const gridClass = "grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
-const selectClass = "h-10 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 sm:flex-none sm:text-sm";
 
 function Card({ store }: { store: StoreCard }) {
   const products = store._count.products;
@@ -89,13 +89,25 @@ export default function StoreDirectory() {
       <div className="my-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <SearchBox value={search} onSearch={(q) => set({ q }, "replaceState")} placeholder="Search stores" />
         <div className="flex gap-3">
-          <select aria-label="Region" value={region} onChange={(e) => set({ region: e.target.value })} className={selectClass}>
-            <option value="">All regions</option>
-            {GHANA_REGIONS.map((name) => <option key={name} value={name}>{name}</option>)}
-          </select>
-          <select aria-label="Sort by" value={sort} onChange={(e) => set({ sort: e.target.value })} className={selectClass}>
-            {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-          </select>
+          <OptionPicker
+            label="Region"
+            hideLabel
+            emptyLabel="All regions"
+            options={GHANA_REGIONS}
+            value={region}
+            onChange={(value) => set({ region: value })}
+            className="min-w-0 flex-1 sm:w-44 sm:flex-none"
+            buttonClassName="rounded-lg text-slate-900"
+          />
+          <OptionPicker
+            label="Sort by"
+            hideLabel
+            options={SORTS}
+            value={sort}
+            onChange={(value) => set({ sort: value })}
+            className="min-w-0 flex-1 sm:w-44 sm:flex-none"
+            buttonClassName="rounded-lg text-slate-900"
+          />
         </div>
         {isAuthenticated && (
           <button

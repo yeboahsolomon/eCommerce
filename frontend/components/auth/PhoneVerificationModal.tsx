@@ -22,17 +22,21 @@ export default function PhoneVerificationModal({ phoneNumber, onClose, onVerifie
   const started = useRef(false);
   const input = useRef<HTMLInputElement>(null);
 
-  const request = useCallback(async () => {
-    const res = await api.sendPhoneCode(phoneNumber);
-    setBusy(false);
-    if (!res.success || !res.data) {
-      setError(res.message || "We couldn't send the code. Please try again.");
-      return;
-    }
-    setSentTo(res.data.phone);
-    setCooldown(res.data.resendInSeconds);
-    setCode("");
-  }, [phoneNumber]);
+  // State changes only once the reply arrives, never synchronously inside the effect below
+  const request = useCallback(
+    () =>
+      api.sendPhoneCode(phoneNumber).then((res) => {
+        setBusy(false);
+        if (!res.success || !res.data) {
+          setError(res.message || "We couldn't send the code. Please try again.");
+          return;
+        }
+        setSentTo(res.data.phone);
+        setCooldown(res.data.resendInSeconds);
+        setCode("");
+      }),
+    [phoneNumber],
+  );
 
   const send = () => {
     setBusy(true);
@@ -40,6 +44,7 @@ export default function PhoneVerificationModal({ phoneNumber, onClose, onVerifie
     void request();
   };
 
+  // Send the first code as soon as the modal opens (busy starts true for this)
   useEffect(() => {
     if (started.current) return; // React runs effects twice in development
     started.current = true;

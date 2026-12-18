@@ -109,6 +109,7 @@ function CheckoutContent() {
 
   const {
     register,
+    control,
     handleSubmit,
     setValue,
     watch,
@@ -373,7 +374,7 @@ function CheckoutContent() {
               </div>
             )}
 
-            <CheckoutDeliveryForm register={register} errors={errors} />
+            <CheckoutDeliveryForm register={register} control={control} errors={errors} />
 
             {/* Payment */}
             <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100">

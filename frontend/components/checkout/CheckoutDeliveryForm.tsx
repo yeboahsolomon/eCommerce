@@ -1,14 +1,16 @@
 import { Input } from "@/components/ui/Input";
 import { GHANA_REGIONS } from "@/lib/constants";
-import { UseFormRegister, FieldErrors } from "react-hook-form";
+import { Controller, type Control, type FieldErrors, type UseFormRegister } from "react-hook-form";
+import OptionPicker from "@/components/ui/OptionPicker";
 import { CheckoutFormValues } from "@/lib/validations/schema";
 
 interface CheckoutDeliveryFormProps {
   register: UseFormRegister<CheckoutFormValues>;
+  control: Control<CheckoutFormValues>;
   errors: FieldErrors<CheckoutFormValues>;
 }
 
-export default function CheckoutDeliveryForm({ register, errors }: CheckoutDeliveryFormProps) {
+export default function CheckoutDeliveryForm({ register, control, errors }: CheckoutDeliveryFormProps) {
   return (
     <>
       {/* Contact */}
@@ -27,16 +29,24 @@ export default function CheckoutDeliveryForm({ register, errors }: CheckoutDeliv
       <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100 mb-6">
         <h2 className="text-lg font-bold text-slate-900 mb-4">Delivery Details</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Region</label>
-            <select {...register("region")} className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-                <option value="">Select Region</option>
-                {GHANA_REGIONS.map((region) => (
-                  <option key={region} value={region}>{region}</option>
-                ))}
-            </select>
-            {errors.region && <p className="text-xs text-red-500">{errors.region.message}</p>}
-          </div>
+          <Controller
+            name="region"
+            defaultValue=""
+            control={control}
+            render={({ field }) => (
+              <OptionPicker
+                ref={field.ref}
+                name={field.name}
+                label="Region"
+                placeholder="Select region"
+                options={GHANA_REGIONS}
+                value={field.value ?? ""}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                error={errors.region?.message}
+              />
+            )}
+          />
           <Input label="City / Town" placeholder="Accra" {...register("city")} error={errors.city?.message} />
           <div className="md:col-span-2">
             <Input label="Street Name / Landmark" placeholder="Near the Catholic Church" {...register("address")} error={errors.address?.message} />

@@ -3,7 +3,7 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Copy, ExternalLink, ImagePlus, Loader2, Store, Trash2 } from "lucide-react";
@@ -11,9 +11,10 @@ import { toast } from "sonner";
 import { Input } from "@/components/ui/Input";
 import { api } from "@/lib/api";
 import { GHANA_REGIONS } from "@/lib/constants";
+import OptionPicker from "@/components/ui/OptionPicker";
 import { SOCIAL_SITES, socialHandle, type SocialSite } from "@/lib/social";
 import type { SellerProfile } from "@/types/seller";
-import { Card, SaveBar, buttonSecondary, labelClass, selectClass, textareaClass } from "@/components/seller/ui";
+import { Card, SaveBar, buttonSecondary, labelClass, textareaClass } from "@/components/seller/ui";
 import { useSaveStore } from "@/components/seller/useStore";
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
@@ -60,7 +61,7 @@ const toValues = (p: SellerProfile): Values => ({
 
 export default function StoreSection({ profile }: { profile: SellerProfile }) {
   const save = useSaveStore();
-  const { register, handleSubmit, reset, watch, formState: { errors, isDirty, isSubmitting, dirtyFields } } = useForm<Values>({
+  const { register, control, handleSubmit, reset, watch, formState: { errors, isDirty, isSubmitting, dirtyFields } } = useForm<Values>({
     resolver: zodResolver(schemaFor(profile.businessPhone)),
     defaultValues: toValues(profile),
   });
@@ -104,14 +105,25 @@ export default function StoreSection({ profile }: { profile: SellerProfile }) {
           </div>
           <div className="grid gap-5 sm:grid-cols-2">
             <div>
-              <label htmlFor="region" className={labelClass}>Region</label>
-              <select id="region" className={selectClass} {...register("ghanaRegion")}>
-                {!profile.ghanaRegion && <option value="" disabled>Choose a region</option>}
-                {profile.ghanaRegion && !(GHANA_REGIONS as readonly string[]).includes(profile.ghanaRegion) && (
-                  <option value={profile.ghanaRegion}>{profile.ghanaRegion}</option>
+              <Controller
+                name="ghanaRegion"
+                control={control}
+                render={({ field }) => (
+                  <OptionPicker
+                    ref={field.ref}
+                    name={field.name}
+                    label="Region"
+                    placeholder="Choose a region"
+                    // A region saved before the list changed stays choosable
+                    options={profile.ghanaRegion && !(GHANA_REGIONS as readonly string[]).includes(profile.ghanaRegion) ? [profile.ghanaRegion, ...GHANA_REGIONS] : GHANA_REGIONS}
+                    value={field.value ?? ""}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    error={errors.ghanaRegion?.message}
+                    labelClassName={labelClass}
+                  />
                 )}
-                {GHANA_REGIONS.map((r) => <option key={r}>{r}</option>)}
-              </select>
+              />
               <p className="mt-1 text-xs text-slate-500">Delivery fees are worked out from here.</p>
             </div>
             <Input label="Business address" placeholder="Street, area, city" {...register("businessAddress")} error={errors.businessAddress?.message} />

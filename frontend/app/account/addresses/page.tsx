@@ -8,6 +8,7 @@ import { ChevronRight, Loader2, MapPin, Plus, Trash2, Edit2, Check, X } from "lu
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { GHANA_REGIONS } from "@/lib/constants";
+import OptionPicker from "@/components/ui/OptionPicker";
 import { useLoginHref } from "@/lib/auth-redirect";
 
 interface Address {
@@ -253,16 +254,16 @@ export default function AddressesPage() {
           <input id="addr-phone" type="tel" className={inputClass} value={form.phone} onChange={(e) => set("phone", e.target.value.replace(/\s/g, ""))} placeholder="054XXXXXXX" autoComplete="tel" required {...aria("phone")} />
           {err("phone")}
         </div>
-        <div>
-          <label htmlFor="addr-region" className="block text-sm font-medium text-slate-700 mb-1">Region</label>
-          <select id="addr-region" className={`${inputClass} bg-white`} value={form.region} onChange={(e) => set("region", e.target.value)} required {...aria("region")}>
-            <option value="">Select region</option>
-            {GHANA_REGIONS.map((r) => (
-              <option key={r} value={r}>{r}</option>
-            ))}
-          </select>
-          {err("region")}
-        </div>
+        <OptionPicker
+          label="Region"
+          placeholder="Select region"
+          options={GHANA_REGIONS}
+          value={form.region}
+          onChange={(value) => set("region", value)}
+          error={fieldErrors.region}
+          labelClassName="mb-1 text-slate-700"
+          buttonClassName="rounded-lg border-slate-200"
+        />
         <div>
           <label htmlFor="addr-city" className="block text-sm font-medium text-slate-700 mb-1">City / town</label>
           <input id="addr-city" className={inputClass} value={form.city} onChange={(e) => set("city", e.target.value)} autoComplete="address-level2" required {...aria("city")} />

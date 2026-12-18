@@ -3,7 +3,7 @@
 import { useState,useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { toast } from "sonner";
@@ -12,13 +12,14 @@ import { Loader2,Check,ChevronRight,ChevronLeft,Upload,CreditCard,Building2,User
 import { useDropzone } from "react-dropzone";
 import Image from "next/image";
 import { GHANA_REGIONS } from "@/lib/constants";
+import OptionPicker from "@/components/ui/OptionPicker";
 
 import { SITE } from "@/lib/site";
 // ==================== SCHEMAS ====================
 
 const step1Schema = z.object({
   storeName: z.string().min(3, "Store name must be at least 3 characters"),
-  businessType: z.enum(["INDIVIDUAL", "BUSINESS"]),
+  businessType: z.enum(["INDIVIDUAL", "BUSINESS"], { message: "Choose a business type" }),
   businessEmail: z.string().email("Invalid email address"),
   businessPhone: z.string().min(10, "Invalid phone number"),
   ghanaRegion: z.string().min(1, "Please select a region"),
@@ -195,7 +196,7 @@ export default function SellerApplyPage() {
 // ==================== STEP 1 ====================
 
 function Step1Form({ defaultValues, onNext }: Pick<StepProps, 'defaultValues' | 'onNext'>) {
-  const { register, handleSubmit, formState: { errors } } = useForm<z.infer<typeof step1Schema>>({
+  const { register, control, handleSubmit, formState: { errors } } = useForm<z.infer<typeof step1Schema>>({
     resolver: zodResolver(step1Schema),
     defaultValues
   });
@@ -247,16 +248,26 @@ function Step1Form({ defaultValues, onNext }: Pick<StepProps, 'defaultValues' | 
            </div>
         </div>
 
-        <div>
-           <label className="block text-sm font-medium text-slate-700 mb-1">Region</label>
-           <select {...register("ghanaRegion")} className="w-full h-10 px-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-100 focus:border-blue-500 outline-none transition bg-white">
-              <option value="">Select Region</option>
-              {GHANA_REGIONS.map(r => (
-                 <option key={r} value={r}>{r}</option>
-              ))}
-           </select>
-           {errors.ghanaRegion && <p className="text-red-500 text-xs mt-1">{errors.ghanaRegion.message as string}</p>}
-        </div>
+        <Controller
+          name="ghanaRegion"
+          defaultValue=""
+          control={control}
+          render={({ field }) => (
+            <OptionPicker
+              ref={field.ref}
+              name={field.name}
+              label="Region"
+              placeholder="Select region"
+              options={GHANA_REGIONS}
+              value={field.value ?? ""}
+              onChange={field.onChange}
+              onBlur={field.onBlur}
+              error={errors.ghanaRegion?.message as string | undefined}
+                  labelClassName="mb-1 text-slate-700"
+              buttonClassName="rounded-lg"
+            />
+          )}
+        />
       </div>
 
       <div className="pt-4 flex justify-end">
